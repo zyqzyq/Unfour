@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiRoutes, ApiSavedRequest, Workspace, WorkspaceLayout } from "@unfour/command-client";
 import { I18nProvider } from "@unfour/ui";
@@ -114,7 +114,7 @@ function boot() {
 }
 
 function requestUrl() {
-  return screen.getByRole("textbox", { name: "Request URL" });
+  return screen.getByLabelText("Request URL");
 }
 
 async function openRequest(request: ApiSavedRequest) {
@@ -123,9 +123,9 @@ async function openRequest(request: ApiSavedRequest) {
 }
 
 async function switchWorkspace(from: string, to: string) {
-  fireEvent.keyDown(screen.getByRole("button", { name: new RegExp(`^${from}`) }), { key: "Enter" });
+  const titleBar = within(screen.getByRole("banner"));
+  fireEvent.keyDown(titleBar.getByRole("button", { name: new RegExp(`^${from}`) }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(`^${to}`) }));
-  await screen.findByRole("button", { name: new RegExp(`^${to}`) });
 }
 
 it("restores the saved definition after persisting the selection and restarting both stores", async () => {
@@ -233,13 +233,16 @@ it("keeps an explicitly opened request when the older layout selection arrives",
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
 });
 
-it("isolates late reads during a workspace switch and keeps tabs and edits on return", async () => {
+it("applies late layout and request reads only when their workspace is active again", async () => {
   const layout = deferred<WorkspaceLayout>();
   const requests = deferred<ApiSavedRequest[]>();
   readLayout.mockReturnValueOnce(layout.promise);
   readSavedRequests.mockReturnValueOnce(requests.promise);
   const { client } = boot();
-  await screen.findByRole("textbox", { name: "Request URL" });
+  await waitFor(() => {
+    expect(readLayout).toHaveBeenCalledWith(alpha);
+    expect(readSavedRequests).toHaveBeenCalledWith(alpha);
+  });
   await switchWorkspace("Alpha", "Beta");
   await screen.findByDisplayValue(betaRequest.url);
 
@@ -247,25 +250,36 @@ it("isolates late reads during a workspace switch and keeps tabs and edits on re
     layout.resolve(persistedLayout(alpha, alphaRequest.id));
     requests.resolve([alphaRequest]);
   });
-  await waitFor(() => expect(client.getQueryState(["api-saved", alpha])?.status).toBe("success"));
+  await waitFor(() => {
+    expect(client.getQueryState(["workspace-layout", alpha])?.status).toBe("success");
+    expect(client.getQueryState(["api-saved", alpha])?.status).toBe("success");
+  });
   expect(requestUrl()).toHaveValue(betaRequest.url);
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(betaRequest.id);
   expect(useApiRequestTabStore.getState().byWorkspace[alpha]).toBeUndefined();
 
-  fireEvent.change(requestUrl(), { target: { value: "https://beta-draft.test" } });
-  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
-  fireEvent.change(requestUrl(), { target: { value: "https://beta-scratch.test" } });
-  fireEvent.click(screen.getByRole("button", { name: "Database" }));
-  fireEvent.click(screen.getByRole("button", { name: "API Client" }));
-  expect(requestUrl()).toHaveValue("https://beta-scratch.test");
-
   await switchWorkspace("Beta", "Alpha");
   await screen.findByDisplayValue(alphaRequest.url);
+  expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
+});
+
+it("keeps the active scratch tab and saved-request edits across module and workspace switches", async () => {
+  boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  fireEvent.change(requestUrl(), { target: { value: "https://alpha-draft.test" } });
+  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+  fireEvent.change(requestUrl(), { target: { value: "https://alpha-scratch.test" } });
+  fireEvent.click(screen.getByRole("button", { name: "Database" }));
+  fireEvent.click(screen.getByRole("button", { name: "API Client" }));
+  expect(requestUrl()).toHaveValue("https://alpha-scratch.test");
+
   await switchWorkspace("Alpha", "Beta");
-  await screen.findByDisplayValue("https://beta-scratch.test");
+  await screen.findByDisplayValue(betaRequest.url);
+  await switchWorkspace("Beta", "Alpha");
+  await screen.findByDisplayValue("https://alpha-scratch.test");
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: /Beta request/ }));
-  expect(requestUrl()).toHaveValue("https://beta-draft.test");
+  fireEvent.click(screen.getByRole("tab", { name: /Alpha request/ }));
+  expect(requestUrl()).toHaveValue("https://alpha-draft.test");
 });
 
 it.each(["deleted", "other workspace"])("clears the selection after a successful read confirms it is %s", async (reason) => {
