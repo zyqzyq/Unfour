@@ -27,6 +27,15 @@ struct BackupSecret {
     value: String,
 }
 
+impl BackupSecret {
+    fn uses_system_credential_store(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "ssh-password" | "ssh-key-passphrase" | "database-password" | "redis-password"
+        )
+    }
+}
+
 fn decode(content: &str, options: &WorkspaceBundleOptions) -> AppResult<BackupPayload> {
     check_file_size(content.len(), MAX_WORKSPACE_FILE_BYTES)?;
     let mut payload = if encryption::is_encrypted(content) {
@@ -99,7 +108,7 @@ fn validate_secrets(payload: &BackupPayload) -> AppResult<()> {
                     .requests
                     .iter()
                     .any(|r| r.id == *target && api_slot(r, &secret.field, &secret.pointer)),
-                "ssh-password" | "ssh-key-passphrase" | "database-password" | "redis-password" => {
+                _ if secret.uses_system_credential_store() => {
                     payload.bundle.connections.iter().any(|c| {
                         c.id == *target
                             && match &c.config {
@@ -381,15 +390,22 @@ impl CommandBus {
         )
         .await?;
         tx.rollback().await?;
-        let _credential_guard = self.credential_stage_guard().await?;
         let workspace = plan.workspace_id.clone();
-        let result = self
-            .import_backup(
-                plan,
-                payload.secrets,
-                &payload.redis_routes_requiring_review,
-            )
-            .await;
+        let stages_credentials = payload
+            .secrets
+            .iter()
+            .any(BackupSecret::uses_system_credential_store);
+        let import = self.import_backup(
+            plan,
+            payload.secrets,
+            &payload.redis_routes_requiring_review,
+        );
+        if !stages_credentials {
+            return import.await;
+        }
+        // Serialize credential staging, publication and failure cleanup with startup recovery.
+        let _credential_guard = self.credential_stage_guard().await?;
+        let result = import.await;
         if result.is_err() {
             // Journal survives cleanup failures for recovery; never report a partial import as success.
             if self
@@ -425,10 +441,7 @@ impl CommandBus {
         let workspace_id = plan.workspace_id.clone();
         let mut bindings = Vec::new();
         for secret in &secrets {
-            let value = if matches!(
-                secret.kind.as_str(),
-                "ssh-password" | "ssh-key-passphrase" | "database-password" | "redis-password"
-            ) {
+            let value = if secret.uses_system_credential_store() {
                 let reference = self.secret_store.make_ref(
                     &workspace_id,
                     &secret.kind,

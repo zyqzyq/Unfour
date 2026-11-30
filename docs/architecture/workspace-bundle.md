@@ -213,6 +213,9 @@ disappears. Failed edits retain the old credential and reclaim only unpublished
 stages. SSH/database replacements allocate fresh handles instead of overwriting
 shared credentials; explicit clear removes the connection's reference.
 
+Sharing files and backups containing only API or variable secrets use the SQLite
+transaction directly. Import acquires the credential lock only when restoring
+an SSH password, key passphrase, database password, or Redis password.
 Staging writers hold the same per-database OS file lock before journaling through
 commit or rollback cleanup. Primary startup takes that lock before reclaiming
 interrupted stages and garbage. Satellite/MCP construction skips startup recovery
