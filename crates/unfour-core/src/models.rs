@@ -7,6 +7,7 @@ mod sftp;
 mod ssh;
 mod ssh_file;
 mod ssh_task;
+mod ssh_zmodem;
 mod system;
 mod workspace;
 
@@ -17,6 +18,7 @@ pub use sftp::*;
 pub use ssh::*;
 pub use ssh_file::*;
 pub use ssh_task::*;
+pub use ssh_zmodem::*;
 pub use system::*;
 pub use workspace::*;
 mod flow;

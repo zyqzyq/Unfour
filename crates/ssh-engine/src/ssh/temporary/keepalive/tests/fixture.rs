@@ -16,6 +16,7 @@ pub(super) struct State {
     pub closed: AtomicBool,
     pub auth_hold: Option<Arc<tokio::sync::Notify>>,
     pub pty_hold: Option<Arc<tokio::sync::Notify>>,
+    pub shell_ack_output: Option<(Vec<u8>, Vec<u8>)>,
     pub server: Mutex<Option<russh::server::Handle>>,
     pub channel: Mutex<Option<russh::ChannelId>>,
 }
@@ -109,7 +110,14 @@ impl russh::server::Handler for Server {
     ) -> Result<(), Self::Error> {
         *self.0.server.lock().unwrap() = Some(session.handle());
         *self.0.channel.lock().unwrap() = Some(channel);
-        session.channel_success(channel)
+        if let Some((before, after)) = &self.0.shell_ack_output {
+            session.data(channel, before.clone())?;
+            session.channel_success(channel)?;
+            session.data(channel, after.clone())?;
+        } else {
+            session.channel_success(channel)?;
+        }
+        Ok(())
     }
     async fn data(
         &mut self,

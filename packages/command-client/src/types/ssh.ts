@@ -113,6 +113,7 @@ export type SshLogExportInput = {
 };
 
 export type SshSessionSummary = {
+  zmodemOffered?: boolean;
   /** Response-only. Absent when activity recording succeeded or the field is from an older client. */
   warnings?: string[];
   sessionId: string;
@@ -210,6 +211,30 @@ export type SshKnownHostsExportResult = {
 export type SftpSessionInput = {
   workspaceId: string;
   sessionId: string;
+};
+
+export type SshZmodemSessionInput = SshCloseInput;
+
+export type SshZmodemStartInput = SshZmodemSessionInput & {
+  generation: string;
+  transferId: string | null;
+  localPaths: string[];
+};
+
+export type SshZmodemCancelInput = SshZmodemSessionInput & { transferId: string };
+
+export type SshZmodemTransfer = SshZmodemSessionInput & {
+  generation: string;
+  transferId: string;
+  status: "idle" | "offered" | "starting" | "transferring" | "completed" | "cancelled" | "failed" | "recovery_required";
+  canDrop: boolean;
+  fileName: string | null;
+  transferredBytes: number;
+  totalBytes: number;
+  fileIndex: number;
+  fileCount: number;
+  skippedFiles: number;
+  errorCode: string | null;
 };
 
 export type SftpOpenResult = SftpSessionInput & {

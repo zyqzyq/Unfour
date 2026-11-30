@@ -10,6 +10,7 @@ async fn assert_workspace_scoped_teardown(cancel_reconnect: bool) {
     let session_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
     let summary = SshSessionSummary {
+        zmodem_offered: false,
         warnings: vec![],
         session_id: session_id.clone(),
         workspace_id: owner.clone(),

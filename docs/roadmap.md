@@ -456,12 +456,14 @@ These candidates have no assigned release:
 - Sensitive-data Cloud Sync and synchronization of Flow run history and runtime
   data.
 - Plugin extension points.
-- `rz`/ZMODEM on a logged-in terminal.
 
 ## Bastion scope
 
 Dedicated bastion SFTP is not planned. Ordinary SSH connections continue to
 offer SFTP. Flow and K3s deployment through temporary sessions remain deferred.
+The development build supports uploading files over the logged-in terminal
+with `rz`/ZMODEM, including drag and drop. See the
+[terminal upload guide](user/USER_GUIDE.md#upload-files-in-the-current-terminal-development-build).
 
 MCP and local Flow runbooks are available today. A separate CLI is outside the
 current product scope. Any future adapter would use the command bus.

@@ -154,4 +154,28 @@ describe("TerminalCommandHistoryController", () => {
     history.accept("pw");
     expect(history.suggest()).toEqual(["pwd"]);
   });
+
+  it("recognizes split prompts and ignores control-only output after submitting a command", () => {
+    const history = new TerminalCommandHistoryController();
+    history.observeOutput("dev@host:~$\x1b[");
+    expect(history.atEmptyShellPrompt()).toBe(false);
+    history.observeOutput("0m ");
+    expect(history.atEmptyShellPrompt()).toBe(true);
+
+    history.accept("sleep 5\r");
+    history.observeOutput("\x1b]0;title ends with $ \x07");
+    expect(history.atEmptyShellPrompt()).toBe(false);
+    history.observeOutput("dev@host:~$ ");
+    expect(history.atEmptyShellPrompt()).toBe(true);
+  });
+
+  it("uses the current prompt after batched output and protects split password prompts", () => {
+    const history = new TerminalCommandHistoryController();
+    history.observeOutput("Password: \r\nWelcome!\r\ndev@host:~$ ");
+    expect(history.atEmptyShellPrompt()).toBe(true);
+    history.observeOutput("\r\n[sudo] pass");
+    history.observeOutput("word for dev: ");
+    expect(history.atEmptyShellPrompt()).toBe(false);
+    expect(history.accept("hunter2\r")).toEqual([]);
+  });
 });

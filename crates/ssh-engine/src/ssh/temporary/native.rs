@@ -89,6 +89,15 @@ impl SshService {
                         let message = tokio::select! {
                             biased;
                             _ = cancel.changed() => break,
+                            _ = native.zmodem.wait_display() => {
+                                let bytes = native.zmodem.take_display();
+                                if let Ok(mut queue) = self.temporary.0.lock() {
+                                    if let Ok(entry) = queue.owned(&workspace, &id) {
+                                        append_pending_output(&mut entry.output, &String::from_utf8_lossy(&bytes));
+                                    }
+                                }
+                                continue;
+                            }
                             message = reader.wait() => message,
                         };
                         match message {
@@ -96,8 +105,20 @@ impl SshService {
                                 if let Ok(mut queue) = self.temporary.0.lock() {
                                     if let Ok(entry) = queue.owned(&workspace, &id) {
                                         if !super::terminal::route(entry, &message) {
-                                            if let Some(data) = native_supervisor::terminal_output_from_channel_message(&message) {
-                                            append_pending_output(&mut entry.output, &data);
+                                            if let Some(raw) =
+                                                native_supervisor::channel_bytes(&message)
+                                            {
+                                                let visible = native.zmodem.route(raw);
+                                                if entry.curl_context.is_some()
+                                                    && native.zmodem.busy()
+                                                {
+                                                    entry.curl_context = None;
+                                                }
+                                                entry.login_prompt.observe(&visible);
+                                                append_pending_output(
+                                                    &mut entry.output,
+                                                    &String::from_utf8_lossy(&visible),
+                                                );
                                             }
                                         }
                                     }
@@ -127,9 +148,11 @@ impl SshService {
                         }
                     }
                 }
+                let tail = native.zmodem.close();
                 // Stop forwarding on shell EOF before awaiting SSH-level cleanup.
                 if let Ok(mut queue) = self.temporary.0.lock() {
                     if let Ok(entry) = queue.owned(&workspace, &id) {
+                        append_pending_output(&mut entry.output, &String::from_utf8_lossy(&tail));
                         if let Some(cancel) = &entry.cancel {
                             cancel.send_replace(true);
                         }
@@ -225,8 +248,10 @@ impl SshService {
         if !authenticated.success() {
             return Err(failure("TEMPORARY_AUTH_FAILED"));
         }
+        let zmodem = Arc::new(zmodem::Pty::default());
         let (channel, prelude) = tokio::time::timeout(Duration::from_secs(15), async {
-            super::super::native_transport::open_terminal_channel(handle, 120, 32, true).await
+            super::super::native_transport::open_terminal_channel(handle, 120, 32, true, &zmodem)
+                .await
         })
         .await
         .map_err(|_| failure("TEMPORARY_CHANNEL_TIMEOUT"))?
@@ -237,10 +262,13 @@ impl SshService {
                 .0
                 .lock()
                 .map_err(|_| failure("TEMPORARY_UNAVAILABLE"))?;
-            append_pending_output(&mut queue.owned(workspace, id)?.output, &prelude);
+            let entry = queue.owned(workspace, id)?;
+            entry.login_prompt.observe(prelude.as_bytes());
+            append_pending_output(&mut entry.output, &prelude);
         }
         let (reader, writer) = channel.split();
         Ok(NativeSshHandle {
+            zmodem,
             handle: Arc::new(
                 transport
                     .take()
@@ -298,17 +326,20 @@ impl SshService {
         if input.data.len() > 64 * 1024 {
             return Err(failure("TEMPORARY_INPUT_TOO_LARGE"));
         }
-        let _input_guard = self
-            .terminal_input_guard(&input.workspace_id, &input.session_id)
+        let (_input_guard, native, epoch) = self
+            .terminal_input_guard(&input.workspace_id, &input.session_id, input.data == "\x03")
             .await?;
-        let native = self.temporary_native(&input.workspace_id, &input.session_id)?;
-        tokio::time::timeout(
-            Duration::from_secs(5),
-            native.writer.data_bytes(input.data.into_bytes()),
-        )
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let bytes = input.data.into_bytes();
+            let _protocol_guard = native.zmodem.claim_input_at(&bytes, epoch).await?;
+            native
+                .writer
+                .data_bytes(bytes)
+                .await
+                .map_err(|_| failure("TEMPORARY_IO_FAILED"))
+        })
         .await
-        .map_err(|_| failure("TEMPORARY_IO_TIMEOUT"))?
-        .map_err(|_| failure("TEMPORARY_IO_FAILED"))?;
+        .map_err(|_| failure("TEMPORARY_IO_TIMEOUT"))??;
         Ok(SshSessionEvent {
             session_id: input.session_id,
             kind: "input".into(),

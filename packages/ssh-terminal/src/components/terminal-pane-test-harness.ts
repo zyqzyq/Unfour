@@ -97,6 +97,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => {
   return {
     ...actual,
     listSshCommandHistory: vi.fn().mockResolvedValue([]),
+    getSshZmodemState: vi.fn().mockResolvedValue(null),
     resizeSshSession: vi.fn().mockResolvedValue({}),
     sendSshInput: vi.fn(),
     sendTemporarySshInput: vi.fn().mockResolvedValue({}),

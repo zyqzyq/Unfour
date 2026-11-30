@@ -1439,6 +1439,44 @@
     "title": "Database"
   },
   "ssh": {
+    "zmodem": {
+      "dropHere": "Drop to upload to this terminal’s current directory",
+      "returnToShell": "Return to an empty shell prompt on the target host, or run rz there first.",
+      "readOnlyDrop": "Select this session’s tab to upload files.",
+      "tabOffer": "Remote rz is waiting for files",
+      "dismissOffer": "Dismiss request",
+      "errors": {
+        "SSH_ZMODEM_OFFER_DISMISSED": "Request dismissed. Press Ctrl+C to return to the shell.",
+        "SSH_ZMODEM_STALE": "The terminal or its upload request has changed. Return to the current terminal and try again.",
+        "SSH_ZMODEM_BUSY": "The terminal is in use. Wait for the current operation to finish.",
+        "SSH_ZMODEM_NOT_AT_PROMPT": "Return to an empty shell prompt, or run rz and choose files.",
+        "SSH_ZMODEM_INVALID_FILES": "Choose between 1 and 256 regular files.",
+        "SSH_ZMODEM_FILE_READ_FAILED": "A selected file could not be read. Check the file and its permissions.",
+        "SSH_ZMODEM_FILE_TOO_LARGE": "Each selected file must be smaller than 4 GiB.",
+        "SSH_ZMODEM_HANDSHAKE_MISSING": "The remote shell returned without starting a transfer. Check that rz is installed.",
+        "SSH_ZMODEM_HANDSHAKE_TIMEOUT": "No reply from remote rz. Check that it is installed and that the terminal allows ZMODEM.",
+        "SSH_ZMODEM_WRITE_FAILED": "Could not write to the SSH terminal.",
+        "SSH_ZMODEM_TIMEOUT": "The remote receiver stopped responding.",
+        "SSH_ZMODEM_REMOTE_CANCELLED": "The remote receiver cancelled the upload.",
+        "SSH_ZMODEM_CANCELLED": "The upload was cancelled.",
+        "SSH_ZMODEM_PROTOCOL_ERROR": "The remote receiver returned an invalid ZMODEM response.",
+        "SSH_ZMODEM_BUFFER_LIMIT": "The receiver exceeded the supported protocol buffer.",
+        "SSH_ZMODEM_DISCONNECTED": "The terminal disconnected during the upload.",
+        "SSH_ZMODEM_UNAVAILABLE": "ZMODEM is unavailable for this terminal."
+      },
+      "pick": "Choose files",
+      "actionFailed": "Could not update the terminal upload",
+      "skipped": "{count} skipped by receiver",
+      "status": {
+        "offered": "Remote rz is ready. Choose files or drop them onto this terminal.",
+        "starting": "Waiting for remote rz",
+        "transferring": "Uploading",
+        "completed": "Terminal upload finished",
+        "cancelled": "Terminal upload cancelled",
+        "failed": "Terminal upload failed",
+        "recovery_required": "Press Ctrl+C to return to the shell. Reconnect if the prompt does not return."
+      }
+    },
     "temporary": {
       "terminalTaskBusy": "Terminal in use by an API request, task or capability check · manual input paused",
       "probe": {

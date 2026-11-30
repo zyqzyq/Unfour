@@ -255,6 +255,29 @@ SFTP/WinSCP handoff, `rz`/ZMODEM and Flow or K3s deployment on the temporary
 session are outside v0.15.0. Ordinary SSH continues to provide SFTP.
 [Launch and capability details](../architecture/bastion-launch-contract.md)
 
+### Upload files in the current terminal (development build)
+
+1. In a connected desktop SSH terminal, finish logging in to the target host
+   and use `cd` to choose the receiving directory. The host needs a ZMODEM
+   receiver such as `rz` from lrzsz.
+2. Drop one or more ordinary files onto the writable terminal pane at an
+   empty shell prompt. Unfour runs `rz` in that pane and starts sending the
+   dropped files when the receiver answers. Dropping onto the SFTP file list
+   uploads to the directory shown in that list instead.
+3. For a custom shell prompt, run `rz` yourself. Choose the files in the
+   picker, or use the waiting terminal's file-selection action. Closing the
+   picker leaves the offer available for a drop. To leave a waiting receiver
+   without uploading, press Ctrl+C in that terminal.
+4. Follow the current file and byte count in the pane. If a transfer is
+   interrupted, check the receiving directory before retrying. Reopen the
+   session if Unfour reports that the terminal needs recovery.
+
+Temporary bastion sessions use their existing terminal channel. Compatibility
+depends on the bastion passing ZMODEM control bytes through to the target.
+Select up to 256 files per batch, each smaller than 4 GiB. The remote
+receiver controls existing-file handling. The completion status includes
+the number of files the receiver skipped.
+
 ## Redis workbench (v0.15.0)
 
 In **Database**, create a connection and choose **Redis**. Set the host, port, logical database, TLS and authentication, then test and save. Open the saved connection alongside your SQL tabs. Look up an exact key or browse a pattern such as `product:*`. A missing key, a key without expiry and a key with a positive TTL have different status indicators.

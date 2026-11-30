@@ -4,6 +4,7 @@ import { forgetTemporaryPasswords, observeLiveRedisSources } from "./session-rou
 import type { SshSessionEvent, SshSessionInput, SshResizeInput } from "../types";
 
 export interface TemporarySshSummary {
+  zmodemOffered?: boolean;
   handle: string;
   workspaceId: string | null;
   status: "pending" | "claimed" | "connecting" | "awaiting-trust" | "connected" | "disconnected" | "expired";

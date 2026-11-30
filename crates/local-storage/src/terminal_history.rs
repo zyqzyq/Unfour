@@ -183,6 +183,7 @@ impl TerminalHistoryService {
         Ok(rows
             .into_iter()
             .map(|row| SshSessionSummary {
+                zmodem_offered: false,
                 warnings: Vec::new(),
                 session_id: row.session_id,
                 workspace_id: row.workspace_id,

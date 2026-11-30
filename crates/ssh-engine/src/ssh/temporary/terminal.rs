@@ -59,8 +59,9 @@ impl SshService {
         &self,
         workspace: &str,
         handle: &str,
-    ) -> AppResult<OwnedMutexGuard<()>> {
-        let (gate, mut paused) = {
+        interrupt: bool,
+    ) -> AppResult<(OwnedMutexGuard<()>, NativeSshHandle, u64)> {
+        let (gate, mut paused, native, epoch) = {
             let mut queue = self
                 .temporary
                 .0
@@ -68,7 +69,17 @@ impl SshService {
                 .map_err(|_| failure("TEMPORARY_UNAVAILABLE"))?;
             let entry = queue.owned(workspace, handle)?;
             input_available(entry)?;
-            (entry.input_gate.clone(), entry.input_paused.subscribe())
+            let native = entry
+                .native
+                .clone()
+                .ok_or_else(|| failure("TEMPORARY_NOT_CONNECTED"))?;
+            let epoch = native.zmodem.input_epoch(interrupt)?;
+            (
+                entry.input_gate.clone(),
+                entry.input_paused.subscribe(),
+                native,
+                epoch,
+            )
         };
         let observed = paused.clone();
         let guard = tokio::select! {
@@ -89,7 +100,7 @@ impl SshService {
         let entry = queue.owned(workspace, handle)?;
         input_available(entry)?;
         entry.curl_context = None;
-        Ok(guard)
+        Ok((guard, native, epoch))
     }
 }
 
@@ -114,6 +125,9 @@ pub(super) fn claim(
         .native
         .as_ref()
         .ok_or_else(|| failure("TEMPORARY_NOT_CONNECTED"))?;
+    if native.zmodem.busy() {
+        return Err(failure("SSH_ZMODEM_BUSY"));
+    }
     let cancel = entry
         .cancel
         .as_ref()
@@ -127,6 +141,7 @@ pub(super) fn claim(
         .clone()
         .try_lock_owned()
         .map_err(|_| failure("SSH_TASK_TERMINAL_BUSY"))?;
+    native.zmodem.invalidate_prompt();
     // Account payload plus a minimum per-message cost: both byte volume and
     // a malicious one-byte packet flood remain bounded without false overflow
     // merely because a short control frame is split into many SSH packets.
@@ -168,10 +183,10 @@ pub(super) fn route(entry: &mut Entry, message: &russh::ChannelMsg) -> bool {
         }
         _ => return entry.terminal.is_some(),
     };
-    entry.login_prompt.observe(bytes);
     let Some(owner) = &entry.terminal else {
         return false;
     };
+    entry.login_prompt.observe(bytes);
     for chunk in bytes.chunks(16 * 1024) {
         let Ok(permit) = owner
             .budget

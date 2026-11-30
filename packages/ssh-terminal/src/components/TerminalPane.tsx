@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Terminal as XTerm } from "@xterm/xterm";
@@ -15,18 +15,20 @@ import {
 } from "@unfour/command-client";
 import { cn, useFeedbackErrorHandler } from "@unfour/ui";
 import { useTerminalCommandSuggestions } from "../hooks/useTerminalCommandSuggestions";
+import { useTerminalZmodem } from "../hooks/useTerminalZmodem";
 import { TerminalCommandHistoryController } from "../model/command-history";
 import { useTerminalStore } from "../model/terminal-state";
 import { sanitizeTerminalWriteChunk } from "../model/terminal-write-sanitizer";
 import { TerminalCommandSuggestions } from "./TerminalCommandSuggestions";
 import { TerminalContextMenu } from "./TerminalContextMenu";
+import { TerminalDropHint, TerminalZmodemStatus } from "./TerminalZmodemStatus";
 
 export function TerminalPane({
   active,
   className,
   events,
   focusRequest,
-  inputDisabled,
+  inputDisabled: sessionInputDisabled,
   paintActive = true,
   readOnly,
   session,
@@ -44,24 +46,42 @@ export function TerminalPane({
   temporary?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const paneRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null);
   const inputQueueRef = useRef(Promise.resolve());
+  const pendingInputRef = useRef(0);
   const lastInputErrorToastAtRef = useRef(0);
   const lastRenderedEventRef = useRef<SshSessionEvent | null>(null);
   const renderedEmptyStateRef = useRef(false);
   const renderedSessionIdRef = useRef<string | null>(null);
   const commandHistoryRef = useRef(new TerminalCommandHistoryController());
   const lastSessionStatusRef = useRef(session?.status);
+  const zmodem = useTerminalZmodem({
+    workspaceId: session?.workspaceId ?? "",
+    sessionId: session?.sessionId ?? "",
+    visible: active !== false && paintActive && !readOnly && session?.status === "connected",
+    readOnlySurface: Boolean(readOnly && paintActive && active !== false),
+    writable: !sessionInputDisabled,
+    pendingInput: pendingInputRef,
+    host: paneRef,
+    terminal: terminalRef,
+    history: commandHistoryRef,
+  });
+  const inputDisabled = sessionInputDisabled || zmodem.inputBlocked;
+  const interruptOnly = !sessionInputDisabled && !zmodem.pending
+    && (zmodem.state?.status === "offered" || zmodem.state?.status === "recovery_required");
+  const { recordSubmission } = zmodem;
 
   const appendTerminalEvents = useTerminalStore((s) => s.appendTerminalEvents);
   const setTerminalSearchAddon = useTerminalStore((s) => s.setTerminalSearchAddon);
   const handleError = useFeedbackErrorHandler();
 
-  // Mutable callback refs – updated in useEffect (not during render).
+  // Commit input callbacks before the updated terminal can receive keystrokes.
   const onSendInputRef = useRef<((data: string) => void) | null>(null);
+  const onInterruptRef = useRef<((data: string) => void) | null>(null);
   const onResizeRef = useRef<
     ((sessionId: string, cols: number, rows: number) => void) | null
   >(null);
@@ -70,19 +90,20 @@ export function TerminalPane({
   const sessionIdRef = useRef(session?.sessionId ?? null);
 
   // Keep callback refs in sync with latest store / prop values.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const sessionId = session?.sessionId ?? null;
     const workspaceId = session?.workspaceId ?? "";
 
     const sendInput =
-      sessionId && workspaceId && !readOnly && !inputDisabled
+      sessionId && workspaceId && !readOnly && (!inputDisabled || interruptOnly)
         ? (data: string) => {
+            pendingInputRef.current += 1;
             inputQueueRef.current = inputQueueRef.current
               .catch(() => undefined)
               .then(() => {
                 // A task lease, session change or unmount invalidates queued
                 // keystrokes. Never send them after the terminal becomes writable again.
-                if (onSendInputRef.current !== sendInput) return;
+                if (onSendInputRef.current !== sendInput && onInterruptRef.current !== sendInput) return;
                 return (temporary ? sendTemporarySshInput : sendSshInput)({
                   workspaceId,
                   sessionId,
@@ -103,10 +124,12 @@ export function TerminalPane({
                       handleError(error, { key: "feedback.ssh.inputFailed" });
                     }
                   });
-              });
+              })
+              .finally(() => { pendingInputRef.current -= 1; });
           }
         : null;
-    onSendInputRef.current = sendInput;
+    onSendInputRef.current = inputDisabled ? null : sendInput;
+    onInterruptRef.current = interruptOnly ? sendInput : null;
 
     onResizeRef.current =
       sessionId && workspaceId && !readOnly && !inputDisabled
@@ -125,18 +148,20 @@ export function TerminalPane({
       : null;
     return () => {
       if (onSendInputRef.current === sendInput) onSendInputRef.current = null;
+      if (onInterruptRef.current === sendInput) onInterruptRef.current = null;
     };
   }, [
     appendTerminalEvents,
     handleError,
     inputDisabled,
+    interruptOnly,
     readOnly,
     temporary,
     session?.sessionId,
     session?.workspaceId,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nextSessionId = session?.sessionId ?? null;
     // A pane may be fitted before the PTY is ready to receive its first resize.
     if (sessionIdRef.current !== nextSessionId ||
@@ -265,8 +290,11 @@ export function TerminalPane({
       // Keys that cannot reach the PTY (read-only, disabled, no session) must
       // not update the local line model either, or phantom commands would
       // land in the suggestion history.
-      if (!send) return;
-      commandHistoryRef.current.accept(data);
+      if (!send) {
+        if (data === "\x03") onInterruptRef.current?.(data);
+        return;
+      }
+      recordSubmission(commandHistoryRef.current.accept(data));
       send(data);
       refreshSuggestions();
     });
@@ -357,7 +385,7 @@ export function TerminalPane({
       lastRenderedEventRef.current = null;
       renderedEmptyStateRef.current = false;
     };
-  }, [acceptSuggestion, applySuggestions, refreshSuggestions, suggestionsRef, suppressSuggestions]);
+  }, [acceptSuggestion, applySuggestions, recordSubmission, refreshSuggestions, suggestionsRef, suppressSuggestions]);
 
   useEffect(() => {
     if (active) {
@@ -519,20 +547,23 @@ export function TerminalPane({
     lastRenderedEventRef.current = events[events.length - 1] ?? null;
   }, [events, paintActive, refreshSuggestions, session, temporary]);
 
-  return (
+  return <>
     <TerminalContextMenu
       canPaste={Boolean(session?.sessionId && !readOnly && !inputDisabled)}
       pasteTarget={session && active !== false && paintActive ? `${session.workspaceId}:${session.sessionId}` : null}
       terminalRef={terminalRef}
     >
       <div
+        ref={paneRef}
         className={cn(
           "ssh-terminal-pane relative min-h-0 flex-1 overflow-hidden bg-[var(--u-color-terminal-bg)] p-4",
+          zmodem.hover === "ready" && "ring-2 ring-inset ring-[var(--u-color-focus)]",
           className,
         )}
         onClick={() => terminalRef.current?.focus()}
       >
         <div className="h-full min-h-0 w-full overflow-hidden" ref={hostRef} />
+        {zmodem.hover && <TerminalDropHint hint={zmodem.hover} readOnly={readOnly} />}
         {suggestions ? (
           <TerminalCommandSuggestions
             items={suggestions.items}
@@ -559,7 +590,8 @@ export function TerminalPane({
         ) : null}
       </div>
     </TerminalContextMenu>
-  );
+    <TerminalZmodemStatus transfer={zmodem.state} pending={zmodem.pending} canPick={zmodem.canPick} onPick={zmodem.pick} onCancel={zmodem.cancel} />
+  </>;
 }
 
 // xterm v6 gates ALL rendering on a private `RenderService._isPaused` flag that

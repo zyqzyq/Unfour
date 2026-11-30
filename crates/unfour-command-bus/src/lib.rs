@@ -71,6 +71,7 @@ pub use temporary_ssh_commands::{
 };
 mod ssh_file_commands;
 mod ssh_task_context;
+mod ssh_zmodem_commands;
 mod workspace_variable_commands;
 
 pub use command_models::*;

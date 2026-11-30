@@ -1438,6 +1438,44 @@
     "title": "数据库"
   },
   "ssh": {
+    "zmodem": {
+      "dropHere": "松开鼠标，上传到此终端的当前目录",
+      "returnToShell": "请先回到目标主机的空闲命令行，或在该主机上运行 rz。",
+      "readOnlyDrop": "请先选中此会话的标签页，再上传文件。",
+      "tabOffer": "远端 rz 正在等待文件",
+      "dismissOffer": "忽略请求",
+      "errors": {
+        "SSH_ZMODEM_OFFER_DISMISSED": "已忽略上传请求。请按 Ctrl+C 返回命令行。",
+        "SSH_ZMODEM_STALE": "终端或上传请求已变更。请返回当前终端重试。",
+        "SSH_ZMODEM_BUSY": "终端正在使用中，请等待当前操作结束。",
+        "SSH_ZMODEM_NOT_AT_PROMPT": "请返回空白的 shell 提示符，或运行 rz 后选择文件。",
+        "SSH_ZMODEM_INVALID_FILES": "请选择 1 至 256 个普通文件。",
+        "SSH_ZMODEM_FILE_READ_FAILED": "无法读取所选文件，请检查文件及其权限。",
+        "SSH_ZMODEM_FILE_TOO_LARGE": "每个文件须小于 4 GiB。",
+        "SSH_ZMODEM_HANDSHAKE_MISSING": "远端已返回 shell，上传尚未开始。请检查是否已安装 rz。",
+        "SSH_ZMODEM_HANDSHAKE_TIMEOUT": "远端 rz 未响应。请检查是否已安装 rz，以及终端是否允许 ZMODEM 传输。",
+        "SSH_ZMODEM_WRITE_FAILED": "无法写入 SSH 终端。",
+        "SSH_ZMODEM_TIMEOUT": "远端接收程序停止响应。",
+        "SSH_ZMODEM_REMOTE_CANCELLED": "远端接收程序已取消上传。",
+        "SSH_ZMODEM_CANCELLED": "上传已取消。",
+        "SSH_ZMODEM_PROTOCOL_ERROR": "远端接收程序返回了无效的 ZMODEM 响应。",
+        "SSH_ZMODEM_BUFFER_LIMIT": "远端接收程序的数据超出了协议缓冲区限制。",
+        "SSH_ZMODEM_DISCONNECTED": "上传时终端连接已断开。",
+        "SSH_ZMODEM_UNAVAILABLE": "此终端不支持 ZMODEM。"
+      },
+      "pick": "选择文件",
+      "actionFailed": "终端上传操作失败",
+      "skipped": "接收端跳过了 {count} 个文件",
+      "status": {
+        "offered": "远端 rz 已就绪。请选择文件，或将文件拖入此终端。",
+        "starting": "正在等待远端 rz",
+        "transferring": "正在上传",
+        "completed": "终端上传已结束",
+        "cancelled": "终端上传已取消",
+        "failed": "终端上传失败",
+        "recovery_required": "请按 Ctrl+C 返回命令行。如果提示符未恢复，请重新连接。"
+      }
+    },
     "temporary": {
       "terminalTaskBusy": "终端正被 API 请求、任务或能力检测占用 · 暂停手动输入",
       "probe": {

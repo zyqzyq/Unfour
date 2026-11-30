@@ -32,6 +32,12 @@ describe("temporary terminal lifecycle", () => {
     if (field === "terminalTaskBusy") expect(screen.getByText("Terminal in use by an API request, task or capability check · manual input paused")).toBeInTheDocument();
     else expect(screen.getByRole("alert")).toHaveTextContent("Close this tab and log in again");
   });
+  it("marks a background bastion tab waiting for a user-selected upload", async () => {
+    api.list.mockResolvedValue([{ ...pending, workspaceId: "workspace-a", status: "connected", zmodemOffered: true }]);
+    render(view());
+    expect(await screen.findByRole("img", { name: "Remote rz is waiting for files" })).toBeVisible();
+    expect(screen.queryByTestId("temporary-pane")).toBeNull();
+  });
   it.each(["en", "zh-CN"] as const)("shows fixed disconnect reasons and never reconnects an ended session in %s", async (locale) => {
     const connected = { ...pending, workspaceId: "workspace-a", status: "connected" };
     api.list.mockResolvedValue([connected]);

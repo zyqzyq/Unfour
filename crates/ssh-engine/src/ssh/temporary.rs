@@ -133,6 +133,8 @@ impl TemporaryRequest {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemporarySummary {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub zmodem_offered: bool,
     pub handle: String,
     pub workspace_id: Option<String>,
     pub status: String,
@@ -249,6 +251,38 @@ impl Queue {
 }
 
 impl SshService {
+    #[cfg(feature = "ssh-native")]
+    pub(super) fn temporary_zmodem<T>(
+        &self,
+        workspace: &str,
+        session: &str,
+        action: impl FnOnce(&NativeSshHandle, bool) -> AppResult<T>,
+    ) -> AppResult<Option<T>> {
+        let mut queue = self
+            .temporary
+            .0
+            .lock()
+            .map_err(|_| failure("TEMPORARY_UNAVAILABLE"))?;
+        let Ok(entry) = queue.owned(workspace, session) else {
+            return Ok(None);
+        };
+        let Some(native) = entry.native.as_ref() else {
+            return Ok(None);
+        };
+        if entry.summary.status != "connected"
+            || entry.summary.error_code.is_some()
+            || entry.cancel.as_ref().is_none_or(|cancel| *cancel.borrow())
+        {
+            return Ok(None);
+        }
+        let writable = !entry.summary.terminal_recovery_required && entry.terminal.is_none();
+        let result = action(native, writable)?;
+        if entry.curl_context.is_some() && native.zmodem.busy() {
+            entry.curl_context = None;
+        }
+        Ok(Some(result))
+    }
+
     pub(super) fn attach_temporary_child(
         &self,
         workspace: &str,
@@ -323,6 +357,7 @@ impl SshService {
             handle.clone(),
             Entry {
                 summary: TemporarySummary {
+                    zmodem_offered: false,
                     handle: handle.clone(),
                     workspace_id: None,
                     status: "pending".into(),
@@ -388,6 +423,10 @@ impl SshService {
             })
             .map(|e| {
                 let mut summary = e.summary.clone();
+                #[cfg(feature = "ssh-native")]
+                {
+                    summary.zmodem_offered = e.native.as_ref().is_some_and(|n| n.zmodem.offered());
+                }
                 summary.expires_in_seconds = e
                     .deadline
                     .saturating_duration_since(Instant::now())
@@ -465,6 +504,10 @@ impl SshService {
         if let Some(mut entry) = queue.entries.remove(handle) {
             entry.request = None;
             #[cfg(feature = "ssh-native")]
+            if let Some(native) = &entry.native {
+                native.zmodem.close();
+            }
+            #[cfg(feature = "ssh-native")]
             if let Some(cancel) = entry.cancel.take() {
                 let _ = cancel.send(true);
             }
@@ -487,6 +530,10 @@ impl SshService {
         queue.entries.retain(|_, entry| {
             if entry.summary.workspace_id.as_deref() != Some(workspace) {
                 return true;
+            }
+            #[cfg(feature = "ssh-native")]
+            if let Some(native) = &entry.native {
+                native.zmodem.close();
             }
             #[cfg(feature = "ssh-native")]
             if let Some(cancel) = entry.cancel.take() {

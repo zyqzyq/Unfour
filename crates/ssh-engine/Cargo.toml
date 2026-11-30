@@ -9,6 +9,8 @@ chrono = { version = "0.4", features = ["serde"] }
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 zeroize = "1"
+# Drives ZMODEM file offers, streaming, and acknowledgements over the existing SSH PTY.
+zmodem2 = { version = "=0.7.3", optional = true }
 # Raw terminal operations preserve binary HTTP responses across PTY line processing.
 base64 = "0.22"
 # Share cooperative cancellation with the HTTP execution pipeline.
@@ -25,7 +27,7 @@ tempfile = { version = "3", optional = true }
 
 [features]
 default = []
-ssh-native = ["dep:russh", "dep:russh-sftp", "dep:ssh-key", "dep:tempfile"]
+ssh-native = ["dep:russh", "dep:russh-sftp", "dep:ssh-key", "dep:tempfile", "dep:zmodem2"]
 
 [dependencies.russh]
 version = "0.61"

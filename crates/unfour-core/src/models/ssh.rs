@@ -125,6 +125,9 @@ pub struct SshLogExportInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshSessionSummary {
+    /// Derived from the current live PTY when listing tabs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub zmodem_offered: bool,
     /// Response-only completion warnings. Terminal history stores the session
     /// columns and does not persist this field.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

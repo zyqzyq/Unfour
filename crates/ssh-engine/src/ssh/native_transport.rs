@@ -60,6 +60,7 @@ impl SshService {
         let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
 
         let summary = SshSessionSummary {
+            zmodem_offered: false,
             warnings: Vec::new(),
             session_id: session_id.clone(),
             workspace_id: connection.workspace_id.clone(),
@@ -120,6 +121,7 @@ impl SshService {
         override_secret: Option<&str>,
         temporary: Option<&TemporarySshTunnel>,
     ) -> AppResult<(NativeSshHandle, String)> {
+        let zmodem = Arc::new(zmodem::Pty::default());
         let (handle, channel, prelude) = if let Some(tunnel) = temporary {
             let forwarded = async {
                 let handle = self
@@ -127,7 +129,7 @@ impl SshService {
                     .await?;
                 let (channel, prelude) = tokio::time::timeout(
                     std::time::Duration::from_secs(15),
-                    open_terminal_channel(&handle, cols, rows, true),
+                    open_terminal_channel(&handle, cols, rows, true, &zmodem),
                 )
                 .await
                 .map_err(|_| AppError::Validation("SSH_TUNNEL_TIMEOUT".into()))??;
@@ -142,13 +144,15 @@ impl SshService {
             let handle = self
                 .open_authenticated_connection(connection, override_secret)
                 .await?;
-            let (channel, prelude) = open_terminal_channel(&handle, cols, rows, false).await?;
+            let (channel, prelude) =
+                open_terminal_channel(&handle, cols, rows, false, &zmodem).await?;
             (handle, channel, prelude)
         };
 
         let (reader, writer) = channel.split();
         Ok((
             NativeSshHandle {
+                zmodem,
                 handle: Arc::new(handle),
                 writer: Arc::new(writer),
                 reader: Arc::new(tokio::sync::Mutex::new(reader)),
@@ -311,6 +315,7 @@ pub(super) async fn open_terminal_channel(
     cols: u16,
     rows: u16,
     confirm_requests: bool,
+    zmodem: &zmodem::Pty,
 ) -> AppResult<(russh::Channel<russh::client::Msg>, String)> {
     let mut channel = handle
         .channel_open_session()
@@ -322,14 +327,14 @@ pub(super) async fn open_terminal_channel(
         .map_err(|error| AppError::Config(format!("failed to request ssh pty: {}", error)))?;
     let mut prelude = String::new();
     if confirm_requests {
-        confirm_terminal_request(&mut channel, &mut prelude).await?;
+        confirm_terminal_request(&mut channel, &mut prelude, zmodem).await?;
     }
     channel
         .request_shell(true)
         .await
         .map_err(|error| AppError::Config(format!("failed to start ssh shell: {}", error)))?;
     if confirm_requests {
-        confirm_terminal_request(&mut channel, &mut prelude).await?;
+        confirm_terminal_request(&mut channel, &mut prelude, zmodem).await?;
     }
     Ok((channel, prelude))
 }
@@ -338,6 +343,7 @@ pub(super) async fn open_terminal_channel(
 async fn confirm_terminal_request(
     channel: &mut russh::Channel<russh::client::Msg>,
     prelude: &mut String,
+    zmodem: &zmodem::Pty,
 ) -> AppResult<()> {
     loop {
         match channel.wait().await {
@@ -347,10 +353,9 @@ async fn confirm_terminal_request(
             )
             | None => return Err(AppError::Config("ssh terminal request rejected".into())),
             Some(message) => {
-                if let Some(text) =
-                    native_supervisor::terminal_output_from_channel_message(&message)
-                {
-                    append_pending_output(prelude, &text);
+                if let Some(bytes) = native_supervisor::channel_bytes(&message) {
+                    let visible = zmodem.route(bytes);
+                    append_pending_output(prelude, &String::from_utf8_lossy(&visible));
                 }
             }
         }

@@ -10,6 +10,8 @@ pub mod environment_exchange;
 pub mod mcp;
 pub mod secret_store;
 pub mod ssh;
+pub mod ssh_zmodem;
+pub use ssh_zmodem::*;
 pub mod temporary_ssh;
 pub use temporary_ssh::*;
 pub mod workspace;

@@ -213,6 +213,9 @@ impl SshService {
             }
             state.sftp = None;
             state.sftp_generation = state.sftp_generation.saturating_add(1);
+            if let Some(native) = &state.native_handle {
+                native.zmodem.close();
+            }
             state.native_handle.take()
         };
         // Do not acquire the transfer lock while holding the session lock.
@@ -228,7 +231,18 @@ impl SshService {
             .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?
             .values()
             .filter(|state| state.summary.workspace_id == workspace_id)
-            .map(|state| state.summary.clone())
+            .map(|state| {
+                let summary = state.summary.clone();
+                #[cfg(feature = "ssh-native")]
+                let summary = SshSessionSummary {
+                    zmodem_offered: state
+                        .native_handle
+                        .as_ref()
+                        .is_some_and(|n| n.zmodem.offered()),
+                    ..summary
+                };
+                summary
+            })
             .collect::<Vec<_>>();
         let mut sessions = self.terminal_history.list_sessions(&workspace_id).await?;
         for active in active_sessions {
@@ -424,12 +438,9 @@ impl SshService {
             };
             if let Some(native) = native_handle {
                 native
-                    .writer
-                    .data_bytes(input.data.clone().into_bytes())
-                    .await
-                    .map_err(|e| {
-                        AppError::Config(format!("failed to write to ssh channel: {}", e))
-                    })?;
+                    .zmodem
+                    .write_input(&native.writer, input.data.clone().into_bytes())
+                    .await?;
             }
         }
 
@@ -795,6 +806,7 @@ impl SshService {
         let cols = input.cols.unwrap_or(120).clamp(20, 300);
         let rows = input.rows.unwrap_or(32).clamp(8, 100);
         let summary = SshSessionSummary {
+            zmodem_offered: false,
             warnings: Vec::new(),
             session_id: session_id.clone(),
             workspace_id: connection.workspace_id.clone(),

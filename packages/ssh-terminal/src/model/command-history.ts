@@ -18,6 +18,8 @@ export type TerminalCommandLineState = {
 
 const HISTORY_CAP = 200;
 const MIN_SUGGEST_CHARS = 2;
+const PROMPT_TAIL_LENGTH = 256;
+type OutputEscape = "text" | "escape" | "csi" | "string" | "stringEscape";
 
 export class TerminalCommandHistoryController {
   private chars: string[] = [];
@@ -25,7 +27,10 @@ export class TerminalCommandHistoryController {
   private escapeSequence = "";
   private history: string[] = [];
   private inPaste = false;
+  private outputEscape: OutputEscape = "text";
+  private outputLine = "";
   private promptKind: TerminalPromptContext = null;
+  private awaitingShellPrompt = true;
   private reliable = true;
 
   accept(data: string): string[] {
@@ -52,6 +57,8 @@ export class TerminalCommandHistoryController {
   }
 
   private acceptEnter(): string | null {
+    this.awaitingShellPrompt = true;
+    this.outputLine = "";
     if (this.inPaste) {
       // Inside a bracketed paste the newline is buffered by the remote line
       // editor instead of executing the line, so the block cannot be tracked
@@ -72,6 +79,8 @@ export class TerminalCommandHistoryController {
   private acceptControlCharacter(char: string): boolean {
     switch (char) {
       case "\x03":
+        this.awaitingShellPrompt = true;
+        this.outputLine = "";
         this.resetCurrentLine();
         return true;
       case "\x01":
@@ -108,24 +117,47 @@ export class TerminalCommandHistoryController {
   }
 
   observeOutput(output: string) {
-    const visible = stripControlAndAnsi(output);
-    if (looksLikeSecretPrompt(visible)) {
-      this.promptKind = "secret";
+    const visible = this.stripOutputControls(output);
+    if (!visible) return;
+    const text = this.outputLine + visible;
+    const lineBreak = Math.max(text.lastIndexOf("\r"), text.lastIndexOf("\n"));
+    const currentLine = text.slice(lineBreak + 1);
+    this.outputLine = currentLine.slice(-PROMPT_TAIL_LENGTH);
+    if (looksLikeShellPrompt(currentLine) && !looksLikeSecretPrompt(currentLine)) {
+      this.promptKind = "shell";
+      this.awaitingShellPrompt = false;
       return;
     }
-    if (looksLikeShellPrompt(visible)) {
-      this.promptKind = "shell";
+    if (looksLikeSecretPrompt(text)) {
+      this.promptKind = "secret";
       return;
     }
     // Output that scrolled a line means whatever prompt we sat on is gone.
     // Keystroke echo chunks carry no line break and leave the context alone.
-    if (visible.includes("\n") || visible.includes("\r")) {
+    if (lineBreak >= 0) {
       this.promptKind = "other";
     }
   }
 
+  /** SSH may split a color sequence or window title between output events. */
+  private stripOutputControls(output: string): string {
+    let visible = "";
+    for (const char of output) {
+      if (this.outputEscape !== "text") this.outputEscape = advanceOutputEscape(this.outputEscape, char);
+      else if (char === "\x1b") this.outputEscape = "escape";
+      else if ((char >= " " && char !== "\x7f") || "\r\n\t".includes(char)) visible += char;
+    }
+    return visible;
+  }
+
   promptContext(): TerminalPromptContext {
     return this.promptKind;
+  }
+
+  /** Submitting a command clears the editable line before the remote shell is idle again. */
+  atEmptyShellPrompt(): boolean {
+    return !this.awaitingShellPrompt && this.promptKind === "shell" && this.reliable
+      && !this.inPaste && !this.escapeSequence && this.chars.length === 0;
   }
 
   /** History suggestions for the current line: exact-prefix matches first
@@ -169,6 +201,9 @@ export class TerminalCommandHistoryController {
 
   reset() {
     this.history = [];
+    this.awaitingShellPrompt = true;
+    this.outputLine = "";
+    this.outputEscape = "text";
     this.escapeSequence = "";
     this.inPaste = false;
     this.promptKind = null;
@@ -259,32 +294,19 @@ function looksLikeSecretPrompt(visible: string) {
 }
 
 function looksLikeShellPrompt(visible: string) {
-  return /(?:^|[\r\n])[^\r\n]*[#$%❯➜»] $/.test(visible);
+  return /[#$%❯➜»] $/.test(visible);
 }
 
-/** Drop ANSI escape sequences and control characters (keeping line breaks and
- * tabs) so prompt detection sees what the user sees. Mirrors the conservative
- * escape scanning used by the Rust-side tracker. */
-function stripControlAndAnsi(output: string): string {
-  let visible = "";
-  let escape = "";
-  for (const character of output) {
-    if (escape) {
-      escape += character;
-      if (escape === "\x1b[") continue;
-      if (/[A-Za-z~]$/.test(character) || escape.length > 16) escape = "";
-      continue;
-    }
-    if (character === "\x1b") {
-      escape = character;
-      continue;
-    }
-    if (character === "\r" || character === "\n" || character === "\t") {
-      visible += character;
-      continue;
-    }
-    if (character < " " || character === "\x7f") continue;
-    visible += character;
+function advanceOutputEscape(state: Exclude<OutputEscape, "text">, char: string): OutputEscape {
+  switch (state) {
+    case "escape":
+      if (char === "[") return "csi";
+      if ("]PX^_".includes(char)) return "string";
+      return char >= "0" && char <= "~" ? "text" : state;
+    case "csi":
+      return char >= "@" && char <= "~" ? "text" : state;
+    default:
+      if (char === "\x07" || (state === "stringEscape" && char === "\\")) return "text";
+      return char === "\x1b" ? "stringEscape" : "string";
   }
-  return visible;
 }

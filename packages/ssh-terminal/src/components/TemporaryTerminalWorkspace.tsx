@@ -7,6 +7,7 @@ import {
 } from "@unfour/command-client";
 import { TerminalPane } from "./TerminalPane";
 import { TemporaryCapabilityDialog } from "./TemporaryCapabilityDialog";
+import { TerminalUploadIndicator } from "./TerminalSessionTab";
 
 function createScope(workspaceId: string) {
   return { workspaceId, alive: true, connecting: new Set<string>(), closing: new Set<string>(), closed: new Set<string>() };
@@ -146,7 +147,8 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
     </div>)}
     {owned.length > 0 && <Tabs activeId={active?.handle ?? ""} onSelect={(id) => { onSelectTemporary?.(); setSelected(id); }} onClose={(id) => void close(id)}
       endControl={<Button variant="secondary" onClick={showSaved}>{t("ssh.temporary.saved")}</Button>}
-      tabs={owned.map((item) => ({ id: item.handle, title: temporarySshLabel(item, t("network.temporarySession", { id: item.handle.slice(-8) })) }))} />}
+      tabs={owned.map((item) => ({ id: item.handle, title: temporarySshLabel(item, t("network.temporarySession", { id: item.handle.slice(-8) })),
+        meta: item.zmodemOffered && <TerminalUploadIndicator /> }))} />}
     {(failed || pollFailed) && <div role="alert" className="px-3 py-1 text-xs">{t("ssh.temporary.failed")} <Button variant="secondary" onClick={() => { setFailed(false); setPollFailed(false); }}>{t("ssh.temporary.dismiss")}</Button></div>}
     {active ? <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-3 py-1 text-xs">

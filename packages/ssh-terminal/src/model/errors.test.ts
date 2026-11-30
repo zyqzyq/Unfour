@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@unfour/ui";
-import { formatTaskHistoryLog, formatTerminalError } from "./errors";
+import { formatTaskHistoryLog, formatTerminalError, formatZmodemError } from "./errors";
 import { redactTerminalLog } from "./terminal-state";
 
 const t = createTranslator("en");
+
+it.each(["en", "zh-CN"] as const)("localizes terminal upload errors and keeps native file paths private in %s", (locale) => {
+  const translate = createTranslator(locale);
+  expect(formatZmodemError(new Error("validation error: SSH_ZMODEM_HANDSHAKE_MISSING"), translate)).toBe(translate("ssh.zmodem.errors.SSH_ZMODEM_HANDSHAKE_MISSING"));
+  expect(formatZmodemError("could not read C:/private/file", translate)).toBe(translate("ssh.zmodem.actionFailed"));
+});
 
 describe("formatTerminalError", () => {
   it("localizes diagnostic history without rewriting ordinary output markers", () => {

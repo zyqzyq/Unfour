@@ -25,6 +25,7 @@ impl SshService {
                     let message = tokio::select! {
                         changed = cancel_rx.changed() => {
                             if changed.is_err() || *cancel_rx.borrow() {
+                                native.zmodem.close();
                                 service.flush_emit_buffer(&session_id, &mut emit_buffer);
                                 return;
                             }
@@ -46,6 +47,11 @@ impl SshService {
                             service.flush_emit_buffer(&session_id, &mut emit_buffer);
                             continue;
                         }
+                        _ = native.zmodem.wait_display() => {
+                            let bytes = native.zmodem.take_display();
+                            service.queue_visible(&session_id, &mut emit_buffer, &bytes);
+                            continue;
+                        }
                         message = async {
                             // Only the supervisor reads, so this lock is
                             // uncontended; crucially it is a different lock from
@@ -56,19 +62,9 @@ impl SshService {
                     };
                     match message {
                         Some(message) => {
-                            if let Some(text) = terminal_output_from_channel_message(&message) {
-                                // Coalesce for the frontend; emit on the throttle
-                                // tick above or when the buffer grows large.
-                                emit_buffer.push_str(&text);
-                                if emit_buffer.len() >= EMIT_FLUSH_BYTES {
-                                    service.flush_emit_buffer(&session_id, &mut emit_buffer);
-                                }
-                                // Buffer in memory (fast); flush to the database
-                                // off the read path so persistence latency can
-                                // never starve keystroke delivery (see above).
-                                if service.buffer_session_output(&session_id, &text) {
-                                    service.spawn_flush_session_history(&session_id);
-                                }
+                            if let Some(bytes) = channel_bytes(&message) {
+                                let visible = native.zmodem.route(bytes);
+                                service.queue_visible(&session_id, &mut emit_buffer, &visible);
                             } else if matches!(
                                 message,
                                 russh::ChannelMsg::Close | russh::ChannelMsg::Eof
@@ -84,6 +80,9 @@ impl SshService {
                     }
                 };
 
+                let tail = native.zmodem.close();
+                service.queue_visible(&session_id, &mut emit_buffer, &tail);
+                service.flush_emit_buffer(&session_id, &mut emit_buffer);
                 if !channel_closed || !service.session_should_reconnect(&session_id) {
                     return;
                 }
@@ -206,6 +205,21 @@ impl SshService {
                 }
             }
         });
+    }
+
+    #[cfg(feature = "ssh-native")]
+    fn queue_visible(&self, id: &str, buffer: &mut String, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        let text = String::from_utf8_lossy(bytes);
+        buffer.push_str(&text);
+        if buffer.len() >= EMIT_FLUSH_BYTES {
+            self.flush_emit_buffer(id, buffer);
+        }
+        if self.buffer_session_output(id, &text) {
+            self.spawn_flush_session_history(id);
+        }
     }
 
     #[cfg(feature = "ssh-native")]
@@ -344,11 +358,16 @@ impl SshService {
     }
 }
 
-#[cfg(feature = "ssh-native")]
+#[cfg(all(test, feature = "ssh-native"))]
 pub(super) fn terminal_output_from_channel_message(message: &russh::ChannelMsg) -> Option<String> {
+    channel_bytes(message).map(|data| String::from_utf8_lossy(data).into_owned())
+}
+
+#[cfg(feature = "ssh-native")]
+pub(super) fn channel_bytes(message: &russh::ChannelMsg) -> Option<&[u8]> {
     match message {
         russh::ChannelMsg::Data { data } | russh::ChannelMsg::ExtendedData { data, .. } => {
-            Some(String::from_utf8_lossy(data).to_string())
+            Some(data.as_ref())
         }
         _ => None,
     }

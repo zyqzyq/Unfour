@@ -7,9 +7,11 @@ mod curl;
 #[path = "../../examples/bastion_fixture/raw_terminal.rs"]
 mod raw_terminal;
 mod task;
+mod zmodem;
 
 #[derive(Clone, Default)]
 struct Server {
+    rz_directory: Option<std::path::PathBuf>,
     calls: Arc<Mutex<Vec<&'static str>>>,
     stall: Option<&'static str>,
     forward_target: Option<std::net::SocketAddr>,
@@ -77,10 +79,13 @@ impl russh::server::Handler for Server {
     }
     async fn channel_open_session(
         &mut self,
-        _: russh::Channel<Msg>,
+        channel: russh::Channel<Msg>,
         _: &mut Session,
     ) -> Result<bool, Self::Error> {
         self.calls.lock().unwrap().push("channel");
+        if let Some(directory) = self.rz_directory.clone() {
+            tokio::spawn(zmodem::serve(channel, directory));
+        }
         if self.stall == Some("channel") {
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
@@ -138,7 +143,11 @@ impl russh::server::Handler for Server {
             return Ok(());
         }
         session.channel_success(channel)?;
-        session.data(channel, b"fixture-ready\r\n".to_vec())?;
+        if self.rz_directory.is_some() {
+            session.data(channel, zmodem::PROMPT.to_vec())?;
+        } else {
+            session.data(channel, b"fixture-ready\r\n".to_vec())?;
+        }
         Ok(())
     }
     async fn data(
@@ -149,7 +158,7 @@ impl russh::server::Handler for Server {
     ) -> Result<(), Self::Error> {
         // russh delivers channel bytes to both the Channel reader and this
         // callback. The forwarding task consumes its own channels exclusively.
-        if self.forwarding_channels.contains(&channel) {
+        if self.rz_directory.is_some() || self.forwarding_channels.contains(&channel) {
             return Ok(());
         }
         self.calls.lock().unwrap().push("input");

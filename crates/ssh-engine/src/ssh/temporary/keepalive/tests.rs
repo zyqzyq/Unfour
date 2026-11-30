@@ -5,6 +5,31 @@ mod rekey;
 use fixture::{advance, create, until, State};
 
 #[tokio::test]
+async fn temporary_zmodem_offer_survives_large_banner_and_split_shell_ack() {
+    let header = b"**\x18B0100000023be50\r\x8a\x11";
+    let tail = "\r\nend of login banner\r\n";
+    let mut banner = vec![b'x'; 600 * 1024];
+    banner.extend_from_slice(tail.as_bytes());
+    banner.extend_from_slice(&header[..7]);
+    let f = create(State {
+        shell_ack_output: Some((banner, header[7..].to_vec())),
+        ..Default::default()
+    })
+    .await;
+
+    until(|| f.summary().zmodem_offered).await;
+    assert_eq!(f.summary().status, "connected");
+    let events = f.service.temporary_output(&f.workspace, &f.handle).unwrap();
+    let [event] = events.as_slice() else {
+        panic!("expected one buffered banner")
+    };
+    assert!(event.data.len() <= MAX_PENDING_OUTPUT_BYTES);
+    let retained = event.data.strip_suffix(tail).expect("recent banner tail");
+    assert!(!retained.is_empty() && retained.bytes().all(|b| b == b'x'));
+    assert_eq!(f.state.data_bytes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn native_idle_heartbeats_preserve_one_auth_and_do_not_write_to_busy_pty() {
     let f = create(State::default()).await;
     f.connected().await;

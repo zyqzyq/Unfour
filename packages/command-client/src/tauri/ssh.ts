@@ -23,6 +23,10 @@ import type {
   SshSessionInput,
   SshSessionSummary,
   SshTestResult,
+  SshZmodemCancelInput,
+  SshZmodemSessionInput,
+  SshZmodemStartInput,
+  SshZmodemTransfer,
   SshTask,
   SshTaskCancelInput,
   SshTaskCleanupInput,
@@ -190,6 +194,19 @@ export function exportSshKnownHosts(input: SshKnownHostsExportInput) {
 
 export function openSftp(input: SftpSessionInput) {
   return call<SftpOpenResult>("ssh_sftp_open", { input });
+}
+
+export function getSshZmodemState(input: SshZmodemSessionInput) {
+  if (!isTauriRuntime()) return Promise.resolve(null);
+  return call<SshZmodemTransfer | null>("ssh_zmodem_state", { input });
+}
+
+export function startSshZmodem(input: SshZmodemStartInput) {
+  return call<SshZmodemTransfer>("ssh_zmodem_start", { input });
+}
+
+export function cancelSshZmodem(input: SshZmodemCancelInput) {
+  return call<SshZmodemTransfer>("ssh_zmodem_cancel", { input });
 }
 
 export function listSftpDirectory(input: SftpPathInput) {

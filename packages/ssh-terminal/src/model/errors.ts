@@ -9,6 +9,11 @@ export function taskDisplayStatus(status: string, error?: string | null) {
   return error === taskOutcomeUncertain ? "outcomeUncertain" : status;
 }
 
+export function formatZmodemError(error: unknown, t: TFunction) {
+  const code = /^(?:validation error: )?(SSH_ZMODEM_[A-Z_]+)$/.exec(rawTerminalError(error))?.[1];
+  return code ? t(`ssh.zmodem.errors.${code}`, t("ssh.zmodem.actionFailed")) : t("ssh.zmodem.actionFailed");
+}
+
 export function formatTaskRunError(error: string, t: TFunction) {
   if (error === taskOutcomeUncertain) return t("ssh.tasks.run.outcomeUncertainHint");
   if (error === "SSH_TASK_RUN_INTERRUPTED") return t("ssh.tasks.run.interrupted");

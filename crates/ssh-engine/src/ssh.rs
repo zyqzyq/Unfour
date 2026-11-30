@@ -57,6 +57,9 @@ pub mod temporary;
 #[cfg(feature = "ssh-native")]
 mod terminal_wire;
 mod tunnel;
+mod zmodem;
+#[cfg(feature = "ssh-native")]
+mod zmodem_wire;
 pub use tunnel::{SshTunnel, TemporarySshTunnel, TunnelProxyLease};
 
 #[cfg(all(feature = "ssh-native", test))]
@@ -202,6 +205,7 @@ const MAX_SESSION_EVENTS: usize = 2000;
 
 #[cfg(feature = "ssh-native")]
 struct NativeSshHandle {
+    zmodem: Arc<zmodem::Pty>,
     handle: Arc<russh::client::Handle<SshClientHandler>>,
     // The channel is split into independent halves so that the supervisor's
     // blocking `wait()` on the read half never holds a lock that keyboard input
@@ -215,6 +219,7 @@ struct NativeSshHandle {
 impl Clone for NativeSshHandle {
     fn clone(&self) -> Self {
         Self {
+            zmodem: self.zmodem.clone(),
             handle: self.handle.clone(),
             writer: self.writer.clone(),
             reader: self.reader.clone(),
