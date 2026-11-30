@@ -74,6 +74,17 @@ blocked. Business mutations never depend on a UI Cloud Sync call. External
 apply uses an External-origin Command Bus operation and does not echo an outbox
 intent.
 
+The `apiCollection` payload carries the top-level collection's workspace-relative
+`sortOrder`. Push, Changes and Snapshot must preserve this nonnegative,
+JavaScript-safe integer. A missing or invalid rank leaves an existing collection
+in place. Incremental sync appends new unranked collections. A fresh snapshot
+fills unoccupied positions with unranked collections sorted by name (ASCII
+case-insensitive), then ID. The first manual reorder publishes ranks for
+legacy siblings as well as moved collections, so a fresh device can reproduce
+the complete order. To retain that order for future downloads from mixed-version
+workspaces, the service must preserve the stored `sortOrder` when an older
+client uploads a collection without it.
+
 Redis connection definitions capture their portable snapshot inside the local
 transaction. Changing only the device password advances the revision used by
 desktop editors without replacing a queued definition or an uncertain retry.

@@ -13,6 +13,38 @@ impl CommandBus {
         self.api_client.list_collections(workspace_id).await
     }
 
+    pub async fn api_collections_reorder(
+        &self,
+        workspace_id: String,
+        collection_ids: Vec<String>,
+    ) -> AppResult<Vec<ApiCollection>> {
+        let context = CommandContext::local("api.collection.reorder");
+        let executor_context = context.clone();
+        let service = self.api_client.clone();
+        self.execute_domain_command(
+            context,
+            Some(CommandActivity {
+                workspace_id: Some(workspace_id.clone()),
+                action: "api.collection.reorder",
+                target: Some(workspace_id.clone()),
+                details: serde_json::json!({ "collectionCount": collection_ids.len() }),
+            }),
+            move |connection| {
+                Box::pin(async move {
+                    service
+                        .reorder_collections_on(
+                            connection,
+                            &executor_context,
+                            workspace_id,
+                            collection_ids,
+                        )
+                        .await
+                })
+            },
+        )
+        .await
+    }
+
     pub async fn api_collection_export(
         &self,
         workspace_id: String,

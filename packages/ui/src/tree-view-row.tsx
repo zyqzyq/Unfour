@@ -164,7 +164,7 @@ export function TreeRow({
       title={item.title}
     >
       {isDropBefore && <DropLine position="before" />}
-      {isDropAfter && <DropLine position="after" />}
+      {isDropAfter && !(hasChildren && expanded) && <DropLine position="after" />}
       <button
         aria-label={expanded ? "Collapse" : "Expand"}
         aria-busy={item.loading || undefined}
@@ -227,7 +227,7 @@ export function TreeRow({
         row
       )}
       {hasChildren && expanded && (
-        <div role="group">
+        <div className="relative" role="group">
           {item.children?.map((child) => (
             <TreeRow
               canDrag={canDrag}
@@ -256,6 +256,7 @@ export function TreeRow({
               toggle={toggle}
             />
           ))}
+          {isDropAfter && <DropLine position="after" />}
         </div>
       )}
     </>

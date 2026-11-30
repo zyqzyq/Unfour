@@ -1,6 +1,8 @@
+mod collection_order;
 mod collections;
 mod concurrency;
 mod folder_delete_snapshot;
+pub(super) use collection_order::append_collection_on;
 pub(crate) use collections::resolve_collection_import_name_on;
 mod external_apply;
 mod multipart_secrets;
@@ -33,6 +35,8 @@ struct ApiCollectionDomainRow {
     workspace_id: String,
     name: String,
     description: Option<String>,
+    sort_order: i64,
+    sort_order_needs_sync: bool,
     created_at: String,
     updated_at: String,
     deleted_at: Option<String>,
@@ -46,6 +50,7 @@ impl From<ApiCollectionDomainRow> for ApiCollection {
             workspace_id: row.workspace_id,
             name: row.name,
             description: row.description,
+            sort_order: row.sort_order,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }
@@ -123,7 +128,7 @@ async fn collection_on(
 ) -> AppResult<ApiCollectionDomainRow> {
     sqlx::query_as::<_, ApiCollectionDomainRow>(
         r#"
-        SELECT id, workspace_id, name, description, created_at, updated_at,
+        SELECT id, workspace_id, name, description, sort_order, sort_order_needs_sync, created_at, updated_at,
                deleted_at, revision
         FROM api_collections
         WHERE workspace_id = ?1 AND id = ?2 AND (?3 OR deleted_at IS NULL)
@@ -185,23 +190,21 @@ async fn request_on(
     .ok_or_else(|| AppError::NotFound("api request".to_string()))
 }
 
-async fn list_collections_on(
+pub(super) async fn list_collections_on(
     connection: &mut SqliteConnection,
     workspace_id: &str,
 ) -> AppResult<Vec<ApiCollection>> {
-    let rows = sqlx::query_as::<_, ApiCollectionDomainRow>(
+    Ok(sqlx::query_as::<_, ApiCollection>(
         r#"
-        SELECT id, workspace_id, name, description, created_at, updated_at,
-               deleted_at, revision
+        SELECT id, workspace_id, name, description, sort_order, created_at, updated_at
         FROM api_collections
         WHERE workspace_id = ?1 AND deleted_at IS NULL
-        ORDER BY name COLLATE NOCASE
+        ORDER BY sort_order, name COLLATE NOCASE, id
         "#,
     )
     .bind(workspace_id)
     .fetch_all(&mut *connection)
-    .await?;
-    Ok(rows.into_iter().map(ApiCollection::from).collect())
+    .await?)
 }
 
 async fn list_folders_on(

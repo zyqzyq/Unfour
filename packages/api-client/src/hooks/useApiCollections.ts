@@ -1,13 +1,16 @@
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createApiCollection,
   deleteApiCollection,
   listApiCollections,
   renameApiCollection,
+  reorderApiCollections,
   type ApiCollection,
 } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
+
+const collectionReorderKey = ["api-collections-reorder"] as const;
 
 /**
  * Shared CRUD for API collections. All mutations invalidate the
@@ -42,6 +45,14 @@ export function useApiCollections(workspaceId: string) {
     onError: (error) =>
       handleError(error, { key: "feedback.api.collectionRenameFailed" }),
   });
+  const reorderKey = [...collectionReorderKey, workspaceId];
+  const reorderMut = useMutation({
+    mutationKey: reorderKey,
+    mutationFn: (collectionIds: string[]) => reorderApiCollections(workspaceId, collectionIds),
+    onSuccess: (ordered) => queryClient.setQueryData(["api-collections", workspaceId], ordered),
+    onError: (error) => handleError(error, { key: "feedback.api.collectionReorderFailed" }),
+    onSettled: () => { void invalidate(); },
+  });
   const deleteMut = useMutation({
     mutationFn: (collectionId: string) =>
       deleteApiCollection(workspaceId, collectionId),
@@ -55,10 +66,28 @@ export function useApiCollections(workspaceId: string) {
     onError: (error) =>
       handleError(error, { key: "feedback.api.collectionDeleteFailed" }),
   });
-  const collections = useMemo<ApiCollection[]>(
-    () => query.data ?? [],
-    [query.data],
-  );
+  // A sidebar remount and the save dialog must see the same pending workspace order.
+  const pendingReorders = useMutationState({
+    filters: { mutationKey: collectionReorderKey, status: "pending" },
+    select: (mutation) => ({
+      workspaceId: mutation.options.mutationKey?.[1],
+      ids: mutation.state.variables as string[],
+    }),
+  });
+  const pendingOrder = pendingReorders.find((entry) => entry.workspaceId === workspaceId)?.ids;
+  const collections = useMemo<ApiCollection[]>(() => {
+    const records = query.data ?? [];
+    if (!pendingOrder || records.length !== pendingOrder.length) return records;
+    const byId = new Map(records.map((record) => [record.id, record]));
+    if (pendingOrder.some((id) => !byId.has(id))) return records;
+    return pendingOrder.map((id, sortOrder) => ({ ...byId.get(id)!, sortOrder }));
+  }, [query.data, pendingOrder]);
+
+  function reorderCollections(ids: string[]) {
+    if (!queryClient.isMutating({ mutationKey: reorderKey, exact: true })) {
+      reorderMut.mutate(ids);
+    }
+  }
 
   return {
     collections,
@@ -66,5 +95,7 @@ export function useApiCollections(workspaceId: string) {
     deleteMut,
     isLoading: query.isLoading,
     renameMut,
+    reorderCollections,
+    reorderPending: Boolean(pendingOrder),
   };
 }

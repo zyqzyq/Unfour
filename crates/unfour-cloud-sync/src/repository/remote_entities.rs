@@ -1,11 +1,13 @@
 //! Durable latest-remote-envelope storage for Protocol 5 tolerant readers.
 
 use sqlx::SqliteConnection;
+use unfour_core::domain::ExternalApiCollectionUpsert;
 
 use super::SyncRepository;
 use crate::remote_compatibility::{remote_change_disposition, RemoteEntityDisposition};
 use crate::{
-    RemoteChange, RemoteEntityRecord, SnapshotItem, SyncBinding, SyncError, SyncOperation,
+    RemoteChange, RemoteEntityRecord, SnapshotItem, SyncBinding, SyncEntityType, SyncError,
+    SyncOperation,
 };
 
 impl SyncRepository {
@@ -254,10 +256,32 @@ impl SyncRepository {
         .bind(&record.entity_id)
         .fetch_optional(&mut *connection)
         .await?;
+        let Some((version, status, applied)) = current else {
+            return Ok(false);
+        };
+        if version != record.server_version || status != "synced" {
+            return Ok(false);
+        }
         let reader_revision = crate::reader_revision_for_wire(&record.entity_type);
-        Ok(current.is_some_and(|(version, status, applied)| {
-            version == record.server_version && status == "synced" && applied >= reader_revision
-        }))
+        if applied >= reader_revision {
+            return Ok(true);
+        }
+        // Collection reader 2 adds only sortOrder. Reader 1 already applied
+        // everything in an unranked envelope (including collection tombstones).
+        if record.entity_type == SyncEntityType::ApiCollection.as_str()
+            && applied == 1
+            && reader_revision == 2
+        {
+            let change = record.as_change(binding.last_pulled_cursor)?;
+            return Ok(change
+                .payload
+                .as_ref()
+                .and_then(|payload| payload.get("sortOrder"))
+                .and_then(serde_json::Value::as_i64)
+                .and_then(ExternalApiCollectionUpsert::portable_position)
+                .is_none());
+        }
+        Ok(false)
     }
 
     pub(crate) async fn record_replayed_remote_state_on(

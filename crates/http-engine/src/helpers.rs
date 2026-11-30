@@ -1,11 +1,11 @@
 //! Pure helpers for the API client service: HTTP method parsing, URL building,
-//! environment template resolution, validation, and the sqlx row types used by
-//! the storage layer. Extracted from `api_client.rs` to keep the service module
+//! environment template resolution, and validation. Extracted from
+//! `api_client.rs` to keep the service module
 //! focused on orchestration; visibility is `pub(super)` so only the
 //! `api_client` module (and its test submodules) can reach these items.
 
 use reqwest::{Method, Url};
-use unfour_core::models::{ApiCollection, KeyValue};
+use unfour_core::models::KeyValue;
 use unfour_core::{AppError, AppResult};
 
 /// Credential names used in HTTP execution snapshots and local diagnostics.
@@ -20,29 +20,6 @@ pub(super) fn is_sensitive_http_field(key: &str) -> bool {
 pub(super) fn parse_method(method: &str) -> AppResult<Method> {
     Method::from_bytes(method.trim().to_uppercase().as_bytes())
         .map_err(|_| AppError::Validation(format!("invalid HTTP method: {}", method)))
-}
-
-#[derive(sqlx::FromRow)]
-pub(super) struct CollectionRow {
-    pub(super) id: String,
-    pub(super) workspace_id: String,
-    pub(super) name: String,
-    pub(super) description: Option<String>,
-    pub(super) created_at: String,
-    pub(super) updated_at: String,
-}
-
-impl From<CollectionRow> for ApiCollection {
-    fn from(row: CollectionRow) -> Self {
-        ApiCollection {
-            id: row.id,
-            workspace_id: row.workspace_id,
-            name: row.name,
-            description: row.description,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
-        }
-    }
 }
 
 pub(super) fn normalize_collection_id(value: Option<String>) -> Option<String> {

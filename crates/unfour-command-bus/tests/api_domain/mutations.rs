@@ -1,6 +1,140 @@
 use super::*;
 
 #[tokio::test]
+async fn first_manual_reorder_publishes_legacy_ranks_for_stationary_siblings_once() {
+    let (bus, db) = bus_with_hook(RecordingHook {
+        local_only: false,
+        fail_on: None,
+    })
+    .await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let mut ids = Vec::new();
+    for name in ["A", "B", "C", "D"] {
+        ids.push(
+            bus.api_collection_create(workspace.clone(), name.into())
+                .await
+                .unwrap()
+                .id,
+        );
+    }
+    sqlx::query("UPDATE api_collections SET sort_order_needs_sync = 1 WHERE workspace_id = ?")
+        .bind(&workspace)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    bus.api_collections_reorder(workspace.clone(), ids.clone())
+        .await
+        .unwrap();
+    let mut swapped = ids.clone();
+    swapped.swap(0, 1);
+    bus.api_collections_reorder(workspace.clone(), swapped.clone())
+        .await
+        .unwrap();
+    bus.api_collections_reorder(workspace, ids.clone())
+        .await
+        .unwrap();
+    let effects: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM api_hook_effects WHERE command_name = 'api.collection.reorder' ORDER BY id",
+    ).fetch_all(db.pool()).await.unwrap();
+    swapped.extend_from_slice(&ids[..2]);
+    assert_eq!(effects, swapped);
+}
+
+#[tokio::test]
+async fn collection_reorder_persists_with_workspace_isolation_and_changed_rows_only() {
+    let path = std::env::temp_dir().join(format!(
+        "unfour-reorder-{}.sqlite",
+        unfour_core::id::new_id()
+    ));
+    let db = LocalDb::connect_path(&path).await.unwrap();
+    db.migrate().await.unwrap();
+    let bus = CommandBus::from_db(db.clone()).await.unwrap();
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let other = bus.create_workspace("Other".into()).await.unwrap();
+    let mut ids = Vec::new();
+    for name in ["Zulu", "Beta", "Alpha"] {
+        ids.push(
+            bus.api_collection_create(workspace.clone(), name.into())
+                .await
+                .unwrap()
+                .id,
+        );
+    }
+    let foreign = bus
+        .api_collection_create(other.id.clone(), "Foreign".into())
+        .await
+        .unwrap();
+    assert_eq!(foreign.sort_order, 0);
+    let desired = vec![ids[2].clone(), ids[1].clone(), ids[0].clone()];
+    for invalid in [
+        vec![ids[0].clone()],
+        vec![ids[0].clone(); 3],
+        vec![ids[0].clone(), ids[1].clone(), foreign.id.clone()],
+    ] {
+        assert!(matches!(
+            bus.api_collections_reorder(workspace.clone(), invalid)
+                .await,
+            Err(AppError::Validation(_))
+        ));
+    }
+    assert_eq!(
+        bus.api_collection_list(workspace.clone())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|item| item.id)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    let changed = bus
+        .api_collections_reorder(workspace.clone(), desired.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        changed
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<Vec<_>>(),
+        desired
+    );
+    bus.api_collections_reorder(workspace.clone(), desired.clone())
+        .await
+        .unwrap();
+    let revisions: Vec<i64> = sqlx::query_scalar(
+        "SELECT revision FROM api_collections WHERE workspace_id = ? ORDER BY sort_order",
+    )
+    .bind(&workspace)
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(revisions, [2, 1, 2]);
+    bus.api_collection_rename(workspace.clone(), ids[2].clone(), "ZZZ".into())
+        .await
+        .unwrap();
+    let added = bus
+        .api_collection_create(workspace.clone(), "AAA".into())
+        .await
+        .unwrap();
+    assert_eq!(added.sort_order, 3);
+    drop(bus);
+    db.pool().close().await;
+    let db = LocalDb::connect_existing_path(&path).await.unwrap();
+    let reopened = CommandBus::from_db(db.clone()).await.unwrap();
+    let loaded = reopened.api_collection_list(workspace).await.unwrap();
+    assert_eq!(
+        loaded.into_iter().map(|item| item.id).collect::<Vec<_>>(),
+        [ids[2].clone(), ids[1].clone(), ids[0].clone(), added.id]
+    );
+    assert_eq!(
+        reopened.api_collection_list(other.id).await.unwrap()[0].id,
+        foreign.id
+    );
+    drop(reopened);
+    db.pool().close().await;
+    std::fs::remove_file(path).unwrap();
+}
+
+#[tokio::test]
 async fn local_api_mutations_are_revisioned_noop_aware_and_hierarchical() {
     let (bus, db) = bus_with_hook(RecordingHook {
         local_only: false,

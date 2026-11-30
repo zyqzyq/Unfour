@@ -33,6 +33,7 @@ impl ApiClientService {
                     workspace_id: collection.workspace_id,
                     name: collection.name,
                     description: collection.description,
+                    sort_order: collection.sort_order,
                     created_at: collection.created_at,
                     updated_at: collection.updated_at,
                     revision: collection.revision,

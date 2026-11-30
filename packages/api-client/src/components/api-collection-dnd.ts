@@ -8,6 +8,7 @@ type DropLocation = {
 };
 
 type DropIndex = {
+  collectionIds: Set<string>;
   folderById: Map<string, ApiCollectionFolder>;
   folderLocationById: Map<string, DropLocation>;
   folderSiblingIdsByLocation: Map<string, string[]>;
@@ -17,6 +18,7 @@ type DropIndex = {
 };
 
 export type ApiCollectionDropAction =
+  | { kind: "reorder-collections"; collectionIds: string[] }
   | {
       kind: "move-folder";
       folderId: string;
@@ -53,7 +55,9 @@ export function createApiCollectionDropController(
       source: TreeViewItem,
       target: TreeViewItem,
       position: TreeViewDropPosition,
-    ) => Boolean(dropActionFor(index, source, target, position)),
+    ) => source.id.startsWith("collection:")
+      ? isCollectionDropTarget(index, source, target, position)
+      : Boolean(dropActionFor(index, source, target, position)),
     dropAction: (
       source: TreeViewItem,
       target: TreeViewItem,
@@ -68,6 +72,7 @@ function buildDropIndex(
   requests: ApiSavedRequest[],
 ): DropIndex {
   const index: DropIndex = {
+    collectionIds: new Set(collectionGroups.map((group) => group.id)),
     folderById: new Map(folders.map((folder) => [folder.id, folder])),
     folderLocationById: new Map(),
     folderSiblingIdsByLocation: new Map(),
@@ -132,6 +137,16 @@ function dropActionFor(
   target: TreeViewItem,
   position: TreeViewDropPosition,
 ): ApiCollectionDropAction | null {
+  if (source.id.startsWith("collection:")) {
+    if (!isCollectionDropTarget(index, source, target, position)) return null;
+    const collectionIds = reorderSiblingIds(
+      [...index.collectionIds],
+      source.id.slice("collection:".length),
+      target.id.slice("collection:".length),
+      position,
+    );
+    return collectionIds ? { kind: "reorder-collections", collectionIds } : null;
+  }
   if (source.id.startsWith("request:")) {
     return requestDropAction(index, source.id.slice("request:".length), target, position);
   }
@@ -139,6 +154,15 @@ function dropActionFor(
     return folderDropAction(index, source.id.slice("folder:".length), target, position);
   }
   return null;
+}
+
+function isCollectionDropTarget(
+  index: DropIndex, source: TreeViewItem, target: TreeViewItem, position: TreeViewDropPosition,
+): position is "before" | "after" {
+  // Accept a valid but unchanged edge so the tree never falls back to the opposite edge.
+  return position !== "inside" && source.id !== target.id && target.id.startsWith("collection:") &&
+    index.collectionIds.has(source.id.slice("collection:".length)) &&
+    index.collectionIds.has(target.id.slice("collection:".length));
 }
 
 function requestDropAction(
@@ -277,7 +301,7 @@ function reorderRequestAction(
   };
 }
 
-function reorderSiblingIds(
+export function reorderSiblingIds(
   siblingIds: string[],
   sourceId: string,
   targetId: string,

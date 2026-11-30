@@ -53,6 +53,116 @@ fn v1_share_keeps_its_original_size_limit() {
 }
 
 #[tokio::test]
+async fn bundle_round_trips_manual_collection_order_and_restores_legacy_name_order() {
+    let bus = bus().await;
+    let mut legacy = fixture();
+    legacy["collections"].as_array_mut().unwrap().push(json!({
+        "id": "other", "name": "accounts", "description": null
+    }));
+    let source = bus
+        .workspace_bundle_import(legacy.to_string(), "Legacy".into())
+        .await
+        .unwrap();
+    let collections = bus.api_collection_list(source.id.clone()).await.unwrap();
+    assert_eq!(
+        collections
+            .iter()
+            .map(|r| r.name.as_str())
+            .collect::<Vec<_>>(),
+        ["accounts", "API"]
+    );
+    bus.api_collections_reorder(
+        source.id.clone(),
+        vec![collections[1].id.clone(), collections[0].id.clone()],
+    )
+    .await
+    .unwrap();
+    for encrypted in [false, true] {
+        let options = WorkspaceBundleOptions {
+            password: encrypted.then(|| "collection-order-backup".into()),
+            ..Default::default()
+        };
+        let artifact = bus
+            .workspace_bundle_export_with_options(source.id.clone(), options.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            unfour_secret_store::backup::is_encrypted(&artifact.content),
+            encrypted
+        );
+        if !encrypted {
+            let bundle: Value = serde_json::from_str(&artifact.content).unwrap();
+            assert_eq!(bundle["version"], 5);
+        }
+        let copy = bus
+            .workspace_bundle_import_with_options(artifact.content, "Copy".into(), options)
+            .await
+            .unwrap();
+        let records = bus.api_collection_list(copy.id).await.unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .map(|r| (r.name.as_str(), r.sort_order))
+                .collect::<Vec<_>>(),
+            [("API", 0), ("accounts", 1)]
+        );
+    }
+}
+
+#[tokio::test]
+async fn restoring_extreme_collection_positions_preserves_order_and_allows_appending() {
+    let bus = bus().await;
+    for single in [true, false] {
+        let mut bundle = fixture();
+        bundle["version"] = json!(5);
+        bundle["collections"][0]["sortOrder"] = json!(i64::MAX);
+        if !single {
+            bundle["collections"].as_array_mut().unwrap().push(json!({
+                "id":"first", "name":"Zulu", "description":null, "sortOrder": i64::MIN
+            }));
+        }
+        let workspace = bus
+            .workspace_bundle_import(bundle.to_string(), "Extreme".into())
+            .await
+            .unwrap();
+        bus.api_collection_create(workspace.id.clone(), "Aardvark".into())
+            .await
+            .unwrap();
+        let records = bus.api_collection_list(workspace.id).await.unwrap();
+        let actual: Vec<_> = records
+            .iter()
+            .map(|r| (r.name.as_str(), r.sort_order))
+            .collect();
+        if single {
+            assert_eq!(actual, [("API", 0), ("Aardvark", 1)]);
+        } else {
+            assert_eq!(actual, [("Zulu", 0), ("API", 1), ("Aardvark", 2)]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn restore_keeps_the_source_order_for_collections_with_tied_ranks_and_names() {
+    let bus = bus().await;
+    let mut bundle = fixture();
+    bundle["version"] = json!(5);
+    bundle["collections"] = json!([
+        { "id": "other", "name": "API", "description": "second", "sortOrder": 7 },
+        { "id": "collection", "name": "API", "description": "first", "sortOrder": 7 }
+    ]);
+    let restored = bus
+        .workspace_bundle_import(bundle.to_string(), "Restored".into())
+        .await
+        .unwrap();
+    let rows = bus.api_collection_list(restored.id).await.unwrap();
+    let order: Vec<_> = rows
+        .iter()
+        .map(|r| (r.description.as_deref(), r.sort_order))
+        .collect();
+    assert_eq!(order, [(Some("first"), 0), (Some("second"), 1)]);
+}
+
+#[tokio::test]
 async fn bundle_export_file_name_uses_the_exported_workspace_name() {
     let bus = bus().await;
     let selected = bus

@@ -92,6 +92,8 @@ struct EnvironmentPayload {
 struct ApiCollectionPayload {
     name: String,
     description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort_order: Option<Value>,
     created_at: String,
     updated_at: String,
 }
@@ -263,6 +265,8 @@ pub fn canonical_payload(snapshot: DomainSnapshot) -> Result<Option<Value>, Sync
         DomainSnapshot::ApiCollection(snapshot) => serde_json::to_value(ApiCollectionPayload {
             name: snapshot.name,
             description: snapshot.description,
+            sort_order: ExternalApiCollectionUpsert::portable_position(snapshot.sort_order)
+                .map(Value::from),
             created_at: snapshot.created_at,
             updated_at: snapshot.updated_at,
         }),
@@ -923,6 +927,10 @@ pub(crate) fn parse_remote_change_as(
                         workspace_id: workspace_id.to_string(),
                         name: payload.name,
                         description: payload.description,
+                        sort_order: payload
+                            .sort_order
+                            .and_then(|rank| rank.as_i64())
+                            .and_then(ExternalApiCollectionUpsert::portable_position),
                         created_at: payload.created_at,
                         updated_at: payload.updated_at,
                     },

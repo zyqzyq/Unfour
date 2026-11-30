@@ -32,17 +32,40 @@ export function importMockCollection() {
 
 export function createMockCollection(args?: Record<string, unknown>) {
   const workspaceId = String(args?.workspaceId ?? mockState.activeWorkspaceId);
+  const siblings = mockCollectionList(workspaceId);
   const now = new Date().toISOString();
   const collection: ApiCollection = {
     id: crypto.randomUUID(),
     workspaceId,
     name: String(args?.name ?? "New Collection").trim() || "New Collection",
+    sortOrder: (siblings[siblings.length - 1]?.sortOrder ?? -1) + 1,
     description: null,
     createdAt: now,
     updatedAt: now,
   };
   mockStore.collections = [...mockStore.collections, collection];
   return collection;
+}
+
+export function reorderMockCollections(args?: Record<string, unknown>) {
+  const workspaceId = String(args?.workspaceId ?? mockState.activeWorkspaceId);
+  const rows = mockCollectionList(workspaceId);
+  const ids = args?.collectionIds;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  if (!Array.isArray(ids) || ids.length !== rows.length || new Set(ids).size !== rows.length ||
+    ids.some((id) => !byId.has(id))) {
+    throw new Error("collection reorder must contain every sibling exactly once");
+  }
+  if (rows.every((row, index) => row.id === ids[index])) return rows;
+  const now = new Date().toISOString();
+  for (const [rank, id] of ids.entries()) {
+    const row = byId.get(id)!;
+    if (row.sortOrder !== rank) {
+      row.sortOrder = rank;
+      row.updatedAt = now;
+    }
+  }
+  return mockCollectionList(workspaceId);
 }
 
 export function renameMockCollection(args?: Record<string, unknown>) {

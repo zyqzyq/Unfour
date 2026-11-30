@@ -36,6 +36,72 @@ fn api_collection_payload(name: &str) -> serde_json::Value {
     })
 }
 
+#[tokio::test]
+async fn legacy_cloud_collections_append_and_preserve_existing_rank() {
+    let db = database().await;
+    let bus = CommandBus::from_db(db.clone()).await.unwrap();
+    let workspace_id = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let page = |id: &str, name: &str, rank: Option<i64>| {
+        let mut payload = api_collection_payload(name);
+        if let Some(rank) = rank {
+            payload["sortOrder"] = rank.into();
+        }
+        unfour_cloud_sync::parse_snapshot_item(
+            &workspace_id,
+            &SnapshotItem {
+                entity_type: "apiCollection".into(),
+                entity_id: id.into(),
+                parent_entity_id: Some(workspace_id.clone()),
+                server_version: 1,
+                payload_schema_version: 1,
+                payload,
+            },
+        )
+        .unwrap()
+    };
+    for (id, name, rank) in [
+        ("c1", "Zulu", Some(7)),
+        ("c2", "Alpha", None),
+        ("c1", "Beta", None),
+    ] {
+        bus.apply_external_page(page(id, name, rank)).await.unwrap();
+    }
+    let records = bus.api_collection_list(workspace_id.clone()).await.unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .map(|r| (r.name.as_str(), r.sort_order))
+            .collect::<Vec<_>>(),
+        [("Beta", 7), ("Alpha", 8)]
+    );
+    let marked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM api_collections WHERE workspace_id = ? AND sort_order_needs_sync = 1",
+    )
+    .bind(&workspace_id)
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(marked, 2);
+    let confirmed = bus
+        .apply_external_page(page("c1", "Beta", Some(7)))
+        .await
+        .unwrap();
+    assert_eq!(confirmed.applied_count, 0);
+    let needs_sync: bool =
+        sqlx::query_scalar("SELECT sort_order_needs_sync FROM api_collections WHERE id = 'c1'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert!(!needs_sync);
+    bus.apply_external_page(page("c2", "Alpha", Some(0)))
+        .await
+        .unwrap();
+    assert_eq!(
+        bus.api_collection_list(workspace_id).await.unwrap()[0].id,
+        "c2"
+    );
+}
+
 fn api_request_payload(
     collection_id: &str,
     parent_folder_id: Option<&str>,
@@ -299,6 +365,7 @@ async fn nested_folder_upserts_push_parent_before_child_even_when_child_id_sorts
                 workspace_id: workspace_id.clone(),
                 name: "Accounts".into(),
                 description: None,
+                sort_order: None,
                 created_at: ts.into(),
                 updated_at: ts.into(),
             },

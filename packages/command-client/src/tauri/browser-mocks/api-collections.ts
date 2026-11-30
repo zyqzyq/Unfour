@@ -9,6 +9,7 @@ const handlers = new Map<string, (args?: Record<string, unknown>) => unknown>([
   ["api_collection_export", collections.exportMockCollection],
   ["api_collection_import", collections.importMockCollection],
   ["api_collection_create", collections.createMockCollection],
+  ["api_collections_reorder", collections.reorderMockCollections],
   ["api_collection_rename", collections.renameMockCollection],
   ["api_collection_delete", collections.deleteMockCollection],
   ["api_collection_folders_list", folders.listMockCollectionFolders],

@@ -18,13 +18,15 @@ pub struct ApiEnvironment {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiCollection {
     pub id: String,
     pub workspace_id: String,
     pub name: String,
     pub description: Option<String>,
+    #[serde(default)]
+    pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
 }

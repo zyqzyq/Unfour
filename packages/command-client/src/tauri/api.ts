@@ -60,6 +60,10 @@ export function listApiCollections(workspaceId: string) {
   return call<ApiCollection[]>("api_collection_list", { workspaceId });
 }
 
+export function reorderApiCollections(workspaceId: string, collectionIds: string[]) {
+  return call<ApiCollection[]>("api_collections_reorder", { workspaceId, collectionIds });
+}
+
 export function exportApiCollection(
   workspaceId: string,
   collectionId: string,

@@ -178,11 +178,11 @@ describe("savedRequestToInput", () => {
 
 describe("buildApiCollectionTree", () => {
   const collections: ApiCollection[] = [
-    makeCollection("c-1", "Beta"),
+    { ...makeCollection("c-1", "Beta"), sortOrder: 1 },
     makeCollection("c-2", "Alpha"),
   ];
 
-  it("returns collections sorted by name, with empty collections kept", () => {
+  it("orders by rank and keeps empty collections", () => {
     const groups = buildApiCollectionTree(
       collections,
       [makeFolder("folder-drafts", "c-2", null, "Drafts")],
@@ -194,6 +194,20 @@ describe("buildApiCollectionTree", () => {
     expect(alpha?.tree.folders[0].name).toBe("Drafts");
     const beta = groups.find((group) => group.id === "c-1");
     expect(beta?.tree.rootRequests[0].name).toBe("In Beta");
+  });
+
+  it("displays persisted collection order ahead of names", () => {
+    const groups = buildApiCollectionTree([
+      { ...collections[1], sortOrder: 1 }, { ...collections[0], sortOrder: 0 },
+    ], [], []);
+    expect(groups.map((group) => group.name)).toEqual(["Beta", "Alpha"]);
+  });
+
+  it("keeps the server order for tied ranks and sorts old unranked collections by name", () => {
+    const tied = collections.map((row) => ({ ...row, sortOrder: 0 }));
+    expect(buildApiCollectionTree(tied, [], []).map((group) => group.name)).toEqual(["Beta", "Alpha"]);
+    const legacy = tied.map(({ sortOrder: _rank, ...row }) => row) as ApiCollection[];
+    expect(buildApiCollectionTree(legacy, [], []).map((group) => group.name)).toEqual(["Alpha", "Beta"]);
   });
 
   it("builds folder rows by parentFolderId and keeps root requests at the collection root", () => {
@@ -347,6 +361,7 @@ function makeCollection(
     workspaceId: "ws-1",
     name,
     description: null,
+    sortOrder: 0,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
   };

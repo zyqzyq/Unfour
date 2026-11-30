@@ -2,7 +2,7 @@
 
 A Workspace can be exported from its switcher menu and imported as a new local
 Workspace. This is a portable business definition package, not a database backup.
-The desktop exports `format: "unfour-workspace", version: 2` for existing connection types. The development client writes V3 for workspaces containing Redis connections or Redis Flow checks. A workspace containing saved SQL jump routes uses V4. The `databaseRoutes` array identifies each SQL connection, its SSH jump and whether the jump needs review. Import remaps both IDs and preserves pending reviews. V1 through V3 remain readable. Temporary session selections remain in the desktop window.
+The desktop exports `format: "unfour-workspace"`. Workspaces with API collections use V5 to record each collection's workspace-relative `sortOrder`. Import assigns consecutive positions in source display order before remapping IDs, including when the source contains ties or gaps. V1 through V4 imports initialize collection positions by name. For workspaces without collections, saved SQL jump routes require V4, Redis connections or Redis Flow checks require V3, and ordinary desktop exports use V2. The `databaseRoutes` array identifies each SQL connection, its SSH jump and whether the jump needs review. Import remaps both IDs and preserves pending reviews. Temporary session selections remain in the desktop window.
 V2 adds optional `localPaths`, `credentialRequirements`, and `apiTemplates` arrays.
 The V1 base record contract below is unchanged. Cloud Sync does not consume these
 local supplements or encrypted backups.
@@ -178,8 +178,8 @@ runtime inputs for secret values.
 
 ## Encrypted envelope and local credentials
 
-The outer format is `unfour-workspace-encrypted`, version 1. It encrypts a V2
-bundle and credential bindings using AES-256-GCM. A random 256-bit data key is
+The outer format is `unfour-workspace-encrypted`, version 1. It encrypts the
+versioned workspace bundle and credential bindings using AES-256-GCM. A random 256-bit data key is
 wrapped with a key derived from the user password using PBKDF2-HMAC-SHA256,
 600,000 iterations and a random 128-bit salt. Both operations use independent
 random 96-bit nonces and version-bound AAD. Fixed versioned parameters, strict

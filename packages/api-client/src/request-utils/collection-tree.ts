@@ -69,7 +69,10 @@ export function buildApiCollectionTree(
   }
 
   return [...collections]
-    .sort((left, right) => left.name.localeCompare(right.name))
+    .sort((left, right) => {
+      if (left.sortOrder == null && right.sortOrder == null) return left.name.localeCompare(right.name);
+      return (left.sortOrder ?? Infinity) - (right.sortOrder ?? Infinity);
+    })
     .map((collection) => ({
       collection,
       id: collection.id,

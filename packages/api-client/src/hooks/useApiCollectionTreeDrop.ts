@@ -10,12 +10,14 @@ export function useApiCollectionTreeDrop({
   requests,
   visibleRequests,
   onError,
+  reorderCollections,
 }: {
   collectionGroups: ApiCollectionGroup[];
   folderActions: ReturnType<typeof useApiCollectionFolders>;
   requests: ApiSavedRequest[];
   visibleRequests: ApiSavedRequest[];
   onError: (message: string) => void;
+  reorderCollections: (collectionIds: string[]) => void;
 }) {
   const { t } = useI18n();
   const controller = createApiCollectionDropController(
@@ -32,6 +34,9 @@ export function useApiCollectionTreeDrop({
     const action = controller.dropAction(source, target, position);
     if (!action) return;
     switch (action.kind) {
+      case "reorder-collections":
+        reorderCollections(action.collectionIds);
+        break;
       case "move-folder":
         folderActions.moveFolderMut.mutate({
           folderId: action.folderId,

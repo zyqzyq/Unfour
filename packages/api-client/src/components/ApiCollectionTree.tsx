@@ -47,6 +47,7 @@ export function ApiCollectionTree({
   );
   const drop = useApiCollectionTreeDrop({
     collectionGroups, folderActions, requests, visibleRequests, onError: dialogs.showError,
+    reorderCollections: collections.reorderCollections,
   });
   const items = collectionTreeItems(collectionGroups, {
     duplicate: requestActions.duplicateMutation.mutate,
@@ -61,12 +62,14 @@ export function ApiCollectionTree({
     exportCollection: dialogs.exportCollectionItem,
     renameFolder: dialogs.renameFolderItem,
     deleteFolder: dialogs.deleteFolderItem,
+    reorderCollections: collections.reorderCollections,
+    reorderPending: collections.reorderPending,
     t,
   });
-  // Re-key the tree on its expandable structure so newly created collections
-  // and folders auto-expand (TreeView only reads defaultExpandedIds on mount).
-  // Manual collapse of an unchanged structure is preserved (same key).
   const expandableIds = collectExpandableIds(items);
+  // Existing imports and searches reset expansion when the set of branches changes.
+  // Reordering those same branches keeps the tree mounted.
+  const treeKey = JSON.stringify([workspaceId, [...expandableIds].sort()]);
 
   if (collapsed) {
     return (
@@ -105,11 +108,13 @@ export function ApiCollectionTree({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {items.length ? (
           <TreeView
-            canDrag={(item) => item.id.startsWith("request:") || item.id.startsWith("folder:")}
-            canDrop={drop.canDrop}
+            canDrag={(item) => !item.id.startsWith("collection:") || !collections.reorderPending}
+            canDrop={(source, target, position) =>
+              !(source.id.startsWith("collection:") && collections.reorderPending) &&
+              drop.canDrop(source, target, position)}
             defaultExpandedIds={expandableIds}
             items={items}
-            key={expandableIds.join("|")}
+            key={treeKey}
             onDrop={drop.onDrop}
             onSelect={(item) => {
               setImportedId(null);

@@ -20,7 +20,18 @@ fn reference(
         .map(|(new, _)| new.clone())
         .ok_or_else(|| AppError::Validation("WORKSPACE_BUNDLE_MISSING_REFERENCE".into()))
 }
-pub(super) fn prepare(bundle: WorkspaceBundle, mcp_policy: Option<&str>) -> AppResult<ImportPlan> {
+pub(super) fn prepare(
+    mut bundle: WorkspaceBundle,
+    mcp_policy: Option<&str>,
+) -> AppResult<ImportPlan> {
+    // Resolve ties before remapping source IDs. Store dense positions in the
+    // new workspace even if a portable file used large or sparse ranks.
+    bundle
+        .collections
+        .sort_by_cached_key(|r| (r.sort_order, r.name.to_ascii_lowercase(), r.id.clone()));
+    for (index, collection) in bundle.collections.iter_mut().enumerate() {
+        collection.sort_order = Some(index as i64);
+    }
     let mut ids = HashMap::new();
     let mut add = |id: &str, kind| -> AppResult<()> {
         if id.trim().is_empty()

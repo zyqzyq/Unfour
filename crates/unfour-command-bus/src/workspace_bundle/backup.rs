@@ -46,7 +46,7 @@ fn decode(content: &str, options: &WorkspaceBundleOptions) -> AppResult<BackupPa
         let plaintext = encryption::decrypt(content, password)?;
         let mut payload: BackupPayload =
             serde_json::from_slice(&plaintext).map_err(|_| invalid())?;
-        if payload.bundle.format != "unfour-workspace" || !matches!(payload.bundle.version, 2..=4) {
+        if payload.bundle.format != "unfour-workspace" || !matches!(payload.bundle.version, 2..=5) {
             return Err(invalid());
         }
         safety::sanitize(&mut payload.bundle)?;

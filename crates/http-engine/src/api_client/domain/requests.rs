@@ -538,31 +538,20 @@ async fn resolve_location_on(
         });
     }
     let collection_id = unfour_core::id::new_id();
-    sqlx::query(
-        r#"
-        INSERT INTO api_collections (
-          id, workspace_id, name, created_at, updated_at, revision, sync_status
-        ) VALUES (?1, ?2, ?3, ?4, ?4, 1, 'local')
-        "#,
+    let collection = super::append_collection_on(
+        connection,
+        context,
+        workspace_id,
+        &collection_id,
+        DEFAULT_COLLECTION_NAME,
+        None,
+        now,
     )
-    .bind(&collection_id)
-    .bind(workspace_id)
-    .bind(DEFAULT_COLLECTION_NAME)
-    .bind(now)
-    .execute(&mut *connection)
     .await?;
     Ok(ResolvedLocation {
-        collection_id: collection_id.clone(),
+        collection_id,
         parent_folder_id: None,
-        mutations: vec![mutation(
-            context,
-            DomainEntityType::ApiCollection,
-            MutationOperation::Upsert,
-            workspace_id,
-            &collection_id,
-            None,
-            1,
-        )],
+        mutations: collection.mutations,
     })
 }
 

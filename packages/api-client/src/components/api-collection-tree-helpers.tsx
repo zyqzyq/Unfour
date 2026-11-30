@@ -3,6 +3,7 @@ import { Folder, FolderOpen, FolderPlus } from "lucide-react";
 import { ContextMenuItem, IconButton, type TreeViewItem } from "@unfour/ui";
 import { collectTreeRequests, type ApiCollectionGroup, type FolderNode } from "../request-utils";
 import { ApiCollectionMenu } from "./ApiCollectionMenu";
+import { reorderSiblingIds } from "./api-collection-dnd";
 import { MethodMeta } from "./ApiTreeLabels";
 import {
   RequestActionMenu,
@@ -15,6 +16,8 @@ type CollectionTreeActionContext = {
   renameCollection: (collection: ApiCollection) => void;
   deleteCollection: (collection: ApiCollection) => void;
   exportCollection: (collection: ApiCollection) => void;
+  reorderCollections: (ids: string[]) => void;
+  reorderPending: boolean;
   renameFolder: (folder: FolderNode) => void;
   deleteFolder: (folder: FolderNode) => void;
   t: RequestTreeActionContext["t"];
@@ -25,27 +28,46 @@ export function collectionTreeItems(
   requestContext: RequestTreeActionContext,
   context: CollectionTreeActionContext,
 ): TreeViewItem[] {
-  return groups.map((group) => ({
-    id: `collection:${group.id}`,
-    icon: <FolderOpen size={13} />,
-    label: group.name,
-    meta: (
-      <span className="text-[10px] tabular-nums text-[var(--u-color-text-soft)]">
-        {collectTreeRequests(group.tree).length}
-      </span>
-    ),
-    actions: (
-      <div className="flex shrink-0 items-center gap-1">
-        {addFolderAction(group.collection.id, null, context)}
-        {collectionMenu(group.collection, context)}
-      </div>
-    ),
-    contextMenu: collectionMenu(group.collection, context, true),
-    children: [
-      ...group.tree.folders.map((folder) => folderTreeItem(folder, group.id, requestContext, context)),
-      ...group.tree.rootRequests.map((request) => requestTreeItem(request, requestContext)),
-    ],
-  }));
+  const ids = groups.map((group) => group.id);
+  const moveAction = (source: string, neighbor: string | undefined, position: "before" | "after") => {
+    if (context.reorderPending || neighbor === undefined) return undefined;
+    return () => {
+      const order = reorderSiblingIds(ids, source, neighbor, position);
+      if (order) context.reorderCollections(order);
+    };
+  };
+  return groups.map((group, index) => {
+    const menu = {
+      name: group.name,
+      onRename: () => context.renameCollection(group.collection),
+      onAddFolder: () => context.addFolder(group.id, null),
+      onExport: () => context.exportCollection(group.collection),
+      onDelete: () => context.deleteCollection(group.collection),
+      onMoveUp: moveAction(group.id, ids[index - 1], "before"),
+      onMoveDown: moveAction(group.id, ids[index + 1], "after"),
+    };
+    return {
+      id: `collection:${group.id}`,
+      icon: <FolderOpen size={13} />,
+      label: group.name,
+      meta: (
+        <span className="text-[10px] tabular-nums text-[var(--u-color-text-soft)]">
+          {collectTreeRequests(group.tree).length}
+        </span>
+      ),
+      actions: (
+        <div className="flex shrink-0 items-center gap-1">
+          {addFolderAction(group.id, null, context)}
+          <ApiCollectionMenu {...menu} />
+        </div>
+      ),
+      contextMenu: <ApiCollectionMenu {...menu} context />,
+      children: [
+        ...group.tree.folders.map((folder) => folderTreeItem(folder, group.id, requestContext, context)),
+        ...group.tree.rootRequests.map((request) => requestTreeItem(request, requestContext)),
+      ],
+    };
+  });
 }
 
 function folderTreeItem(
@@ -99,19 +121,6 @@ function addFolderAction(
     >
       <FolderPlus size={14} />
     </IconButton>
-  );
-}
-
-function collectionMenu(collection: ApiCollection, context: CollectionTreeActionContext, isContextMenu = false) {
-  return (
-    <ApiCollectionMenu
-      context={isContextMenu}
-      name={collection.name}
-      onRename={() => context.renameCollection(collection)}
-      onAddFolder={() => context.addFolder(collection.id, null)}
-      onExport={() => context.exportCollection(collection)}
-      onDelete={() => context.deleteCollection(collection)}
-    />
   );
 }
 

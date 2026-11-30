@@ -5,19 +5,8 @@ use unfour_core::domain::CommandContext;
 impl ApiClientService {
     pub async fn list_collections(&self, workspace_id: String) -> AppResult<Vec<ApiCollection>> {
         validate_workspace_id(&workspace_id)?;
-        let rows = sqlx::query_as::<_, CollectionRow>(
-            r#"
-            SELECT id, workspace_id, name, description, created_at, updated_at
-            FROM api_collections
-            WHERE workspace_id = ?1 AND deleted_at IS NULL
-            ORDER BY name COLLATE NOCASE
-            "#,
-        )
-        .bind(workspace_id)
-        .fetch_all(self.db.pool())
-        .await?;
-
-        Ok(rows.into_iter().map(ApiCollection::from).collect())
+        let mut connection = self.db.pool().acquire().await?;
+        domain::list_collections_on(&mut connection, &workspace_id).await
     }
 
     #[cfg(test)]
@@ -226,9 +215,9 @@ impl ApiClientService {
         workspace_id: &str,
         collection_id: &str,
     ) -> AppResult<ApiCollection> {
-        let row = sqlx::query_as::<_, CollectionRow>(
+        let row = sqlx::query_as::<_, ApiCollection>(
             r#"
-            SELECT id, workspace_id, name, description, created_at, updated_at
+            SELECT id, workspace_id, name, description, sort_order, created_at, updated_at
             FROM api_collections
             WHERE workspace_id = ?1 AND id = ?2 AND deleted_at IS NULL
             "#,
@@ -238,7 +227,6 @@ impl ApiClientService {
         .fetch_optional(self.db.pool())
         .await?;
 
-        row.map(ApiCollection::from)
-            .ok_or_else(|| AppError::NotFound("api collection".to_string()))
+        row.ok_or_else(|| AppError::NotFound("api collection".to_string()))
     }
 }

@@ -81,6 +81,18 @@ pub async fn api_collection_list(
 }
 
 #[tauri::command]
+pub async fn api_collections_reorder(
+    workspace_id: String,
+    collection_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<ApiCollection>> {
+    state
+        .command_bus
+        .api_collections_reorder(workspace_id, collection_ids)
+        .await
+}
+
+#[tauri::command]
 pub async fn api_collection_export(
     workspace_id: String,
     collection_id: String,

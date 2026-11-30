@@ -18,6 +18,7 @@ export type ApiCollection = {
   id: string;
   workspaceId: string;
   name: string;
+  sortOrder: number;
   description: string | null;
   createdAt: string;
   updatedAt: string;

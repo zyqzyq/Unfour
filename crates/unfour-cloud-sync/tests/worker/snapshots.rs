@@ -330,6 +330,23 @@ async fn full_snapshot_download_restores_api_tree_through_core_external_apply() 
     let transport = Arc::new(MockTransport::new());
     transport.cursor.store(1, Ordering::SeqCst);
     let workspace_id = "workspace-remote";
+    let collection = |id: &str, name: &str, rank: Option<i64>| {
+        let mut payload = serde_json::json!({
+            "name": name, "description": null,
+            "createdAt": "2026-08-13T00:00:00Z", "updatedAt": "2026-08-13T00:00:00Z"
+        });
+        if let Some(rank) = rank {
+            payload["sortOrder"] = rank.into();
+        }
+        SnapshotItem {
+            entity_type: SyncEntityType::ApiCollection.as_str().into(),
+            entity_id: id.into(),
+            parent_entity_id: Some(workspace_id.into()),
+            server_version: 1,
+            payload_schema_version: 1,
+            payload,
+        }
+    };
     transport.snapshots.lock().unwrap().push_back(SnapshotPage {
         protocol_version: PROTOCOL_VERSION,
         cloud_workspace_id: "cloud-1".into(),
@@ -344,19 +361,9 @@ async fn full_snapshot_download_restores_api_tree_through_core_external_apply() 
                 payload_schema_version: 1,
                 payload: workspace_payload("Remote API"),
             },
-            SnapshotItem {
-                entity_type: SyncEntityType::ApiCollection.as_str().into(),
-                entity_id: "collection-1".into(),
-                parent_entity_id: Some(workspace_id.into()),
-                server_version: 1,
-                payload_schema_version: 1,
-                payload: serde_json::json!({
-                    "name": "Accounts",
-                    "description": null,
-                    "createdAt": "2026-08-13T00:00:00Z",
-                    "updatedAt": "2026-08-13T00:00:00Z"
-                }),
-            },
+            collection("a-legacy", "Zulu", None),
+            collection("collection-1", "Accounts", Some(1)),
+            collection("z-legacy", "alpha", None),
             // Deliberately child-before-parent; Core owns folder topology.
             SnapshotItem {
                 entity_type: SyncEntityType::ApiFolder.as_str().into(),
@@ -435,7 +442,18 @@ async fn full_snapshot_download_restores_api_tree_through_core_external_apply() 
     .fetch_one(db.pool())
     .await
     .unwrap();
-    assert_eq!(restored, (1, 2, 1));
+    assert_eq!(restored, (3, 2, 1));
+    let order: Vec<(String, i64, bool)> = sqlx::query_as(
+        "SELECT name, sort_order, sort_order_needs_sync FROM api_collections WHERE workspace_id = ? ORDER BY sort_order",
+    ).bind(workspace_id).fetch_all(db.pool()).await.unwrap();
+    assert_eq!(
+        order,
+        [
+            ("alpha".into(), 0, true),
+            ("Accounts".into(), 1, false),
+            ("Zulu".into(), 2, true),
+        ]
+    );
     let location: (String, Option<String>, String) = sqlx::query_as(
         "SELECT collection_id, parent_folder_id, settings_json FROM api_requests WHERE id = 'request-1'",
     )

@@ -18,6 +18,7 @@ fn source(requests: Vec<ApiSavedRequest>) -> OpenApiExportSource {
             workspace_id: "workspace-1".to_string(),
             name: "Public API".to_string(),
             description: Some("Public endpoints".to_string()),
+            sort_order: 0,
             created_at: "2026-07-17T00:00:00Z".to_string(),
             updated_at: "2026-07-17T00:00:00Z".to_string(),
         },

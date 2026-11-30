@@ -245,6 +245,7 @@ pub struct ApiCollectionSnapshot {
     pub workspace_id: String,
     pub name: String,
     pub description: Option<String>,
+    pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
     pub revision: i64,
@@ -429,8 +430,22 @@ pub struct ExternalApiCollectionUpsert {
     pub workspace_id: String,
     pub name: String,
     pub description: Option<String>,
+    pub sort_order: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl ExternalApiCollectionUpsert {
+    /// JavaScript's Number.MAX_SAFE_INTEGER, shared by the web UI and JSON peers.
+    pub const MAX_POSITION: i64 = (1_i64 << 53) - 1;
+
+    pub fn portable_position(rank: i64) -> Option<i64> {
+        (0..=Self::MAX_POSITION).contains(&rank).then_some(rank)
+    }
+
+    pub fn position(&self) -> Option<i64> {
+        self.sort_order.and_then(Self::portable_position)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ use unfour_local_storage::LocalDb;
 
 #[path = "helpers.rs"]
 mod helpers;
-use helpers::{build_url, normalize_entity_id, parse_method, validate_workspace_id, CollectionRow};
+use helpers::{build_url, normalize_entity_id, parse_method, validate_workspace_id};
 
 mod auth;
 mod collections;

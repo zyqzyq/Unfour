@@ -1,7 +1,8 @@
 //! Download a pinned snapshot into staging, then atomically install a new workspace.
 //! Never reuse this path as an implicit replacement of an existing local workspace.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use unfour_core::domain::ExternalApiCollectionApply;
 
 use super::external_apply::merge_external_pages;
 use super::{SyncService, MAX_REMOTE_PAGES};
@@ -261,8 +262,10 @@ impl SyncService {
             pages.push(parse_snapshot_item(&cloud.root_entity_id, item)?);
             applied_items.push(item.clone());
         }
+        let mut page = merge_external_pages(pages);
+        order_snapshot_collections(&mut page.api_collections);
         let cleanup = self
-            .apply_external_page_on(&mut tx, "pro.sync.snapshot", merge_external_pages(pages))
+            .apply_external_page_on(&mut tx, "pro.sync.snapshot", page)
             .await?;
         SyncRepository::insert_download_binding_on(
             &mut tx,
@@ -340,4 +343,37 @@ impl SyncService {
         }
         Ok(cloud.root_entity_id.clone())
     }
+}
+
+// A new workspace has no local positions to preserve. Materialize unranked
+// collections by their historical name order, in the gaps between known ranks.
+// Keep their wire rank absent so the domain can publish it on the first reorder.
+fn order_snapshot_collections(changes: &mut [ExternalApiCollectionApply]) {
+    let mut occupied = HashSet::new();
+    let mut legacy = Vec::new();
+    for change in changes.iter() {
+        if let ExternalApiCollectionApply::Upsert(record) = change {
+            if let Some(rank) = record.position() {
+                occupied.insert(rank);
+            } else {
+                legacy.push((record.name.trim().to_ascii_lowercase(), record.id.clone()));
+            }
+        }
+    }
+    if legacy.is_empty() {
+        return;
+    }
+    legacy.sort_unstable();
+    let available = (0..).filter(|rank| !occupied.contains(rank));
+    let inferred: HashMap<_, _> = legacy
+        .into_iter()
+        .map(|(_, id)| id)
+        .zip(available)
+        .collect();
+    changes.sort_by_key(|change| match change {
+        ExternalApiCollectionApply::Upsert(record) => {
+            record.position().unwrap_or_else(|| inferred[&record.id])
+        }
+        ExternalApiCollectionApply::Delete(_) => i64::MAX,
+    });
 }

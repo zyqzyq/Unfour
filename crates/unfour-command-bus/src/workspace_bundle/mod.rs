@@ -84,7 +84,7 @@ fn portable<T: serde::de::DeserializeOwned>(source: impl Serialize) -> AppResult
 fn parse(content: &str) -> AppResult<WorkspaceBundle> {
     check_file_size(content.len(), MAX_WORKSPACE_FILE_BYTES)?;
     let mut bundle: WorkspaceBundle = serde_json::from_str(content).map_err(|_| invalid())?;
-    if bundle.format != "unfour-workspace" || !matches!(bundle.version, 1..=4) {
+    if bundle.format != "unfour-workspace" || !matches!(bundle.version, 1..=5) {
         return Err(AppError::Validation(
             "WORKSPACE_BUNDLE_UNSUPPORTED_VERSION".into(),
         ));
@@ -249,6 +249,9 @@ impl CommandBus {
                     },
                 )
                 .collect();
+        }
+        if !bundle.collections.is_empty() {
+            bundle.version = 5;
         }
         safety::sanitize(&mut bundle)?;
         Ok(bundle)

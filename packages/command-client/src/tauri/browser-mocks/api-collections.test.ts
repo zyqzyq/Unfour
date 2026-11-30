@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiCollection, ApiCollectionFolder, ApiSavedRequest } from "../../types";
+import { reorderApiCollections } from "../api";
 import { handleApiCollectionMock } from "./api-collections";
 import { mockInvoke } from "./index";
 import { mockState, mockStore } from "./state";
@@ -72,20 +73,38 @@ describe("collection mock routing and lifecycle", () => {
     expect(handleApiCollectionMock("toString")).toBe(UNHANDLED);
   });
 
-  it("keeps active-workspace defaults, trimmed names, sorted lists and persisted renames", async () => {
+  it("appends new collections in their workspace and keeps their position on rename", async () => {
     const a = await mockInvoke<ApiCollection>("api_collection_create");
     const b = await collection("  Alpha  ");
     await collection("Foreign", "w2");
     expect(a).toMatchObject({ workspaceId: "w1", name: "New Collection", description: null, createdAt, updatedAt: createdAt });
     expect(b.name).toBe("Alpha");
-    await expect(mockInvoke("api_collection_list")).resolves.toEqual([b, a]);
+    await expect(mockInvoke("api_collection_list")).resolves.toEqual([a, b]);
     vi.setSystemTime(new Date(updatedAt));
     await expect(mockInvoke("api_collection_rename", { collectionId: a.id, name: " " }))
       .resolves.toEqual({ ...a, updatedAt });
     await expect(mockInvoke("api_collection_rename", { collectionId: a.id, name: "  Renamed  " }))
       .resolves.toEqual({ ...a, name: "Renamed", updatedAt });
-    await expect(mockInvoke("api_collection_list")).resolves.toEqual([b, { ...a, name: "Renamed", updatedAt }]);
+    await expect(mockInvoke("api_collection_list")).resolves.toEqual([{ ...a, name: "Renamed", updatedAt }, b]);
     await expect(mockInvoke("api_collection_rename", { workspaceId: "w2", collectionId: a.id })).rejects.toThrow("api collection not found");
+  });
+
+  it("persists a complete workspace order and rejects stale or foreign ID lists atomically", async () => {
+    const a = await collection("A");
+    const b = await collection("B");
+    const c = await collection("C");
+    const foreign = await collection("Foreign", "w2");
+    vi.setSystemTime(new Date(updatedAt));
+    const changed = await reorderApiCollections("w1", [b.id, a.id, c.id]);
+    expect(changed.map(({ name, sortOrder, updatedAt }) => [name, sortOrder, updatedAt])).toEqual([
+      ["B", 0, updatedAt], ["A", 1, updatedAt], ["C", 2, createdAt],
+    ]);
+    const expected = structuredClone(changed);
+    for (const ids of [[c.id, a.id], [c.id, a.id, a.id], [c.id, a.id, foreign.id]]) {
+      await expect(mockInvoke("api_collections_reorder", { workspaceId: "w1", collectionIds: ids })).rejects.toThrow();
+      await expect(mockInvoke("api_collection_list")).resolves.toEqual(expected);
+    }
+    expect(await mockInvoke("api_collection_list", { workspaceId: "w2" })).toEqual([foreign]);
   });
 
   it("cascades collection deletion only within the workspace and collection", async () => {

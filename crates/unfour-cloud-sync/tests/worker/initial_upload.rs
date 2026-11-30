@@ -202,7 +202,7 @@ async fn api_initial_upload_uses_core_snapshots_and_existing_push_pipeline() {
         );
         assert_payload_keys(
             collection_op.payload.as_ref().unwrap(),
-            &["createdAt", "description", "name", "updatedAt"],
+            &["createdAt", "description", "name", "sortOrder", "updatedAt"],
         );
 
         let root_op = operations

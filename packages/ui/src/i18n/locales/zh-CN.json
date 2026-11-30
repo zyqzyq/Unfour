@@ -685,6 +685,8 @@
       "newCollection": "新建集合",
       "newFolder": "新建目录",
       "addFolder": "添加子目录",
+      "moveUp": "上移",
+      "moveDown": "下移",
       "namePlaceholder": "名称",
       "defaultName": "新建集合",
       "rename": "重命名集合",
@@ -1055,6 +1057,7 @@
     "api": {
       "collectionCreateFailed": "创建集合失败",
       "collectionRenameFailed": "重命名集合失败",
+      "collectionReorderFailed": "调整集合顺序失败",
       "collectionDeleteFailed": "删除集合失败",
       "collectionExportFailed": "导出集合失败",
       "collectionImportFailed": "导入集合失败",

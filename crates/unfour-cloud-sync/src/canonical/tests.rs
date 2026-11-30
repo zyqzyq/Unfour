@@ -164,6 +164,49 @@ fn connection_snapshots_use_a_strict_device_local_safe_allowlist() {
 }
 
 #[test]
+fn collection_payload_omits_nonportable_positions_and_reads_invalid_ranks_as_absent() {
+    let payload = canonical_payload(DomainSnapshot::ApiCollection(ApiCollectionSnapshot {
+        id: "collection-1".into(),
+        workspace_id: "workspace-1".into(),
+        name: "Accounts".into(),
+        description: None,
+        sort_order: ExternalApiCollectionUpsert::MAX_POSITION + 1,
+        created_at: "2026-08-13T00:00:00Z".into(),
+        updated_at: "2026-08-13T00:00:00Z".into(),
+        revision: 1,
+    }))
+    .unwrap()
+    .expect("collection upsert payload");
+    assert!(payload.get("sortOrder").is_none());
+
+    for rank in [
+        Value::Null,
+        "2".into(),
+        0.25.into(),
+        (-1).into(),
+        u64::MAX.into(),
+    ] {
+        let mut incoming = payload.clone();
+        incoming["sortOrder"] = rank;
+        let change = RemoteChange {
+            cursor: 1,
+            operation_id: "remote-collection".into(),
+            entity_type: SyncEntityType::ApiCollection.as_str().into(),
+            entity_id: "collection-1".into(),
+            parent_entity_id: Some("workspace-1".into()),
+            operation: SyncOperation::Upsert,
+            server_version: 1,
+            payload_schema_version: PAYLOAD_SCHEMA_VERSION,
+            payload: Some(incoming),
+            deleted_at: None,
+        };
+        let page = parse_remote_change("workspace-1", &change).unwrap();
+        assert!(matches!(page.api_collections.as_slice(),
+            [ExternalApiCollectionApply::Upsert(record)] if record.sort_order.is_none()));
+    }
+}
+
+#[test]
 fn api_snapshots_map_to_strict_canonical_payloads_and_parents() {
     let collection =
         canonical_snapshot_intent(DomainSnapshot::ApiCollection(ApiCollectionSnapshot {
@@ -171,6 +214,7 @@ fn api_snapshots_map_to_strict_canonical_payloads_and_parents() {
             workspace_id: "workspace-1".into(),
             name: "Accounts".into(),
             description: Some("Account API".into()),
+            sort_order: 3,
             created_at: "2026-08-13T00:00:00Z".into(),
             updated_at: "2026-08-13T01:00:00Z".into(),
             revision: 4,
@@ -188,6 +232,7 @@ fn api_snapshots_map_to_strict_canonical_payloads_and_parents() {
         serde_json::json!({
             "name": "Accounts",
             "description": "Account API",
+            "sortOrder": 3,
             "createdAt": "2026-08-13T00:00:00Z",
             "updatedAt": "2026-08-13T01:00:00Z"
         })

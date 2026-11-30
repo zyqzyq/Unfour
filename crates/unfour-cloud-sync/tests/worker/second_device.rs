@@ -1,6 +1,36 @@
 //! Two independent local stores connected by captured production wire payloads.
 //! This verifies client compatibility, not the hosted server's reconciliation.
 use super::support::*;
+use unfour_cloud_sync::PushOperation;
+
+fn queue_download_snapshot(
+    transport: &MockTransport,
+    workspace_id: &str,
+    cursor: i64,
+    operations: &[PushOperation],
+) {
+    *transport.roots.lock().unwrap() = vec![workspace_id.to_owned()];
+    transport.cursor.store(cursor as u64, Ordering::SeqCst);
+    let items = operations
+        .iter()
+        .map(|operation| SnapshotItem {
+            entity_type: operation.entity_type.as_str().into(),
+            entity_id: operation.entity_id.clone(),
+            parent_entity_id: operation.parent_entity_id.clone(),
+            server_version: operation.base_version + 1,
+            payload_schema_version: operation.payload_schema_version,
+            payload: operation.payload.clone().unwrap(),
+        })
+        .collect();
+    transport.snapshots.lock().unwrap().push_back(SnapshotPage {
+        protocol_version: PROTOCOL_VERSION,
+        cloud_workspace_id: "cloud-1".into(),
+        at_cursor: cursor,
+        current_cursor: cursor,
+        items,
+        next_page_token: None,
+    });
+}
 
 #[tokio::test]
 async fn pushed_data_bootstraps_second_device_then_tombstone_survives_restart_without_echo() {
@@ -48,32 +78,7 @@ async fn pushed_data_bootstraps_second_device_then_tombstone_survives_restart_wi
 
     let second_db = database().await;
     let second_transport = Arc::new(MockTransport::new());
-    *second_transport.roots.lock().unwrap() = vec![workspace.id.clone()];
-    second_transport
-        .cursor
-        .store(cursor as u64, Ordering::SeqCst);
-    second_transport
-        .snapshots
-        .lock()
-        .unwrap()
-        .push_back(SnapshotPage {
-            protocol_version: PROTOCOL_VERSION,
-            cloud_workspace_id: "cloud-1".into(),
-            at_cursor: cursor,
-            current_cursor: cursor,
-            items: operations
-                .iter()
-                .map(|operation| SnapshotItem {
-                    entity_type: operation.entity_type.as_str().into(),
-                    entity_id: operation.entity_id.clone(),
-                    parent_entity_id: operation.parent_entity_id.clone(),
-                    server_version: operation.base_version + 1,
-                    payload_schema_version: operation.payload_schema_version,
-                    payload: operation.payload.clone().unwrap(),
-                })
-                .collect(),
-            next_page_token: None,
-        });
+    queue_download_snapshot(&second_transport, &workspace.id, cursor, &operations);
     let (second, hook, _) = SyncRuntime::build(second_db.clone(), second_transport.clone());
     let second_bus = CommandBus::from_db_with_extensions(
         second_db.clone(),
@@ -156,6 +161,155 @@ async fn pushed_data_bootstraps_second_device_then_tombstone_survives_restart_wi
         "SELECT (SELECT COUNT(*) FROM cloud_sync_outbox), (SELECT COUNT(*) FROM cloud_sync_snapshot_staging)",
     ).fetch_one(second_db.pool()).await.unwrap();
     assert_eq!(state, (0, 0));
+}
+
+#[tokio::test]
+async fn reordered_collections_reach_a_second_device_with_an_unranked_legacy_snapshot() {
+    let db = database().await;
+    let sender = Arc::new(MockTransport::new());
+    *sender.created_workspace_id.lock().unwrap() = Some("cloud-1".into());
+    let (sync, hook, _) = SyncRuntime::build(db.clone(), sender.clone());
+    let bus =
+        CommandBus::from_db_with_extensions(db.clone(), CommandBusExtensions::new(vec![hook]))
+            .await
+            .unwrap();
+    let ws = bus
+        .create_workspace("Collection order".into())
+        .await
+        .unwrap()
+        .id;
+    let mut ids = Vec::new();
+    for name in ["Alpha", "Beta", "Gamma"] {
+        ids.push(
+            bus.api_collection_create(ws.clone(), name.into())
+                .await
+                .unwrap()
+                .id,
+        );
+    }
+    sync.enable(&ws).await.unwrap();
+    // Model a cloud workspace seeded by a pre-ordering client, then upgraded locally.
+    let mut initial: Vec<_> = sender
+        .pushes
+        .lock()
+        .unwrap()
+        .drain(..)
+        .flat_map(|request| request.operations)
+        .collect();
+    for operation in &mut initial {
+        if operation.entity_type == SyncEntityType::ApiCollection {
+            operation
+                .payload
+                .as_mut()
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("sortOrder");
+        }
+    }
+    let cursor = sender.cursor.load(Ordering::SeqCst) as i64;
+    let receiver = Arc::new(MockTransport::new());
+    queue_download_snapshot(&receiver, &ws, cursor, &initial);
+    let destination = database().await;
+    let (peer, hook, _) = SyncRuntime::build(destination.clone(), receiver.clone());
+    let peer_bus = CommandBus::from_db_with_extensions(
+        destination.clone(),
+        CommandBusExtensions::new(vec![hook]),
+    )
+    .await
+    .unwrap();
+    peer.download_workspace("cloud-1", DownloadDecision::DownloadToNewWorkspace)
+        .await
+        .unwrap();
+
+    // The previous reader had fully applied these envelopes before the upgrade.
+    // Its offline drag now needs to upload against the same remote versions.
+    let legacy = sqlx::query(
+        "UPDATE cloud_sync_entity_state SET applied_reader_revision = 1
+         WHERE entity_type = 'apiCollection' AND entity_id IN (
+           SELECT entity_id FROM cloud_sync_remote_entity WHERE entity_type = 'apiCollection'
+           AND json_type(canonical_payload_json, '$.sortOrder') IS NULL
+         )",
+    )
+    .execute(destination.pool())
+    .await
+    .unwrap();
+    assert_eq!(legacy.rows_affected() as usize, ids.len());
+    ids.swap(0, 1);
+    peer_bus
+        .api_collections_reorder(ws.clone(), ids.clone())
+        .await
+        .unwrap();
+    peer.sync_workspace(&ws).await.unwrap();
+    let pushed: Vec<_> = receiver
+        .pushes
+        .lock()
+        .unwrap()
+        .drain(..)
+        .flat_map(|request| request.operations)
+        .collect();
+    assert_eq!(pushed.len(), ids.len());
+    // This transport acknowledges initial uploads without delivering an echo
+    // change feed to the uploader. Its next incoming page starts at this cursor.
+    let sender_cursor = sync
+        .status(&ws)
+        .await
+        .unwrap()
+        .binding
+        .unwrap()
+        .last_pulled_cursor;
+    let mut changes = Vec::new();
+    for (i, operation) in pushed.into_iter().rev().enumerate() {
+        assert_eq!(operation.entity_type, SyncEntityType::ApiCollection);
+        let rank = operation.payload.as_ref().unwrap()["sortOrder"]
+            .as_u64()
+            .unwrap() as usize;
+        assert_eq!(ids[rank], operation.entity_id);
+        changes.push(RemoteChange {
+            cursor: sender_cursor + i as i64 + 1,
+            operation_id: operation.operation_id,
+            entity_type: operation.entity_type.as_str().into(),
+            entity_id: operation.entity_id,
+            parent_entity_id: operation.parent_entity_id,
+            operation: operation.operation,
+            server_version: operation.base_version + 1,
+            payload_schema_version: operation.payload_schema_version,
+            payload: operation.payload,
+            deleted_at: None,
+        });
+    }
+    let next_cursor = sender_cursor + changes.len() as i64;
+    sender.changes.lock().unwrap().push_back(ChangesPage {
+        protocol_version: PROTOCOL_VERSION,
+        cloud_workspace_id: "cloud-1".into(),
+        current_cursor: next_cursor,
+        next_cursor,
+        changes,
+    });
+    sync.sync_workspace(&ws).await.unwrap();
+    let received = bus.api_collection_list(ws.clone()).await.unwrap();
+    assert_eq!(
+        received.into_iter().map(|row| row.id).collect::<Vec<_>>(),
+        ids
+    );
+    assert!(sender.pushes.lock().unwrap().is_empty());
+
+    // A v1 reader could retain a ranked envelope without applying its rank.
+    // The upgraded reader must replay this case even without new server events.
+    sqlx::query("UPDATE api_collections SET sort_order = 0 WHERE workspace_id = ?")
+        .bind(&ws)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE cloud_sync_entity_state SET applied_reader_revision = 1 WHERE entity_type = 'apiCollection'")
+        .execute(db.pool()).await.unwrap();
+    sync.sync_workspace(&ws).await.unwrap();
+    let replayed = bus.api_collection_list(ws).await.unwrap();
+    assert_eq!(
+        replayed.into_iter().map(|row| row.id).collect::<Vec<_>>(),
+        ids
+    );
+    assert!(sender.pushes.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

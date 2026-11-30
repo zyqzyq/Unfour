@@ -685,6 +685,8 @@
       "newCollection": "New collection",
       "newFolder": "New folder",
       "addFolder": "Add folder",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
       "namePlaceholder": "Name",
       "defaultName": "New Collection",
       "rename": "Rename collection",
@@ -1056,6 +1058,7 @@
     "api": {
       "collectionCreateFailed": "Failed to create collection",
       "collectionRenameFailed": "Failed to rename collection",
+      "collectionReorderFailed": "Failed to reorder collections",
       "collectionDeleteFailed": "Failed to delete collection",
       "collectionExportFailed": "Failed to export collection",
       "collectionImportFailed": "Failed to import collection",

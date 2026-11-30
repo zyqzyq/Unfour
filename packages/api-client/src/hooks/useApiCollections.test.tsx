@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 import type { ApiCollection } from "@unfour/command-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@unfour/command-client", () => ({
   createApiCollection: vi.fn(),
   deleteApiCollection: vi.fn(),
   listApiCollections: vi.fn(),
   renameApiCollection: vi.fn(),
+  reorderApiCollections: vi.fn(),
 }));
 
 import {
@@ -17,6 +18,7 @@ import {
   deleteApiCollection,
   listApiCollections,
   renameApiCollection,
+  reorderApiCollections,
 } from "@unfour/command-client";
 import { useApiCollections } from "./useApiCollections";
 
@@ -57,6 +59,45 @@ describe("useApiCollections", () => {
   it("does not query while the workspace id is empty", () => {
     renderHook(() => useApiCollections(""), { wrapper: createWrapper() });
     expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("shares pending order across consumers and workspace switches, and submits only once", async () => {
+    const first = collection({ id: "first", sortOrder: 0 });
+    const second = collection({ id: "second", sortOrder: 1 });
+    const other = collection({ id: "other", sortOrder: 0 });
+    let stored = [first, second];
+    listMock.mockImplementation(async (id) => id === "ws-1" ? stored : [other]);
+    let finish!: () => void;
+    vi.mocked(reorderApiCollections).mockImplementation(() => new Promise((resolve) => {
+      finish = () => {
+        stored = [{ ...second, sortOrder: 0 }, { ...first, sortOrder: 1 }];
+        resolve(stored);
+      };
+    }));
+    const wrapper = createWrapper();
+    const sidebar = renderHook(() => useApiCollections("ws-1"), { wrapper });
+    const dialog = renderHook((id: string) => useApiCollections(id), { initialProps: "ws-1", wrapper });
+    await waitFor(() => expect(dialog.result.current.collections).toEqual([first, second]));
+    act(() => {
+      sidebar.result.current.reorderCollections(["second", "first"]);
+      dialog.result.current.reorderCollections(["first", "second"]);
+    });
+    await waitFor(() => expect(dialog.result.current.collections.map((item) => item.id)).toEqual(["second", "first"]));
+    expect(dialog.result.current.reorderPending).toBe(true);
+    sidebar.unmount();
+    dialog.rerender("ws-2");
+    await waitFor(() => expect(dialog.result.current.collections).toEqual([other]));
+    expect(dialog.result.current.reorderPending).toBe(false);
+    dialog.rerender("ws-1");
+    expect(dialog.result.current.reorderPending).toBe(true);
+    const reopened = renderHook(() => useApiCollections("ws-1"), { wrapper });
+    expect(reopened.result.current.reorderPending).toBe(true);
+    act(() => reopened.result.current.reorderCollections(["first", "second"]));
+    expect(reorderApiCollections).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await waitFor(() => expect(reopened.result.current.reorderPending).toBe(false));
+    expect(reopened.result.current.collections).toEqual(stored);
+    expect(dialog.result.current.collections).toEqual(stored);
   });
 
   it("wires create and rename mutations to their commands", async () => {

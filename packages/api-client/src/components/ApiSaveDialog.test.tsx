@@ -30,6 +30,21 @@ function renderDialog(overrides: Partial<Parameters<typeof ApiSaveDialog>[0]> = 
 }
 
 describe("ApiSaveDialog", () => {
+  it("honors an explicit save destination even when another collection is ordered first", () => {
+    const collection = { workspaceId: "w", createdAt: "", updatedAt: "", description: null };
+    const { onSave } = renderDialog({
+      defaultName: "Health check", defaultCollectionId: "a",
+      collections: [
+        { ...collection, id: "z", name: "Zebra", sortOrder: 0 },
+        { ...collection, id: "a", name: "Alpha", sortOrder: 1 },
+      ],
+    });
+    expect(screen.getAllByRole("treeitem").map((row) => row.dataset.treeId)).toEqual(["pick:z:root", "pick:a:root"]);
+    expect(screen.getByText("Alpha").closest("[role=treeitem]")?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    expect(onSave).toHaveBeenCalledWith({ name: "Health check", collectionId: "a", parentFolderId: null });
+  });
+
   it("submits the entered name with Enter", () => {
     const { onSave } = renderDialog({ defaultName: "Health check" });
 

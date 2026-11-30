@@ -43,33 +43,8 @@ impl ApiClientService {
         validate_collection_name_on(connection, &workspace_id, &name, None).await?;
         let id = unfour_core::id::new_id();
         let now = Utc::now().to_rfc3339();
-        sqlx::query(
-            r#"
-            INSERT INTO api_collections (
-              id, workspace_id, name, created_at, updated_at, revision, sync_status
-            ) VALUES (?1, ?2, ?3, ?4, ?4, 1, 'local')
-            "#,
-        )
-        .bind(&id)
-        .bind(&workspace_id)
-        .bind(name)
-        .bind(now)
-        .execute(&mut *connection)
-        .await?;
-        let value =
-            ApiCollection::from(collection_on(connection, &workspace_id, &id, false).await?);
-        Ok(DomainCommandResult::new(
-            value,
-            vec![mutation(
-                context,
-                DomainEntityType::ApiCollection,
-                MutationOperation::Upsert,
-                &workspace_id,
-                &id,
-                None,
-                1,
-            )],
-        ))
+        super::append_collection_on(connection, context, &workspace_id, &id, &name, None, &now)
+            .await
     }
 
     pub async fn rename_collection_on(
@@ -770,7 +745,7 @@ async fn validate_collection_name_on(
     Ok(())
 }
 
-fn validate_reorder_ids<'a>(
+pub(super) fn validate_reorder_ids<'a>(
     desired: &[String],
     current: impl Iterator<Item = &'a str>,
     kind: &str,

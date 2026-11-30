@@ -4,6 +4,25 @@ import { buildApiCollectionTree } from "../request-utils";
 import { createApiCollectionDropController } from "./api-collection-dnd";
 
 describe("createApiCollectionDropController", () => {
+  it("only reorders collections at root edges, leaving siblings on the same edge alone", () => {
+    const groups = buildApiCollectionTree([
+      collection(), collection({ id: "col-2", sortOrder: 1 }),
+    ], [], []);
+    const controller = createApiCollectionDropController(groups, [], []);
+    const first = { id: "collection:col-1", label: "First" };
+    const second = { id: "collection:col-2", label: "Second" };
+    expect(controller.dropAction(second, first, "before")).toEqual({
+      kind: "reorder-collections", collectionIds: ["col-2", "col-1"],
+    });
+    expect(controller.canDrop(second, first, "after")).toBe(true);
+    expect(controller.dropAction(second, first, "after")).toBeNull();
+    expect(controller.canDrop(second, first, "inside")).toBe(false);
+    expect(controller.canDrop(first, first, "before")).toBe(false);
+    for (const id of ["folder:child", "request:child", "collection:unknown"]) {
+      expect(controller.canDrop(first, { id, label: "Unknown" }, "after")).toBe(false);
+    }
+  });
+
   it("allows sibling folder reordering", () => {
     const folders = [
       folder({ id: "folder-1", name: "Auth", sortOrder: 0 }),
@@ -71,6 +90,7 @@ function collection(overrides: Partial<ApiCollection> = {}): ApiCollection {
     workspaceId: "ws-1",
     name: "Users",
     description: null,
+    sortOrder: 0,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,

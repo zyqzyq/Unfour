@@ -202,6 +202,13 @@ async fn clear_outbox(db: &LocalDb) {
         .unwrap();
 }
 
+async fn outbox_len(db: &LocalDb) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM cloud_sync_outbox")
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn local_only_mutation_does_not_wake_the_sync_worker() {
     let db = database().await;
@@ -733,6 +740,7 @@ async fn api_entities_share_the_transactional_outbox_without_raw_request_payload
                 workspace_id: workspace_id.clone(),
                 name: "Remote".into(),
                 description: None,
+                sort_order: None,
                 created_at: "2026-08-13T00:00:00Z".into(),
                 updated_at: "2026-08-13T00:00:00Z".into(),
             },
@@ -741,10 +749,7 @@ async fn api_entities_share_the_transactional_outbox_without_raw_request_payload
     })
     .await
     .unwrap();
-    let echoed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_sync_outbox")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
+    let echoed = outbox_len(&db).await;
     assert_eq!(echoed, 0, "external API apply must not echo into outbox");
 }
 
@@ -778,10 +783,7 @@ async fn external_apply_has_no_echo_and_preserves_local_secret_material() {
     })
     .await
     .unwrap();
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_sync_outbox")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
+    let count = outbox_len(&db).await;
     let value: String = sqlx::query_scalar("SELECT value FROM workspace_variables WHERE id = ?1")
         .bind(secret.id)
         .fetch_one(db.pool())
@@ -904,10 +906,7 @@ async fn initial_ssh_snapshot_failure_rolls_back_binding_and_outbox() {
             .fetch_one(db.pool())
             .await
             .unwrap();
-    let outbox_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_sync_outbox")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
+    let outbox_count = outbox_len(&db).await;
     assert_eq!(binding_count, 0);
     assert_eq!(outbox_count, 0);
 }

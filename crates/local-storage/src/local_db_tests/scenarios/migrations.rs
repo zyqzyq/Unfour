@@ -1,6 +1,47 @@
 use super::*;
 
 #[tokio::test]
+async fn api_collection_sort_order_upgrade_keeps_each_workspaces_visible_name_order() {
+    let db = test_db().await;
+    let mut legacy = core_migrator();
+    legacy.migrations = std::borrow::Cow::Owned(
+        legacy
+            .iter()
+            .filter(|migration| migration.version < 20261130000000)
+            .cloned()
+            .collect(),
+    );
+    legacy.run(db.pool()).await.unwrap();
+    seed_workspace(&db, "w1").await;
+    seed_workspace(&db, "w2").await;
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO api_collections (id, workspace_id, name, created_at, updated_at, deleted_at)
+        VALUES ('z','w1','Zulu','t','t',NULL), ('b','w1','alpha','t','t',NULL),
+               ('a','w1','ALPHA','t','t',NULL), ('d','w1','Deleted','t','t','t'),
+               ('o','w2','Other','t','t',NULL)
+    "#,
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+
+    db.migrate().await.unwrap();
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT id, sort_order FROM api_collections WHERE deleted_at IS NULL AND sort_order_needs_sync = 1 ORDER BY workspace_id, sort_order"
+    ).fetch_all(db.pool()).await.unwrap();
+    assert_eq!(
+        rows,
+        [
+            ("a".into(), 0),
+            ("b".into(), 1),
+            ("z".into(), 2),
+            ("o".into(), 0)
+        ]
+    );
+}
+
+#[tokio::test]
 async fn ssh_task_recall_upgrade_preserves_legacy_history() {
     let db = test_db().await;
     let mut legacy = core_migrator();

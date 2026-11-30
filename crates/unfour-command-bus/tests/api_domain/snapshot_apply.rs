@@ -1,6 +1,78 @@
 use super::*;
 
 #[tokio::test]
+async fn collection_rank_limits_leave_the_workspace_appendable_and_emit_only_local_compaction() {
+    let (bus, db) = bus_with_hook(RecordingHook {
+        local_only: true,
+        fail_on: None,
+    })
+    .await;
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let change = |id: &str, rank| {
+        ExternalApiCollectionApply::Upsert(ExternalApiCollectionUpsert {
+            id: id.into(),
+            workspace_id: ws.clone(),
+            name: id.into(),
+            description: None,
+            sort_order: rank,
+            created_at: "2026-01-01".into(),
+            updated_at: "2026-01-01".into(),
+        })
+    };
+    let max = ExternalApiCollectionUpsert::MAX_POSITION;
+    for (id, rank) in [
+        ("Max", Some(max)),
+        ("Unranked", Some(i64::MAX)),
+        ("Negative", Some(-1)),
+        ("Max", Some(-1)),
+    ] {
+        bus.apply_external_page(ExternalApplyPage {
+            api_collections: vec![change(id, rank)],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    }
+    let rows = bus.api_collection_list(ws.clone()).await.unwrap();
+    let received: Vec<_> = rows.iter().map(|r| (r.id.as_str(), r.sort_order)).collect();
+    assert_eq!(
+        received,
+        [("Max", max), ("Unranked", max + 1), ("Negative", max + 2)]
+    );
+    let echoes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM api_hook_effects WHERE entity_type='ApiCollection'",
+    )
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(echoes, 0);
+
+    let appended = bus
+        .api_collection_create(ws.clone(), "Aardvark".into())
+        .await
+        .unwrap();
+    let rows = bus.api_collection_list(ws.clone()).await.unwrap();
+    let after: Vec<_> = rows.iter().map(|r| (r.id.as_str(), r.sort_order)).collect();
+    assert_eq!(
+        after,
+        [
+            ("Max", 0),
+            ("Unranked", 1),
+            ("Negative", 2),
+            (&appended.id, 3)
+        ]
+    );
+    let compacted: Vec<String> = sqlx::query_scalar("SELECT entity_id FROM api_hook_effects WHERE command_name='api.collection.create' ORDER BY id")
+        .fetch_all(db.pool()).await.unwrap();
+    assert_eq!(compacted, ["Max", "Unranked", "Negative", &appended.id]);
+    let next = bus
+        .api_collection_create(ws, "Another".into())
+        .await
+        .unwrap();
+    assert_eq!(next.sort_order, 4);
+}
+
+#[tokio::test]
 async fn snapshot_external_apply_round_trip_preserves_tree_without_secrets_or_echo() {
     let source_db = database().await;
     let source = CommandBus::from_db(source_db.clone()).await.unwrap();
@@ -601,6 +673,7 @@ fn collection_apply(snapshot: &ApiCollectionSnapshot) -> ExternalApiCollectionAp
         workspace_id: snapshot.workspace_id.clone(),
         name: snapshot.name.clone(),
         description: snapshot.description.clone(),
+        sort_order: Some(snapshot.sort_order),
         created_at: snapshot.created_at.clone(),
         updated_at: snapshot.updated_at.clone(),
     })

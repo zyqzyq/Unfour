@@ -29,6 +29,7 @@ vi.mock("@unfour/command-client", () => ({
   renameApiCollection: vi.fn(),
   renameApiCollectionFolder: vi.fn(),
   reorderApiCollectionFolders: vi.fn(),
+  reorderApiCollections: vi.fn(),
   reorderApiRequests: vi.fn(),
   updateApiRequest: vi.fn(),
 }));
@@ -52,6 +53,7 @@ import {
   renameApiCollection,
   renameApiCollectionFolder,
   reorderApiCollectionFolders,
+  reorderApiCollections,
   reorderApiRequests,
   updateApiRequest,
 } from "@unfour/command-client";
@@ -66,6 +68,7 @@ const importMock = vi.mocked(importApiCollection);
 const moveFolderMock = vi.mocked(moveApiCollectionFolder);
 const moveMock = vi.mocked(moveApiRequest);
 const reorderFoldersMock = vi.mocked(reorderApiCollectionFolders);
+const reorderCollectionsMock = vi.mocked(reorderApiCollections);
 const reorderRequestsMock = vi.mocked(reorderApiRequests);
 const updateMock = vi.mocked(updateApiRequest);
 
@@ -75,6 +78,7 @@ function collection(overrides: Partial<ApiCollection> = {}): ApiCollection {
     workspaceId: "ws-1",
     name: "Users",
     description: null,
+    sortOrder: 0,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -365,6 +369,60 @@ describe("ApiCollectionTree", () => {
 });
 
 describe("ApiCollectionTree drag and drop", () => {
+  function rootOrder() {
+    return screen.getAllByRole("treeitem").map((row) => row.dataset.treeId)
+      .filter((id) => id?.startsWith("collection:"));
+  }
+
+  it("moves a whole collection after an expanded subtree and preserves collapse and selection", async () => {
+    const first = collection();
+    const second = collection({ id: "col-2", name: "Accounts", sortOrder: 1 });
+    const empty = collection({ id: "col-3", name: "Empty", sortOrder: 2 });
+    listCollectionsMock.mockResolvedValue([first, second, empty]);
+    listSavedMock.mockResolvedValue([savedRequest(), savedRequest({ id: "selected", collectionId: second.id, name: "Details" })]);
+    reorderCollectionsMock.mockImplementation(async () => {
+      const reordered = [{ ...second, sortOrder: 0 }, { ...first, sortOrder: 1 }, empty];
+      listCollectionsMock.mockResolvedValue(reordered);
+      return reordered;
+    });
+    renderTree({ selectedId: "selected" });
+    const sourceRow = await treeRow("Users");
+    await treeRow("Details");
+    fireEvent.click(within(sourceRow).getByRole("button", { name: "Collapse" }));
+    const targetRow = await treeRow("Accounts");
+    const transfer = dataTransfer();
+    fireEvent.dragStart(sourceRow, { dataTransfer: transfer });
+    fireEvent.dragOver(targetRow, { dataTransfer: transfer });
+    expect(targetRow.dataset.dropPosition).toBe("after");
+    expect(targetRow.nextElementSibling?.getAttribute("role")).toBe("group");
+    expect(targetRow.nextElementSibling?.lastElementChild?.classList.contains("bottom-0")).toBe(true);
+    fireEvent.drop(targetRow, { dataTransfer: transfer });
+    await waitFor(() => expect(reorderCollectionsMock).toHaveBeenCalledWith("ws-1", [second.id, first.id, empty.id]));
+    await waitFor(() => expect(rootOrder()).toEqual(["collection:col-2", "collection:col-1", "collection:col-3"]));
+    expect((await treeRow("Users")).getAttribute("aria-expanded")).toBe("false");
+    expect((await treeRow("Details")).getAttribute("aria-selected")).toBe("true");
+    expect(moveMock).not.toHaveBeenCalled();
+  });
+
+  it("supports keyboard menu reordering and restores the previous order on failure", async () => {
+    const empty = collection({ id: "col-2", name: "Empty", sortOrder: 1 });
+    listCollectionsMock.mockResolvedValue([collection(), empty]);
+    let rejectOrder!: (error: Error) => void;
+    reorderCollectionsMock.mockImplementation(() => new Promise((_resolve, reject) => { rejectOrder = reject; }));
+    renderTree();
+    const row = await treeRow("Empty");
+    act(() => row.focus());
+    fireEvent.keyDown(row, { shiftKey: true, key: "F10" });
+    const up = await screen.findByRole("menuitem", { name: "Move up" });
+    expect(screen.getByRole("menuitem", { name: "Move down" }).getAttribute("aria-disabled")).toBe("true");
+    act(() => up.focus());
+    fireEvent.keyDown(up, { key: "Enter" });
+    await waitFor(() => expect(reorderCollectionsMock).toHaveBeenCalledWith("ws-1", ["col-2", "col-1"]));
+    await waitFor(() => expect(rootOrder()).toEqual(["collection:col-2", "collection:col-1"]));
+    await act(async () => rejectOrder(new Error("Order changed")));
+    await waitFor(() => expect(rootOrder()).toEqual(["collection:col-1", "collection:col-2"]));
+  });
+
   it("moves a saved request by dragging it onto a folder", async () => {
     listFoldersMock.mockResolvedValue([folder()]);
     renderTree();

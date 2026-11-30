@@ -133,31 +133,19 @@ impl ApiClientService {
             return Err(AppError::NotFound("workspace".to_string()));
         }
 
-        sqlx::query(
-            r#"
-            INSERT INTO api_collections (
-              id, workspace_id, name, description, created_at, updated_at,
-              revision, sync_status
-            )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?5, 1, 'local')
-            "#,
-        )
-        .bind(&collection_id)
-        .bind(&workspace_id)
-        .bind(&parsed.name)
-        .bind(&parsed.description)
-        .bind(&now)
-        .execute(&mut *connection)
-        .await?;
-        let mut mutations = vec![super::domain::mutation(
+        let DomainCommandResult {
+            value: collection,
+            mut mutations,
+        } = super::domain::append_collection_on(
+            connection,
             context,
-            DomainEntityType::ApiCollection,
-            MutationOperation::Upsert,
             &workspace_id,
             &collection_id,
-            None,
-            1,
-        )];
+            &parsed.name,
+            parsed.description.as_deref(),
+            &now,
+        )
+        .await?;
 
         let mut imported_folder_ids: HashMap<String, String> = HashMap::new();
         let mut pending_folders = parsed.folders.iter().collect::<Vec<_>>();
@@ -274,14 +262,6 @@ impl ApiClientService {
             ));
         }
 
-        let collection = ApiCollection {
-            id: collection_id,
-            workspace_id,
-            name: parsed.name.clone(),
-            description: parsed.description.clone(),
-            created_at: now.clone(),
-            updated_at: now,
-        };
         Ok(DomainCommandResult::new(
             ApiCollectionImportResult {
                 imported: true,

@@ -138,17 +138,18 @@ export function mockHostKeyFingerprintKey(
 export function mockCollectionList(workspaceId: string) {
   return mockStore.collections
     .filter((collection) => collection.workspaceId === workspaceId)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 }
 
 export function firstOrCreateMockCollectionId(workspaceId: string) {
-  const first = mockCollectionList(workspaceId)[0];
+  const first = mockCollectionList(workspaceId).sort((a, b) => a.name.localeCompare(b.name))[0];
   if (first) return first.id;
   const now = new Date().toISOString();
   const collection: ApiCollection = {
     id: crypto.randomUUID(),
     workspaceId,
     name: "Default Collection",
+    sortOrder: 0,
     description: null,
     createdAt: now,
     updatedAt: now,

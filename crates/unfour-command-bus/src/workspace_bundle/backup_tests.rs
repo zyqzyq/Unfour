@@ -3,7 +3,7 @@ use std::sync::Arc;
 const PASSWORD: &str = "test-only-backup-password";
 
 #[tokio::test]
-async fn large_v2_share_round_trips_and_rejects_one_byte_over_the_file_limit() {
+async fn large_share_round_trips_and_rejects_one_byte_over_the_file_limit() {
     let bus = CommandBus::ephemeral().await.unwrap();
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
     let collection = bus
@@ -11,7 +11,7 @@ async fn large_v2_share_round_trips_and_rejects_one_byte_over_the_file_limit() {
         .await
         .unwrap();
     // Use an ordinary portable field so the fixture exercises the desktop's
-    // export, preview and import commands with an actual V2 document.
+    // export, preview and import commands with an actual share document.
     sqlx::query("UPDATE api_collections SET description = ? WHERE id = ?")
         .bind("x".repeat(MAX_V1_BUNDLE_BYTES))
         .bind(&collection.id)

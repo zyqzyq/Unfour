@@ -250,7 +250,10 @@ const fn descriptor(
         domain_entity_type,
         wire_name,
         payload_schema_version,
-        reader_revision: 1,
+        reader_revision: match entity_type {
+            SyncEntityType::ApiCollection => 2,
+            _ => 1,
+        },
         workspace_scoped,
         parent_dependency,
         initial_upload: true,
