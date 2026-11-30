@@ -5,9 +5,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiRoutes, ApiSavedRequest, Workspace, WorkspaceLayout } from "@unfour/command-client";
 import { I18nProvider } from "@unfour/ui";
 import { useWorkspaceStore } from "@unfour/workspace-core";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { resetApiRequestTabStore, useApiRequestTabStore } from "../../api-client/src/model/api-request-tab-state";
 import { DesktopApp } from "./DesktopApp";
+import { loadApiClientModule } from "./components/featureModuleLoaders";
 
 const { invoke } = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: { workspaceId?: string; layout?: WorkspaceLayout }) => Promise<unknown>>(),
@@ -47,6 +48,7 @@ const alphaRequest = savedRequest(alpha, "Alpha request");
 const betaRequest = savedRequest(beta, "Beta request");
 const layouts = new Map<string, WorkspaceLayout>();
 const readLayout = vi.fn<(workspaceId: string) => Promise<WorkspaceLayout>>();
+const layoutSaved = vi.fn<(workspaceId: string, layout: WorkspaceLayout) => void>();
 const readSavedRequests = vi.fn<(workspaceId: string) => Promise<ApiSavedRequest[]>>();
 const clients = new Set<QueryClient>();
 
@@ -60,10 +62,20 @@ function persistedLayout(workspaceId: string, requestId: string | null) {
   return { ...useWorkspaceStore.getState().snapshotLayout(workspaceId), selectedApiRequestId: requestId };
 }
 
+function nextSavedSelection(workspaceId: string, requestId: string | null) {
+  const saved = deferred<void>();
+  layoutSaved.mockImplementation((id, layout) => {
+    if (id === workspaceId && layout.selectedApiRequestId === requestId) saved.resolve();
+  });
+  return saved.promise;
+}
+
 function resetProcessStores() {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   resetApiRequestTabStore();
 }
+
+beforeAll(async () => { await loadApiClientModule(); });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -80,7 +92,12 @@ beforeEach(() => {
       case "workspace_set_active": activeWorkspaceId = workspaceId; return { activeWorkspaceId, workspaces };
       case "workspace_list": return { activeWorkspaceId, workspaces };
       case "workspace_layout_get": return readLayout(workspaceId);
-      case "workspace_layout_update": layouts.set(workspaceId, structuredClone(args!.layout!)); return args!.layout;
+      case "workspace_layout_update": {
+        const layout = structuredClone(args!.layout!);
+        layouts.set(workspaceId, layout);
+        layoutSaved(workspaceId, layout);
+        return layout;
+      }
       case "api_saved_requests": return readSavedRequests(workspaceId);
       case "api_collection_list": return [{ id: `${workspaceId}-collection`, workspaceId, name: "Saved requests" }];
       case "api_routes_get": return directRoutes;
@@ -131,37 +148,43 @@ async function switchWorkspace(from: string, to: string) {
 it("restores the saved definition after persisting the selection and restarting both stores", async () => {
   layouts.set(alpha, persistedLayout(alpha, null));
   const first = boot();
-  await screen.findByRole("textbox", { name: "Request URL" });
-  fireEvent.change(requestUrl(), { target: { value: "https://discarded-draft.test" } });
+  fireEvent.change(await screen.findByLabelText("Request URL"), { target: { value: "https://discarded-draft.test" } });
+  const saved = nextSavedSelection(alpha, alphaRequest.id);
   await openRequest(alphaRequest);
-  await waitFor(() => expect(layouts.get(alpha)?.selectedApiRequestId).toBe(alphaRequest.id));
+  await saved;
 
   first.unmount();
   first.client.clear();
   resetProcessStores();
   expect(useApiRequestTabStore.getState().byWorkspace).toEqual({});
   expect(useWorkspaceStore.getState().layoutWorkspaceId).toBeUndefined();
-  const { client } = boot();
+  boot();
 
-  const restored = await screen.findByRole("tab", { name: /Alpha request/, selected: true });
+  await screen.findByRole("tab", { name: /Alpha request/, selected: true });
   expect(requestUrl()).toHaveValue(alphaRequest.url);
   expect(useApiRequestTabStore.getState().byWorkspace[alpha].tabs).toMatchObject([{
     draft: { body: alphaRequest.body, preRequestScript: alphaRequest.preRequestScript, postResponseScript: alphaRequest.postResponseScript },
     response: null,
   }]);
   expect(readLayout.mock.calls.filter(([id]) => id === alpha)).toHaveLength(2);
+  expect(readSavedRequests.mock.calls.filter(([id]) => id === alpha)).toHaveLength(2);
+});
 
+it("keeps the selected tab across refreshes and clears the saved selection for a new or closed tab", async () => {
+  const { client } = boot();
+  const restored = await screen.findByRole("tab", { name: /Alpha request/, selected: true });
   await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
   expect(restored).toHaveAttribute("aria-selected", "true");
+  const cleared = nextSavedSelection(alpha, null);
   fireEvent.click(screen.getByRole("button", { name: "New Request" }));
-  await waitFor(() => expect(layouts.get(alpha)?.selectedApiRequestId).toBeNull());
+  await cleared;
   await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
   expect(requestUrl()).toHaveValue("");
   fireEvent.click(restored);
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
   fireEvent.click(screen.getByRole("button", { name: "Close Alpha request" }));
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
-  expect(readSavedRequests.mock.calls.filter(([id]) => id === alpha)).toHaveLength(4);
+  expect(readSavedRequests.mock.calls.filter(([id]) => id === alpha)).toHaveLength(3);
 });
 
 it.each(["layout", "requests"])("waits for both reads in the %s-first order", async (first) => {
@@ -173,11 +196,10 @@ it.each(["layout", "requests"])("waits for both reads in the %s-first order", as
   await screen.findByRole("textbox", { name: "Request URL" });
 
   if (first === "layout") {
+    const saved = nextSavedSelection(alpha, alphaRequest.id);
     layout.resolve(persistedLayout(alpha, alphaRequest.id));
     await waitFor(() => expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("workspace_layout_update", {
-      workspaceId: alpha, layout: expect.objectContaining({ selectedApiRequestId: alphaRequest.id }),
-    }));
+    await saved;
   } else {
     requests.resolve([alphaRequest]);
     await waitFor(() => expect(client.getQueryState(["api-saved", alpha])?.status).toBe("success"));
@@ -227,8 +249,9 @@ it("keeps an explicitly opened request when the older layout selection arrives",
   boot();
   await openRequest(other);
 
+  const saved = nextSavedSelection(alpha, other.id);
   layout.resolve(persistedLayout(alpha, alphaRequest.id));
-  await waitFor(() => expect(layouts.get(alpha)?.selectedApiRequestId).toBe(other.id));
+  await saved;
   expect(requestUrl()).toHaveValue(other.url);
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
 });
@@ -283,20 +306,24 @@ it("keeps the active scratch tab and saved-request edits across module and works
 });
 
 it.each(["deleted", "other workspace"])("clears the selection after a successful read confirms it is %s", async (reason) => {
-  readSavedRequests.mockResolvedValue(reason === "deleted" ? [] : [{ ...alphaRequest, workspaceId: beta }]);
+  const requests = deferred<ApiSavedRequest[]>();
+  readSavedRequests.mockReturnValue(requests.promise);
   boot();
-  await waitFor(() => expect(layouts.get(alpha)?.selectedApiRequestId).toBeNull());
+  await waitFor(() => expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id));
+  const cleared = nextSavedSelection(alpha, null);
+  await act(async () => requests.resolve(reason === "deleted" ? [] : [{ ...alphaRequest, workspaceId: beta }]));
+  await cleared;
+  expect(layouts.get(alpha)?.selectedApiRequestId).toBeNull();
   expect(requestUrl()).toHaveValue("");
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
 });
 
 it("retains the saved ID after a list error and restores it after a successful retry", async () => {
   readSavedRequests.mockRejectedValueOnce(new Error("Saved request list unavailable"));
+  const saved = nextSavedSelection(alpha, alphaRequest.id);
   const { client } = boot();
   await waitFor(() => expect(client.getQueryState(["api-saved", alpha])?.status).toBe("error"));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("workspace_layout_update", {
-    workspaceId: alpha, layout: expect.objectContaining({ selectedApiRequestId: alphaRequest.id }),
-  }));
+  await saved;
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
   expect(requestUrl()).toHaveValue("");
 
