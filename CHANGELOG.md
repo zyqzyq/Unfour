@@ -6,6 +6,39 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
+Preparing v0.15.1 for Standard stable.
+
+### Added
+
+- Paste a cURL command into the URL field of a blank API request to preview
+  it and fill the current tab. Import a workspace bundle from the empty
+  workbench or the New Workspace form.
+- Search the current workspace's SQL history by query text, including older
+  queries. Filter environment variables by name while editing.
+
+### Improved
+
+- The API Collections sidebar starts with request history collapsed and
+  remembers whether you expand it.
+- SSH task logs preserve step boundaries when reopened from history. Live
+  output and step status stay in sync as the run progresses.
+
+### Fixed
+
+- Open SecureCRT sessions from AccessClient when it supplies a leading
+  `/S <session>` or a trailing `/TITLEBAR <title>`.
+- Show the parameters from the executed request's redacted snapshot in the
+  API response view. Sensitive headers and query values stay masked.
+- Switch between SQL and Redis while creating a connection. Pending connection
+  tests and saves keep the database editor from accepting conflicting actions.
+  The SSH connection editor also stays open after a failed test so you can
+  correct the settings.
+- Keep Save and validation feedback visible while scrolling long environment
+  variable lists.
+- Import shared workspaces and restore backups containing only API or
+  variable secrets without waiting for the system credential lock. Backups
+  that restore SSH, database or Redis credentials still acquire the lock.
+
 ## [0.15.0] - 2026-11-19
 
 Standard stable release.
