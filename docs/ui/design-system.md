@@ -375,7 +375,8 @@ caption token selectively without changing row heights or adding density modes.
   so it does not compete with the document tab or the request address.
   Method and URL share a single 38px-high address outline and focus treatment,
   separated by a short divider. Method color belongs to its text, not a nested
-  border. Send matches this height; Save remains a quiet adjacent icon action.
+  border. Send and Save match this height. Use a filled primary button for
+  Send and an adjacent outlined button with an icon and visible label for Save.
 - Database: distinguish connection/schema navigation, SQL actions, and active
   connection/catalog/schema context. Editors, result tabs, grids, filters,
   pagination, and connection dialogs share the surface and control hierarchy.

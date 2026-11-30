@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { Pencil, Save, Send, Square } from "lucide-react";
-import { Button, IconButton, Input, Select, useI18n } from "@unfour/ui";
+import { Button, IconButton, Input, Select, useI18n, usePlatform } from "@unfour/ui";
 import { httpMethods } from "../constants/http-methods";
 import { RequestUrlInput } from "./RequestUrlInput";
 import { requestTabTitle, type ApiRequestTab } from "../model/request-tabs";
@@ -37,6 +37,8 @@ export function ApiRequestBar({
   routeReady?: boolean;
 }) {
   const { t } = useI18n();
+  const isMac = usePlatform() === "macos";
+  const saveLabel = t(tab.saving ? "api.actions.saving" : "api.actions.save");
   const nameEditorRef = useRef<RequestNameEditorHandle>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -115,17 +117,19 @@ export function ApiRequestBar({
           </Button>
         )}
         <Button
-          aria-label={tab.saving ? t("api.actions.saving") : t("api.actions.save")}
-          className="h-[38px] w-[38px]"
+          aria-busy={tab.saving}
+          aria-keyshortcuts={isMac ? "Meta+S" : "Control+S"}
+          className="h-[38px] min-w-20 px-2.5"
           disabled={tab.saving || Boolean(tab.externalChange)}
           ref={saveButtonRef}
-          size="icon"
+          size="sm"
           onClick={handleSave}
-          title={tab.saving ? t("api.actions.saving") : t("api.actions.save")}
+          title={`${saveLabel} (${isMac ? "⌘S" : "Ctrl+S"})`}
           type="button"
-          variant="ghost"
+          variant="outline"
         >
-          <Save size={14} />
+          <Save aria-hidden="true" size={14} />
+          {saveLabel}
         </Button>
       </div>
       {tab.source === "history" && (

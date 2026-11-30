@@ -25,7 +25,10 @@ test("API save keeps its footer visible after validation at a compact window siz
   });
   await page.goto("/");
   await page.getByRole("textbox", { name: "Request URL", exact: true }).fill("https://example.test/save-layout");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toHaveText("Save", { useInnerText: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
   const dialog = page.getByRole("dialog");
   const name = dialog.getByRole("textbox", { name: "Name", exact: true });
   await name.fill("Duplicate request");
