@@ -210,3 +210,60 @@ async fn duplicate_historical_bindings_are_quarantined_without_fanout() {
         .expect("check quarantined foreign keys")
         .is_empty());
 }
+
+#[tokio::test]
+async fn legacy_binding_is_upgraded_to_paused_unclaimed_without_auto_sync() {
+    let pool = test_pool().await;
+    let db = unfour_local_storage::LocalDb::from_pool(pool.clone());
+    db.migrate().await.expect("run core migrations");
+    sqlx::raw_sql(include_str!(
+        "../../migrations/20260727120000_pro_workspace_cloud_sync_v1.sql"
+    ))
+    .execute(&pool)
+    .await
+    .expect("apply legacy schema");
+    let workspace_id = "legacy-workspace".to_string();
+    sqlx::query(
+        r#"INSERT INTO workspaces (
+                 id, name, is_default, last_opened_at, environment_type, mcp_policy,
+                 created_at, updated_at, revision
+               ) VALUES (?1, 'Legacy', 0, NULL, 'dev', 'auto',
+                         '2026-07-28T00:00:00Z', '2026-07-28T00:00:00Z', 1)"#,
+    )
+    .bind(&workspace_id)
+    .execute(&pool)
+    .await
+    .expect("legacy workspace");
+    sqlx::query(
+        r#"INSERT INTO pro_workspace_sync_bindings (
+                 local_workspace_id, cloud_workspace_id, last_pulled_cursor,
+                 sync_enabled, created_at, updated_at
+               ) VALUES (?1, 'legacy-cloud', '42', 1, '2026-07-28T00:00:00Z', '2026-07-28T00:00:00Z')"#,
+    )
+    .bind(workspace_id)
+    .execute(&pool)
+    .await
+    .expect("legacy binding");
+    sqlx::raw_sql(include_str!(
+        "../../migrations/20260728100000_pro_cloud_sync_recovery_and_accounts.sql"
+    ))
+    .execute(&pool)
+    .await
+    .expect("upgrade schema");
+    let upgraded: (String, bool, String, i64, String) = sqlx::query_as(
+        "SELECT account_id, sync_enabled, state, last_pulled_cursor, last_error FROM pro_workspace_sync_bindings",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("upgraded binding");
+    assert_eq!(
+        upgraded,
+        (
+            "unclaimed".into(),
+            false,
+            "paused".into(),
+            42,
+            "legacy_binding_unclaimed".into()
+        )
+    );
+}
