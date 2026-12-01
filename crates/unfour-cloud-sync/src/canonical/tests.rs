@@ -1,11 +1,15 @@
-use super::*;
-use crate::PAYLOAD_SCHEMA_VERSION;
+use super::{canonical_payload, canonical_snapshot_intent, parse_remote_change};
+use crate::canonical_parent::validate_parent;
+use crate::{RemoteChange, SyncEntityType, SyncError, SyncOperation, PAYLOAD_SCHEMA_VERSION};
+use serde_json::Value;
 use unfour_core::domain::{
     ApiCollectionSnapshot, ApiFolderSnapshot, ApiRequestSnapshot, ConnectionSnapshot,
-    ConnectionSnapshotConfig, DomainSnapshot, ExternalApiRequestApply, ExternalConnectionApply,
-    SshTaskSnapshot, SshTaskStepSnapshot, TombstoneSnapshot, WorkspaceVariableSnapshot,
+    ConnectionSnapshotConfig, DomainEntityKey, DomainEntityType, DomainSnapshot,
+    ExternalApiCollectionApply, ExternalApiCollectionUpsert, ExternalApiRequestApply,
+    ExternalConnectionApply, SnapshotVariableValue, SshTaskSnapshot, SshTaskStepSnapshot,
+    TombstoneSnapshot, WorkspaceVariableSnapshot,
 };
-use unfour_core::models::{ApiRequestSettings, MAX_API_TIMEOUT_MS};
+use unfour_core::models::{ApiRequestSettings, KeyValue, MAX_API_TIMEOUT_MS};
 
 #[test]
 fn secret_payload_has_no_identity_or_secret_value() {
