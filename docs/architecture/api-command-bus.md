@@ -19,9 +19,8 @@ private module assembly facade. Its four private child modules define inherent
 | `requests.rs` | Request save/update/duplicate/delete, moves and ordering, saved-request and History queries; keep request route writes inside the same domain transaction |
 | `execution.rs` | Direct sends and Saved Request Replay, including replay from an already authorized snapshot; delegate to existing environment, routing, and script execution paths |
 
-`workspace_layout` and `workspace_layout_update` belong to the workspace portion
-of [`core_commands.rs`](../../crates/unfour-command-bus/src/core_commands.rs).
-They retain their existing Workspace Service calls.
+`workspace_layout` and `workspace_layout_update` delegate to the Workspace
+Service in [the workspace command module](../../crates/unfour-command-bus/src/core_commands/workspace.rs).
 
 ## Existing boundaries retained
 
