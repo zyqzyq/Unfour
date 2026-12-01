@@ -19,12 +19,26 @@ it("retains the last result and error while a new check is in flight, with live 
       { number: 3, input: {}, output: null, error: null, durationMs: 0 },
     ] }],
   };
+  const stringify = vi.spyOn(JSON, "stringify");
   render(<I18nProvider initialLocale="en"><RunView run={run} cancel={() => {}} /></I18nProvider>);
   expect(screen.getByText("Latest result").nextElementSibling).toHaveTextContent('"state": "pending"');
   expect(screen.getByText(/Latest error/)).toHaveTextContent("2");
   expect(screen.getByText(/Elapsed: 2000 ms/)).toBeInTheDocument();
-  act(() => vi.advanceTimersByTime(1000));
+  stringify.mockClear();
+  for (let tick = 0; tick < 4; tick++) act(() => vi.advanceTimersByTime(250));
+  const snapshotSerializations = stringify.mock.calls.filter(([value]) => value?.definition === run.definition).length;
+  stringify.mockRestore();
   expect(screen.getByText(/Elapsed: 3000 ms/)).toBeInTheDocument();
+  expect(snapshotSerializations).toBe(0);
+  const visibility = vi.spyOn(document, "visibilityState", "get");
+  try {
+    visibility.mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); vi.advanceTimersByTime(1000); });
+    expect(screen.getByText(/Elapsed: 3000 ms/)).toBeInTheDocument();
+    visibility.mockReturnValue("visible");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.getByText(/Elapsed: 4000 ms/)).toBeInTheDocument();
+  } finally { visibility.mockRestore(); }
 });
 
 it("explains history failure without presenting a completed action as failed", () => {

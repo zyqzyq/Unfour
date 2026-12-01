@@ -4,7 +4,9 @@ import type { Query, QueryClient } from "@tanstack/react-query";
 export function refreshLocalQueries(client: QueryClient, predicate: (query: Query) => boolean, disposed: () => boolean) {
   if (disposed()) return;
   const filters = { predicate };
-  const pending = client.getQueryCache().findAll(filters)
+  const matches = client.getQueryCache().findAll(filters);
+  if (matches.length === 0) return;
+  const pending = matches
     .filter((query) => query.state.fetchStatus === "fetching")
     .map((query) => ({ query, promise: query.promise }));
   void client.invalidateQueries(filters, { cancelRefetch: false });

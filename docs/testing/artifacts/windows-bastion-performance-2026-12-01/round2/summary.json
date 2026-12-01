@@ -1,0 +1,6333 @@
+{
+  "controls": [
+    "A1",
+    "B1",
+    "B2",
+    "A2"
+  ],
+  "final": [
+    "B3",
+    "C1",
+    "C2",
+    "B4"
+  ],
+  "paced": [
+    "A-paced",
+    "B-paced",
+    "B-paced2",
+    "C-paced1",
+    "C-paced2",
+    "B-paced3",
+    "A-paced2"
+  ],
+  "diagnostic": [
+    "A-trace",
+    "B-trace",
+    "B-settled",
+    "B-noblur",
+    "B-fade-dialog",
+    "B-static-scrim",
+    "C-trace"
+  ],
+  "source": {
+    "gitBaseline": "0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81",
+    "sha256": {
+      "nativeA": "3a50d59c00947bdff65a341ab03426ed169c1851ec93e3d8da2d48d2edcdff2a",
+      "nativeBAndC": "2f3304b7de987078978a86210533309dc87d95caa3490ed992ae929c926646ee",
+      "indexA": "825690a2ba32f22698d8a10a0a35fccbe87bfd504d165d74d478c5f874551588",
+      "indexB": "19b5cd38b0ea524052bf3569e5946bc030873b8fcabe20c1e4297fedb5b0f0f2",
+      "indexC": "f45c8afeca59f2e9d45e00bc1cad01a9b9667238a4fa01160653d17de2531b78"
+    }
+  },
+  "sha256": {
+    "A1.json": "88f26ed14d8a96b8f9e5a2700530e90c4a1faa77b7a9eec6336ba1298855cacd",
+    "B1.json": "21eafed7f41af76a771dc683aabaadb93d7f6a7d47eea85c9328a2b8226ceee7",
+    "B2.json": "1cab17105919cb38dfed28f2b43bec059621fa58f2ed6c69543134d6c0978575",
+    "A2.json": "af7cdcebf33308ca24ff22611650967530ccd1769cd27e8332d5e2b0c62cebec",
+    "B3.json": "6e29559a3a068b3d46eb6c36eddb1825c20a8673c08645d4c56203bf8c26ba26",
+    "C1.json": "cabbfbfe1c73bfb2ca3d84d7744266ebae722b7f64db0af1e0e527a3130d47a3",
+    "C2.json": "ddc0577730c772eaebe7088f7658ddbfe0d2ad0deaf4a4d6b33d41c2a0670712",
+    "B4.json": "55b31a0e8e1b66daab2fbdb77ed57f7543606a9af2587aea5f5af09b0c69adf8",
+    "A-paced.json": "50d558dad79bb425d1567c7235eac0c55e16ec7cc155cbfcc8c378068a623141",
+    "B-paced.json": "3303f027cdd359754d158fe6df6c2feb40c355216c822ea1bb2191382ce37ea3",
+    "B-paced2.json": "c9176e867816f0ffc3019597c6870adefc0003c3236d1566068ccadfd9c4820d",
+    "C-paced1.json": "74a5db04c2aeca22262690ce583d465773d689fc582ccd712e373e86c5071337",
+    "C-paced2.json": "0b74fa2ecea667ce66d4605fdc3742a3a3d0fa2d584e21656e6d787ed5132c62",
+    "B-paced3.json": "ee4bc8a1d70d04dc8509426d8c06af9bcc86029758c1c8beab86111958208349",
+    "A-paced2.json": "7a4c253025b8bbe8bac2119ea08607d3da208336f8e741b995a337bba1f7f0f9",
+    "A-trace.json": "32105fdf12d2cf61d1399a20e40eaeae569f196941bfc140ea1e7ea1dd77a133",
+    "B-trace.json": "83f7c5ed3a215cc1f88dcbdb76b2309dbc64c77781badb4b6d43bf2a258bfaa2",
+    "B-settled.json": "bf9728f040bab91bfd098ea12d11eacc1c8a4fb0f76b0d767bd9e254a1634a39",
+    "B-noblur.json": "3e43ddbf9ef2ea0fd420017dbdcd078bc7e2e92766ff4a339f2228a7a5c5ae5c",
+    "B-fade-dialog.json": "7182a2410fac2f1ae72148275389ac9bf4aa995c54653a7a122d65bed517b692",
+    "B-static-scrim.json": "49fef3da0185e998d02f14855672c69d8e7a389bf90df3ca54182df373ba91e1",
+    "C-trace.json": "8b9698760c7a531568eb0ec7cfd0ec13b44d04b4bf1752af0bd5d98517914369",
+    "A-trace.first-theme.cpuprofile.json.gz": "e6834df1dfd6ff5bcfd4878ede1306bd109eef848c2280b0b9d46dafd5c55bf3",
+    "A-trace.first-theme.trace.json.gz": "5dcb26442616b84733f740d2027e8ff524923616209689015a26c91e9223834b",
+    "A-trace.navigation.cpuprofile.json.gz": "ada9363eb0de13f256d5760ba264ef31c2d37220694156c898c614473df9e72f",
+    "A-trace.navigation.trace.json.gz": "e8007bf51c44d3ba5ecf5b74d1e4462529c99d018598a08b6e5bef812a9c1e18",
+    "B-fade-dialog.first-theme.cpuprofile.json.gz": "77b3a6844eb64c34c7ba6baf5907d64f9d7810049ef3bd5f984643aceeb51590",
+    "B-fade-dialog.first-theme.trace.json.gz": "d3d895b19eb8da4154f17207c567b150eede40837b730c461c5700f73a2448a2",
+    "B-noblur.first-theme.cpuprofile.json.gz": "ca72b0dace11204cd09d3c3943b5f10a60e155a50a2e07f8bf2f3101c5001b89",
+    "B-noblur.first-theme.trace.json.gz": "d305a8ede77207ca752f2042f428b7300a6dfd8e12aa5669a5ce822a32c7ca82",
+    "B-settled.first-theme.cpuprofile.json.gz": "0cd7af6c4b83ae7eb4c191a509467a51c117c78e809e7360f14d519621ca5e97",
+    "B-settled.first-theme.trace.json.gz": "c5744420437d4abe7d34a5cb429a38eb4bd4cfd7603f59b074d2af9de8a8af5e",
+    "B-static-scrim.first-theme.cpuprofile.json.gz": "e6ee2de898dac77a4fe122fcd7f78e3107a802d21778e6f6ad293060a51dbb0a",
+    "B-static-scrim.first-theme.trace.json.gz": "6e40f294de3023a4f7a55f70374e552540012fea29afa2cfbdda05b2da4efb34",
+    "B-trace.first-theme.cpuprofile.json.gz": "3ce81d2963ea0d986637f7779c394f4f86a22df877e978f6c6461ae30e55cf23",
+    "B-trace.first-theme.trace.json.gz": "216f931f6a881287b419568f9cda73320fdea11fecca3abfc3cf258cc071f2da",
+    "B-trace.navigation.cpuprofile.json.gz": "9db4cbe7a6fe62b0bf04b84dfbd8b55382df707eef9f23b10c98a1c0069aadda",
+    "B-trace.navigation.trace.json.gz": "f96725e1a21e56600dad35e37f7546613ee64aac3b9782872e71113e87a1e4a2",
+    "C-trace.first-theme.cpuprofile.json.gz": "bc32c6fddaa29cfcb7a4c84e4d8720ebc304c35df1d05ee21c5e7a10cfd3b5e2",
+    "C-trace.first-theme.trace.json.gz": "3812f2363ec8df4bd9660cf70c16aefadc3e3abf1d459c9be740fad45edf6b23",
+    "C-trace.navigation.cpuprofile.json.gz": "3441f6dd310249f8f222251989a8ec0032e3ce8d9186a67a002c0c42c019eeb3",
+    "C-trace.navigation.trace.json.gz": "6bef3cd60027f8f59e095ff5a3b4964c3914b55a0d0db31e091387abada86554"
+  },
+  "runs": {
+    "A1": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "A1.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7539,
+        "actionsPerSecond": 25.468,
+        "actualClickGapMs": {
+          "min": 30.7,
+          "p50": 37.6,
+          "p95": 50.7,
+          "max": 93.3
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.656,
+          "p50Ms": 12.3,
+          "p95Ms": 20.7,
+          "maxMs": 21.2
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.871,
+            "p50Ms": 13.7,
+            "p95Ms": 15.7,
+            "maxMs": 17.9
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.875,
+            "p50Ms": 15.1,
+            "p95Ms": 21,
+            "maxMs": 21.2
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.087,
+            "p50Ms": 11.2,
+            "p95Ms": 12.3,
+            "maxMs": 12.5
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.79,
+            "p50Ms": 8.7,
+            "p95Ms": 9.9,
+            "maxMs": 10.2
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.302,
+          "webview2": 5.974,
+          "dwm": 1.235
+        },
+        "appMeanHostPct": 6.276,
+        "intervalAppHostPct": {
+          "p50": 6.257,
+          "p95": 7.09,
+          "secondHighest": 6.327
+        },
+        "coveredWallMs": 7539,
+        "estimatedAppCpuMs": 7769.372,
+        "estimatedAppCpuMsPerAction": 40.465,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.861812157970106,
+          "webview2.browser": 9.850044065905854,
+          "webview2.unknown": 0.08138020833333333,
+          "webview2.GPU": 2.7529996131298318,
+          "webview2.network.mojom.NetworkService": 0.46193023697233837,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 25.457313863479243
+        },
+        "estimatedDwmCpuMsPerAction": 7.72,
+        "peak": {
+          "appHostPct": 7.09,
+          "fromUtc": "2026-12-01T12:17:22.781Z",
+          "toUtc": "2026-12-01T12:17:23.869Z",
+          "offsetFromStartMs": 5793.615,
+          "durationMs": 1088.088,
+          "processCpuMs": 1234.375,
+          "processes": [
+            {
+              "pid": 3328,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 734.375,
+              "hostPct": 4.218,
+              "appSharePct": 59.494
+            },
+            {
+              "pid": 63364,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 328.125,
+              "hostPct": 1.885,
+              "appSharePct": 26.582
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 312.5,
+              "hostPct": 1.795,
+              "appSharePct": null
+            },
+            {
+              "pid": 15564,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 109.375,
+              "hostPct": 0.628,
+              "appSharePct": 8.861
+            },
+            {
+              "pid": 39164,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 46.875,
+              "hostPct": 0.269,
+              "appSharePct": 3.797
+            },
+            {
+              "pid": 16440,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.266
+            },
+            {
+              "pid": 42436,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 22900,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 7,
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 6
+          },
+          "completedActions": 27
+        }
+      },
+      "firstThemeMs": 195.8,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.3,
+          "p95ms": 20.7,
+          "maxMs": 21.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 26.2,
+          "p95ms": 195.8,
+          "maxMs": 195.8,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          195.8
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 26.2,
+          "p95ms": 28.6,
+          "maxMs": 28.6,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.3,
+          "workingSetMiB": 72.82
+        },
+        "webview2": {
+          "cpuPct": 5.97,
+          "workingSetMiB": 638.31
+        },
+        "dwm": {
+          "cpuPct": 1.24,
+          "workingSetMiB": 100.12
+        },
+        "appPlusWebviewPeakPct": 7.09
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 73.01
+        },
+        "webview2": {
+          "cpuPct": 7.19,
+          "workingSetMiB": 730.05
+        },
+        "dwm": {
+          "cpuPct": 0.81,
+          "workingSetMiB": 99.88
+        },
+        "appPlusWebviewPeakPct": 7.82
+      }
+    },
+    "B1": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "B1.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7691,
+        "actionsPerSecond": 24.964,
+        "actualClickGapMs": {
+          "min": 30.6,
+          "p50": 37.7,
+          "p95": 50.7,
+          "max": 69
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.792,
+          "p50Ms": 12.8,
+          "p95Ms": 20.6,
+          "maxMs": 24.6
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 14.346,
+            "p50Ms": 14,
+            "p95Ms": 16,
+            "maxMs": 24.6
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 17.146,
+            "p50Ms": 14.9,
+            "p95Ms": 20.9,
+            "maxMs": 21
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.237,
+            "p50Ms": 11.2,
+            "p95Ms": 12.6,
+            "maxMs": 12.9
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.438,
+            "p50Ms": 8.4,
+            "p95Ms": 9.4,
+            "maxMs": 9.8
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.157,
+          "webview2": 6.909,
+          "dwm": 1.727
+        },
+        "appMeanHostPct": 7.066,
+        "intervalAppHostPct": {
+          "p50": 6.678,
+          "p95": 8.956,
+          "secondHighest": 7.875
+        },
+        "coveredWallMs": 7691,
+        "estimatedAppCpuMs": 8547.154,
+        "estimatedAppCpuMsPerAction": 44.516,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 0.953415501262811,
+          "webview2.browser": 9.501404237503142,
+          "webview2.unknown": 0,
+          "webview2.GPU": 3.1704992303078314,
+          "webview2.network.mojom.NetworkService": 0.6510416666666666,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 30.240067921650176
+        },
+        "estimatedDwmCpuMsPerAction": 10.503,
+        "peak": {
+          "appHostPct": 8.956,
+          "fromUtc": "2026-12-01T12:19:07.773Z",
+          "toUtc": "2026-12-01T12:19:08.863Z",
+          "offsetFromStartMs": 6524.193,
+          "durationMs": 1090.451,
+          "processCpuMs": 1562.5,
+          "processes": [
+            {
+              "pid": 25312,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 984.375,
+              "hostPct": 5.642,
+              "appSharePct": 63
+            },
+            {
+              "pid": 28056,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 296.875,
+              "hostPct": 1.702,
+              "appSharePct": 19
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 281.25,
+              "hostPct": 1.612,
+              "appSharePct": null
+            },
+            {
+              "pid": 3428,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 187.5,
+              "hostPct": 1.075,
+              "appSharePct": 12
+            },
+            {
+              "pid": 30452,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 62.5,
+              "hostPct": 0.358,
+              "appSharePct": 4
+            },
+            {
+              "pid": 3436,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 31.25,
+              "hostPct": 0.179,
+              "appSharePct": 2
+            },
+            {
+              "pid": 9756,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 60868,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Database": 7,
+            "Flow": 7,
+            "API Client": 7,
+            "SSH Terminal": 7
+          },
+          "completedActions": 28
+        }
+      },
+      "firstThemeMs": 195.8,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.8,
+          "p95ms": 20.6,
+          "maxMs": 24.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 14.5,
+          "p95ms": 195.8,
+          "maxMs": 195.8,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          195.8
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 14.5,
+          "p95ms": 17.2,
+          "maxMs": 17.2,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.16,
+          "workingSetMiB": 75.01
+        },
+        "webview2": {
+          "cpuPct": 6.91,
+          "workingSetMiB": 648.04
+        },
+        "dwm": {
+          "cpuPct": 1.73,
+          "workingSetMiB": 100.16
+        },
+        "appPlusWebviewPeakPct": 8.96
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 75.11
+        },
+        "webview2": {
+          "cpuPct": 1.17,
+          "workingSetMiB": 741.99
+        },
+        "dwm": {
+          "cpuPct": 1.08,
+          "workingSetMiB": 100.36
+        },
+        "appPlusWebviewPeakPct": 1.26
+      }
+    },
+    "B2": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "B2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7622,
+        "actionsPerSecond": 25.19,
+        "actualClickGapMs": {
+          "min": 30.8,
+          "p50": 37.5,
+          "p95": 50.7,
+          "max": 68.5
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.628,
+          "p50Ms": 12.4,
+          "p95Ms": 20.4,
+          "maxMs": 23.7
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.89,
+            "p50Ms": 13.6,
+            "p95Ms": 15.8,
+            "maxMs": 23.7
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.773,
+            "p50Ms": 15,
+            "p95Ms": 20.8,
+            "maxMs": 21.1
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.173,
+            "p50Ms": 11.1,
+            "p95Ms": 12.7,
+            "maxMs": 14.7
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.675,
+            "p50Ms": 8.5,
+            "p95Ms": 9.8,
+            "maxMs": 10.3
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.156,
+          "webview2": 6.779,
+          "dwm": 1.307
+        },
+        "appMeanHostPct": 6.935,
+        "intervalAppHostPct": {
+          "p50": 7.06,
+          "p95": 7.45,
+          "secondHighest": 7.367
+        },
+        "coveredWallMs": 7622,
+        "estimatedAppCpuMs": 8726.647,
+        "estimatedAppCpuMsPerAction": 45.451,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.2107243590913794,
+          "webview2.browser": 8.283731044362918,
+          "webview2.unknown": 0,
+          "webview2.GPU": 3.0848653983048866,
+          "webview2.network.mojom.NetworkService": 0.5148578065071056,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 32.35710767430603
+        },
+        "estimatedDwmCpuMsPerAction": 8.247,
+        "peak": {
+          "appHostPct": 7.45,
+          "fromUtc": "2026-12-01T12:20:47.836Z",
+          "toUtc": "2026-12-01T12:20:48.924Z",
+          "offsetFromStartMs": 3656.215,
+          "durationMs": 1087.955,
+          "processCpuMs": 1296.875,
+          "processes": [
+            {
+              "pid": 35608,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 937.5,
+              "hostPct": 5.386,
+              "appSharePct": 72.289
+            },
+            {
+              "pid": 22412,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 312.5,
+              "hostPct": 1.795,
+              "appSharePct": 24.096
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 250,
+              "hostPct": 1.436,
+              "appSharePct": null
+            },
+            {
+              "pid": 57012,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 31.25,
+              "hostPct": 0.18,
+              "appSharePct": 2.41
+            },
+            {
+              "pid": 7216,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.205
+            },
+            {
+              "pid": 36180,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 40516,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 60232,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 7,
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 7
+          },
+          "completedActions": 27
+        }
+      },
+      "firstThemeMs": 200.5,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.4,
+          "p95ms": 20.4,
+          "maxMs": 23.7,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 16.4,
+          "p95ms": 200.5,
+          "maxMs": 200.5,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          200.5
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 16.4,
+          "p95ms": 19.8,
+          "maxMs": 19.8,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.16,
+          "workingSetMiB": 64.43
+        },
+        "webview2": {
+          "cpuPct": 6.78,
+          "workingSetMiB": 627.82
+        },
+        "dwm": {
+          "cpuPct": 1.31,
+          "workingSetMiB": 100.42
+        },
+        "appPlusWebviewPeakPct": 7.45
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 64.65
+        },
+        "webview2": {
+          "cpuPct": 1.81,
+          "workingSetMiB": 745.83
+        },
+        "dwm": {
+          "cpuPct": 0.98,
+          "workingSetMiB": 100.68
+        },
+        "appPlusWebviewPeakPct": 2.19
+      }
+    },
+    "A2": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "A2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7627,
+        "actionsPerSecond": 25.174,
+        "actualClickGapMs": {
+          "min": 30.4,
+          "p50": 37.5,
+          "p95": 50.6,
+          "max": 80.6
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.704,
+          "p50Ms": 12.4,
+          "p95Ms": 20.3,
+          "maxMs": 24.3
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 14.317,
+            "p50Ms": 14.1,
+            "p95Ms": 17,
+            "maxMs": 24.3
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.546,
+            "p50Ms": 14.9,
+            "p95Ms": 21,
+            "maxMs": 21.3
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.167,
+            "p50Ms": 11.1,
+            "p95Ms": 12.4,
+            "maxMs": 13.1
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.787,
+            "p50Ms": 8.7,
+            "p95Ms": 9.8,
+            "maxMs": 10
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.172,
+          "webview2": 6.682,
+          "dwm": 1.517
+        },
+        "appMeanHostPct": 6.854,
+        "intervalAppHostPct": {
+          "p50": 6.86,
+          "p95": 8.365,
+          "secondHighest": 7.968
+        },
+        "coveredWallMs": 7627,
+        "estimatedAppCpuMs": 8144.125,
+        "estimatedAppCpuMsPerAction": 42.417,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.0649290743228592,
+          "webview2.browser": 7.803476013989471,
+          "webview2.unknown": 0,
+          "webview2.GPU": 2.54381856577465,
+          "webview2.network.mojom.NetworkService": 0.244140625,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 30.7609548841324
+        },
+        "estimatedDwmCpuMsPerAction": 9.551,
+        "peak": {
+          "appHostPct": 8.365,
+          "fromUtc": "2026-12-01T12:22:30.993Z",
+          "toUtc": "2026-12-01T12:22:32.079Z",
+          "offsetFromStartMs": 3993.68,
+          "durationMs": 1085.713,
+          "processCpuMs": 1453.125,
+          "processes": [
+            {
+              "pid": 59796,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1031.25,
+              "hostPct": 5.936,
+              "appSharePct": 70.968
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 328.125,
+              "hostPct": 1.889,
+              "appSharePct": null
+            },
+            {
+              "pid": 55288,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 296.875,
+              "hostPct": 1.709,
+              "appSharePct": 20.43
+            },
+            {
+              "pid": 59184,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 62.5,
+              "hostPct": 0.36,
+              "appSharePct": 4.301
+            },
+            {
+              "pid": 46520,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 46.875,
+              "hostPct": 0.27,
+              "appSharePct": 3.226
+            },
+            {
+              "pid": 12024,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.075
+            },
+            {
+              "pid": 13488,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 17420,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 7,
+            "Flow": 6
+          },
+          "completedActions": 27
+        }
+      },
+      "firstThemeMs": 199.3,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.4,
+          "p95ms": 20.3,
+          "maxMs": 24.3,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 25.5,
+          "p95ms": 199.3,
+          "maxMs": 199.3,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          199.3
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 25.5,
+          "p95ms": 28.7,
+          "maxMs": 28.7,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.17,
+          "workingSetMiB": 64.22
+        },
+        "webview2": {
+          "cpuPct": 6.68,
+          "workingSetMiB": 646.38
+        },
+        "dwm": {
+          "cpuPct": 1.52,
+          "workingSetMiB": 100.1
+        },
+        "appPlusWebviewPeakPct": 8.37
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0.04,
+          "workingSetMiB": 64.64
+        },
+        "webview2": {
+          "cpuPct": 6.53,
+          "workingSetMiB": 733.69
+        },
+        "dwm": {
+          "cpuPct": 0.98,
+          "workingSetMiB": 100.09
+        },
+        "appPlusWebviewPeakPct": 6.96
+      }
+    },
+    "B3": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "B3.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7495,
+        "actionsPerSecond": 25.617,
+        "actualClickGapMs": {
+          "min": 25.1,
+          "p50": 37.5,
+          "p95": 51,
+          "max": 63
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.597,
+          "p50Ms": 12.3,
+          "p95Ms": 20.4,
+          "maxMs": 22.2
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.873,
+            "p50Ms": 13.6,
+            "p95Ms": 16.1,
+            "maxMs": 20
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.823,
+            "p50Ms": 15.1,
+            "p95Ms": 20.8,
+            "maxMs": 22.2
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 10.929,
+            "p50Ms": 11,
+            "p95Ms": 12.5,
+            "maxMs": 13
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.765,
+            "p50Ms": 8.7,
+            "p95Ms": 9.9,
+            "maxMs": 10.4
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.661,
+          "webview2": 6.591,
+          "dwm": 1.389
+        },
+        "appMeanHostPct": 7.252,
+        "intervalAppHostPct": {
+          "p50": 7.138,
+          "p95": 9.058,
+          "secondHighest": 7.656
+        },
+        "coveredWallMs": 7495,
+        "estimatedAppCpuMs": 8509.506,
+        "estimatedAppCpuMsPerAction": 44.32,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 4.075898515840001,
+          "webview2.browser": 8.835416950654151,
+          "webview2.unknown": 0,
+          "webview2.GPU": 3.945159778432171,
+          "webview2.network.mojom.NetworkService": 0.5658511077103774,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 26.898019407629523
+        },
+        "estimatedDwmCpuMsPerAction": 8.814,
+        "peak": {
+          "appHostPct": 9.058,
+          "fromUtc": "2026-12-01T12:33:52.907Z",
+          "toUtc": "2026-12-01T12:33:53.996Z",
+          "offsetFromStartMs": 690.271,
+          "durationMs": 1088.955,
+          "processCpuMs": 1578.125,
+          "processes": [
+            {
+              "pid": 452,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 796.875,
+              "hostPct": 4.574,
+              "appSharePct": 50.495
+            },
+            {
+              "pid": 61296,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 421.875,
+              "hostPct": 2.421,
+              "appSharePct": 26.733
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 281.25,
+              "hostPct": 1.614,
+              "appSharePct": null
+            },
+            {
+              "pid": 21164,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 234.375,
+              "hostPct": 1.345,
+              "appSharePct": 14.851
+            },
+            {
+              "pid": 60636,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 109.375,
+              "hostPct": 0.628,
+              "appSharePct": 6.931
+            },
+            {
+              "pid": 25068,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 0.99
+            },
+            {
+              "pid": 2668,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 14320,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 7,
+            "Flow": 7
+          },
+          "completedActions": 28
+        }
+      },
+      "firstThemeMs": 197.6,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.3,
+          "p95ms": 20.4,
+          "maxMs": 22.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 14,
+          "p95ms": 197.6,
+          "maxMs": 197.6,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          197.6
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 14,
+          "p95ms": 18.4,
+          "maxMs": 18.4,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          6
+        ],
+        "unfour": {
+          "cpuPct": 0.66,
+          "workingSetMiB": 67.29
+        },
+        "webview2": {
+          "cpuPct": 6.59,
+          "workingSetMiB": 636.29
+        },
+        "dwm": {
+          "cpuPct": 1.39,
+          "workingSetMiB": 100.95
+        },
+        "appPlusWebviewPeakPct": 9.06
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 67.6
+        },
+        "webview2": {
+          "cpuPct": 2.59,
+          "workingSetMiB": 717.82
+        },
+        "dwm": {
+          "cpuPct": 1.09,
+          "workingSetMiB": 100.95
+        },
+        "appPlusWebviewPeakPct": 4.13
+      }
+    },
+    "C1": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "C1.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 6280,
+        "actionsPerSecond": 30.573,
+        "actualClickGapMs": {
+          "min": 24.6,
+          "p50": 31.5,
+          "p95": 38.2,
+          "max": 49.6
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.038,
+          "p50Ms": 9.6,
+          "p95Ms": 15.4,
+          "maxMs": 16.6
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 10.656,
+            "p50Ms": 10.3,
+            "p95Ms": 15,
+            "maxMs": 16.6
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15.054,
+            "p50Ms": 15.1,
+            "p95Ms": 15.5,
+            "maxMs": 15.5
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.383,
+            "p50Ms": 9.3,
+            "p95Ms": 10.2,
+            "maxMs": 10.4
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.058,
+            "p50Ms": 9,
+            "p95Ms": 9.4,
+            "maxMs": 10.1
+          }
+        },
+        "completeIntervals": 4,
+        "meanHostPct": {
+          "unfour": 0.192,
+          "webview2": 4.833,
+          "dwm": 1.128
+        },
+        "appMeanHostPct": 5.025,
+        "intervalAppHostPct": {
+          "p50": 5.005,
+          "p95": 5.657,
+          "secondHighest": 5.132
+        },
+        "coveredWallMs": 6280,
+        "estimatedAppCpuMs": 5576.358,
+        "estimatedAppCpuMsPerAction": 29.044,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 0.9071682767257707,
+          "webview2.browser": 7.301957190527389,
+          "webview2.unknown": 0,
+          "webview2.GPU": 4.160068403749094,
+          "webview2.network.mojom.NetworkService": 0.16276041666666666,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 16.511579362680372
+        },
+        "estimatedDwmCpuMsPerAction": 6.057,
+        "peak": {
+          "appHostPct": 5.657,
+          "fromUtc": "2026-12-01T12:35:35.359Z",
+          "toUtc": "2026-12-01T12:35:36.688Z",
+          "offsetFromStartMs": 1047.604,
+          "durationMs": 1329.283,
+          "processCpuMs": 1203.125,
+          "processes": [
+            {
+              "pid": 35668,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 750,
+              "hostPct": 3.526,
+              "appSharePct": 62.338
+            },
+            {
+              "pid": 15776,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 312.5,
+              "hostPct": 1.469,
+              "appSharePct": 25.974
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 187.5,
+              "hostPct": 0.882,
+              "appSharePct": null
+            },
+            {
+              "pid": 24052,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 62.5,
+              "hostPct": 0.294,
+              "appSharePct": 5.195
+            },
+            {
+              "pid": 12292,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 46.875,
+              "hostPct": 0.22,
+              "appSharePct": 3.896
+            },
+            {
+              "pid": 41856,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 31.25,
+              "hostPct": 0.147,
+              "appSharePct": 2.597
+            },
+            {
+              "pid": 43228,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 34780,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Database": 11,
+            "Flow": 10,
+            "API Client": 10,
+            "SSH Terminal": 10
+          },
+          "completedActions": 41
+        }
+      },
+      "firstThemeMs": 71.4,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 9.6,
+          "p95ms": 15.4,
+          "maxMs": 16.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 11.7,
+          "p95ms": 71.4,
+          "maxMs": 71.4,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          71.4
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 11.7,
+          "p95ms": 13.4,
+          "maxMs": 13.4,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          6
+        ],
+        "unfour": {
+          "cpuPct": 0.17,
+          "workingSetMiB": 69.33
+        },
+        "webview2": {
+          "cpuPct": 5.29,
+          "workingSetMiB": 553.81
+        },
+        "dwm": {
+          "cpuPct": 1.14,
+          "workingSetMiB": 100.98
+        },
+        "appPlusWebviewPeakPct": 7.31
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 69.65
+        },
+        "webview2": {
+          "cpuPct": 1.02,
+          "workingSetMiB": 632.08
+        },
+        "dwm": {
+          "cpuPct": 0.77,
+          "workingSetMiB": 100.98
+        },
+        "appPlusWebviewPeakPct": 1.11
+      }
+    },
+    "C2": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "C2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 6268,
+        "actionsPerSecond": 30.632,
+        "actualClickGapMs": {
+          "min": 24.3,
+          "p50": 31.5,
+          "p95": 37.7,
+          "max": 58.3
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 10.934,
+          "p50Ms": 9.5,
+          "p95Ms": 15.3,
+          "maxMs": 17.2
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 10.525,
+            "p50Ms": 9.9,
+            "p95Ms": 15.2,
+            "maxMs": 17.2
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15,
+            "p50Ms": 15,
+            "p95Ms": 15.4,
+            "maxMs": 15.5
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.271,
+            "p50Ms": 9.3,
+            "p95Ms": 9.8,
+            "maxMs": 10.4
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.94,
+            "p50Ms": 8.9,
+            "p95Ms": 9.3,
+            "maxMs": 9.4
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.138,
+          "webview2": 6.38,
+          "dwm": 1
+        },
+        "appMeanHostPct": 6.518,
+        "intervalAppHostPct": {
+          "p50": 5.443,
+          "p95": 10.194,
+          "secondHighest": 7.626
+        },
+        "coveredWallMs": 6268,
+        "estimatedAppCpuMs": 6302.431,
+        "estimatedAppCpuMsPerAction": 32.825,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 0.6961025420353392,
+          "webview2.browser": 7.0758057912612395,
+          "webview2.unknown": 0,
+          "webview2.GPU": 5.2766996655238945,
+          "webview2.network.mojom.NetworkService": 0.08267584308823986,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 19.693879390712823
+        },
+        "estimatedDwmCpuMsPerAction": 5.391,
+        "peak": {
+          "appHostPct": 10.194,
+          "fromUtc": "2026-12-01T12:37:15.078Z",
+          "toUtc": "2026-12-01T12:37:16.170Z",
+          "offsetFromStartMs": 17.357,
+          "durationMs": 1092.072,
+          "processCpuMs": 1781.25,
+          "processes": [
+            {
+              "pid": 27504,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1187.5,
+              "hostPct": 6.796,
+              "appSharePct": 66.667
+            },
+            {
+              "pid": 32344,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 343.75,
+              "hostPct": 1.967,
+              "appSharePct": 19.298
+            },
+            {
+              "pid": 32192,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 234.375,
+              "hostPct": 1.341,
+              "appSharePct": 13.158
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 171.875,
+              "hostPct": 0.984,
+              "appSharePct": null
+            },
+            {
+              "pid": 55384,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 0.877
+            },
+            {
+              "pid": 28496,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 56524,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 16504,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 9,
+            "SSH Terminal": 8,
+            "Database": 8,
+            "Flow": 8
+          },
+          "completedActions": 33
+        }
+      },
+      "firstThemeMs": 77.7,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 9.5,
+          "p95ms": 15.3,
+          "maxMs": 17.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 11.7,
+          "p95ms": 77.7,
+          "maxMs": 77.7,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          77.7
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 11.7,
+          "p95ms": 15.3,
+          "maxMs": 15.3,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          6
+        ],
+        "unfour": {
+          "cpuPct": 0.14,
+          "workingSetMiB": 65.9
+        },
+        "webview2": {
+          "cpuPct": 6.38,
+          "workingSetMiB": 571.22
+        },
+        "dwm": {
+          "cpuPct": 1,
+          "workingSetMiB": 101
+        },
+        "appPlusWebviewPeakPct": 10.19
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0.08,
+          "workingSetMiB": 66.77
+        },
+        "webview2": {
+          "cpuPct": 1.87,
+          "workingSetMiB": 663.55
+        },
+        "dwm": {
+          "cpuPct": 0.71,
+          "workingSetMiB": 101
+        },
+        "appPlusWebviewPeakPct": 1.99
+      }
+    },
+    "B4": {
+      "options": [
+        "--quiet-host"
+      ],
+      "nav": {
+        "file": "B4.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7240,
+        "actionsPerSecond": 26.519,
+        "actualClickGapMs": {
+          "min": 25.1,
+          "p50": 37.3,
+          "p95": 50.4,
+          "max": 73.1
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.323,
+          "p50Ms": 11.8,
+          "p95Ms": 15.7,
+          "maxMs": 21.4
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.465,
+            "p50Ms": 13.2,
+            "p95Ms": 15.4,
+            "maxMs": 17.1
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15.94,
+            "p50Ms": 15,
+            "p95Ms": 21.2,
+            "maxMs": 21.4
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 10.694,
+            "p50Ms": 10.5,
+            "p95Ms": 12.1,
+            "maxMs": 15.4
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.196,
+            "p50Ms": 9,
+            "p95Ms": 10.3,
+            "maxMs": 10.7
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.668,
+          "webview2": 7.571,
+          "dwm": 1.353
+        },
+        "appMeanHostPct": 8.239,
+        "intervalAppHostPct": {
+          "p50": 8.136,
+          "p95": 11.061,
+          "secondHighest": 9.327
+        },
+        "coveredWallMs": 7240,
+        "estimatedAppCpuMs": 9712.338,
+        "estimatedAppCpuMsPerAction": 50.585,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 3.9709695128700044,
+          "webview2.browser": 7.294219501256951,
+          "webview2.unknown": 0.08138020833333333,
+          "webview2.GPU": 8.555879198987194,
+          "webview2.network.mojom.NetworkService": 0.7495405307725466,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 29.933104484339978
+        },
+        "estimatedDwmCpuMsPerAction": 7.957,
+        "peak": {
+          "appHostPct": 11.061,
+          "fromUtc": "2026-12-01T12:38:56.539Z",
+          "toUtc": "2026-12-01T12:38:57.881Z",
+          "offsetFromStartMs": 767.721,
+          "durationMs": 1342.01,
+          "processCpuMs": 2375,
+          "processes": [
+            {
+              "pid": 12140,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1671.875,
+              "hostPct": 7.786,
+              "appSharePct": 70.395
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 343.75,
+              "hostPct": 1.601,
+              "appSharePct": null
+            },
+            {
+              "pid": 42952,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 296.875,
+              "hostPct": 1.383,
+              "appSharePct": 12.5
+            },
+            {
+              "pid": 11996,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 296.875,
+              "hostPct": 1.383,
+              "appSharePct": 12.5
+            },
+            {
+              "pid": 16488,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 78.125,
+              "hostPct": 0.364,
+              "appSharePct": 3.289
+            },
+            {
+              "pid": 38744,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 15.625,
+              "hostPct": 0.073,
+              "appSharePct": 0.658
+            },
+            {
+              "pid": 8992,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.073,
+              "appSharePct": 0.658
+            },
+            {
+              "pid": 57468,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 9,
+            "API Client": 9,
+            "SSH Terminal": 9,
+            "Database": 9
+          },
+          "completedActions": 35
+        }
+      },
+      "firstThemeMs": 187.7,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 11.8,
+          "p95ms": 15.7,
+          "maxMs": 21.4,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 14,
+          "p95ms": 187.7,
+          "maxMs": 187.7,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          187.7
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 14,
+          "p95ms": 16.9,
+          "maxMs": 16.9,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          6
+        ],
+        "unfour": {
+          "cpuPct": 0.67,
+          "workingSetMiB": 67.89
+        },
+        "webview2": {
+          "cpuPct": 7.57,
+          "workingSetMiB": 638.98
+        },
+        "dwm": {
+          "cpuPct": 1.35,
+          "workingSetMiB": 100.98
+        },
+        "appPlusWebviewPeakPct": 11.06
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 68.4
+        },
+        "webview2": {
+          "cpuPct": 1.62,
+          "workingSetMiB": 716.72
+        },
+        "dwm": {
+          "cpuPct": 0.81,
+          "workingSetMiB": 100.98
+        },
+        "appPlusWebviewPeakPct": 1.62
+      }
+    },
+    "A-paced": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "A-paced.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20794,
+        "actionsPerSecond": 9.233,
+        "actualClickGapMs": {
+          "min": 95.4,
+          "p50": 106.8,
+          "p95": 113.5,
+          "max": 122.6
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 13.331,
+          "p50Ms": 13.4,
+          "p95Ms": 20.8,
+          "maxMs": 21.8
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 15.213,
+            "p50Ms": 14.9,
+            "p95Ms": 18.2,
+            "maxMs": 21.8
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 17.692,
+            "p50Ms": 18.2,
+            "p95Ms": 21.3,
+            "maxMs": 21.6
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.587,
+            "p50Ms": 11.5,
+            "p95Ms": 13.8,
+            "maxMs": 15.1
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.831,
+            "p50Ms": 8.6,
+            "p95Ms": 10.4,
+            "maxMs": 11
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.101,
+          "webview2": 2.793,
+          "dwm": 1.384
+        },
+        "appMeanHostPct": 2.894,
+        "intervalAppHostPct": {
+          "p50": 2.69,
+          "p95": 4.757,
+          "secondHighest": 4.301
+        },
+        "coveredWallMs": 20794,
+        "estimatedAppCpuMs": 9584.934,
+        "estimatedAppCpuMsPerAction": 49.922,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.86665880497595,
+          "webview2.browser": 10.820177050539522,
+          "webview2.unknown": 0,
+          "webview2.GPU": 1.13423692997595,
+          "webview2.network.mojom.NetworkService": 0.4052057127697611,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 35.69525255900829
+        },
+        "estimatedDwmCpuMsPerAction": 24.058,
+        "peak": {
+          "appHostPct": 4.757,
+          "fromUtc": "2026-12-01T12:26:26.244Z",
+          "toUtc": "2026-12-01T12:26:27.332Z",
+          "offsetFromStartMs": 54.164,
+          "durationMs": 1088.008,
+          "processCpuMs": 828.125,
+          "processes": [
+            {
+              "pid": 23076,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 593.75,
+              "hostPct": 3.411,
+              "appSharePct": 71.698
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 453.125,
+              "hostPct": 2.603,
+              "appSharePct": null
+            },
+            {
+              "pid": 13020,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 187.5,
+              "hostPct": 1.077,
+              "appSharePct": 22.642
+            },
+            {
+              "pid": 29876,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.887
+            },
+            {
+              "pid": 54292,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.887
+            },
+            {
+              "pid": 20212,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.887
+            },
+            {
+              "pid": 29848,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 21868,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "SSH Terminal": 3,
+            "Database": 3,
+            "Flow": 2,
+            "API Client": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 173.1,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 13.4,
+          "p95ms": 20.8,
+          "maxMs": 21.8,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 30.3,
+          "p95ms": 173.1,
+          "maxMs": 173.1,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          173.1
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 30.3,
+          "p95ms": 34.3,
+          "maxMs": 34.3,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.1,
+          "workingSetMiB": 65.11
+        },
+        "webview2": {
+          "cpuPct": 2.79,
+          "workingSetMiB": 629.39
+        },
+        "dwm": {
+          "cpuPct": 1.38,
+          "workingSetMiB": 101.77
+        },
+        "appPlusWebviewPeakPct": 4.76
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 65.33
+        },
+        "webview2": {
+          "cpuPct": 6.68,
+          "workingSetMiB": 688.47
+        },
+        "dwm": {
+          "cpuPct": 2.25,
+          "workingSetMiB": 101.92
+        },
+        "appPlusWebviewPeakPct": 6.81
+      }
+    },
+    "B-paced": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "B-paced.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20815,
+        "actionsPerSecond": 9.224,
+        "actualClickGapMs": {
+          "min": 93.8,
+          "p50": 106.7,
+          "p95": 117.9,
+          "max": 124.9
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 13.423,
+          "p50Ms": 12.9,
+          "p95Ms": 20.7,
+          "maxMs": 24.2
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 15.298,
+            "p50Ms": 15.2,
+            "p95Ms": 18.4,
+            "maxMs": 21.1
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 18.215,
+            "p50Ms": 20.2,
+            "p95Ms": 22.8,
+            "maxMs": 24.2
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.44,
+            "p50Ms": 11.2,
+            "p95Ms": 13.7,
+            "maxMs": 15.2
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.742,
+            "p50Ms": 8.6,
+            "p95Ms": 9.9,
+            "maxMs": 10.6
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.085,
+          "webview2": 4.441,
+          "dwm": 1.656
+        },
+        "appMeanHostPct": 4.527,
+        "intervalAppHostPct": {
+          "p50": 3.952,
+          "p95": 10.047,
+          "secondHighest": 10.019
+        },
+        "coveredWallMs": 20815,
+        "estimatedAppCpuMs": 15816.913,
+        "estimatedAppCpuMsPerAction": 82.38,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.4686581941406234,
+          "webview2.browser": 10.72880224803869,
+          "webview2.unknown": 0,
+          "webview2.GPU": 18.01540126965023,
+          "webview2.network.mojom.NetworkService": 0.16276041666666666,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 52.004135618497514
+        },
+        "estimatedDwmCpuMsPerAction": 28.393,
+        "peak": {
+          "appHostPct": 10.047,
+          "fromUtc": "2026-12-01T12:27:42.683Z",
+          "toUtc": "2026-12-01T12:27:43.781Z",
+          "offsetFromStartMs": 17577.533,
+          "durationMs": 1098.33,
+          "processCpuMs": 1765.625,
+          "processes": [
+            {
+              "pid": 36240,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 828.125,
+              "hostPct": 4.712,
+              "appSharePct": 46.903
+            },
+            {
+              "pid": 14440,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 718.75,
+              "hostPct": 4.09,
+              "appSharePct": 40.708
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 375,
+              "hostPct": 2.134,
+              "appSharePct": null
+            },
+            {
+              "pid": 13148,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 125,
+              "hostPct": 0.711,
+              "appSharePct": 7.08
+            },
+            {
+              "pid": 3592,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 93.75,
+              "hostPct": 0.533,
+              "appSharePct": 5.31
+            },
+            {
+              "pid": 3768,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 38744,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 56312,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Database": 3,
+            "Flow": 3,
+            "API Client": 2,
+            "SSH Terminal": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 218.9,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.9,
+          "p95ms": 20.7,
+          "maxMs": 24.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15.6,
+          "p95ms": 218.9,
+          "maxMs": 218.9,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          218.9
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15.6,
+          "p95ms": 16.6,
+          "maxMs": 16.6,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.09,
+          "workingSetMiB": 65.42
+        },
+        "webview2": {
+          "cpuPct": 4.44,
+          "workingSetMiB": 589
+        },
+        "dwm": {
+          "cpuPct": 1.66,
+          "workingSetMiB": 101.7
+        },
+        "appPlusWebviewPeakPct": 10.05
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 65.64
+        },
+        "webview2": {
+          "cpuPct": 1.67,
+          "workingSetMiB": 641.75
+        },
+        "dwm": {
+          "cpuPct": 1.4,
+          "workingSetMiB": 101.68
+        },
+        "appPlusWebviewPeakPct": 2.49
+      }
+    },
+    "B-paced2": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "B-paced2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20854,
+        "actionsPerSecond": 9.207,
+        "actualClickGapMs": {
+          "min": 96,
+          "p50": 106.8,
+          "p95": 113.2,
+          "max": 121.3
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.399,
+          "p50Ms": 10.2,
+          "p95Ms": 15.5,
+          "maxMs": 22.1
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 11.546,
+            "p50Ms": 11.1,
+            "p95Ms": 14.6,
+            "maxMs": 18.3
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15.415,
+            "p50Ms": 15.1,
+            "p95Ms": 20.9,
+            "maxMs": 22.1
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.362,
+            "p50Ms": 9.3,
+            "p95Ms": 10.6,
+            "maxMs": 11.9
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.275,
+            "p50Ms": 9.2,
+            "p95Ms": 10.1,
+            "maxMs": 11.1
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.055,
+          "webview2": 5.18,
+          "dwm": 1.118
+        },
+        "appMeanHostPct": 5.235,
+        "intervalAppHostPct": {
+          "p50": 3.481,
+          "p95": 12.386,
+          "secondHighest": 11.404
+        },
+        "coveredWallMs": 20854,
+        "estimatedAppCpuMs": 17322.564,
+        "estimatedAppCpuMsPerAction": 90.222,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.1025747151767777,
+          "webview2.browser": 9.39980042069889,
+          "webview2.unknown": 0,
+          "webview2.GPU": 29.25420534514142,
+          "webview2.network.mojom.NetworkService": 0.15051101617003707,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 50.314596507824355
+        },
+        "estimatedDwmCpuMsPerAction": 19.075,
+        "peak": {
+          "appHostPct": 12.386,
+          "fromUtc": "2026-12-01T12:39:45.841Z",
+          "toUtc": "2026-12-01T12:39:46.929Z",
+          "offsetFromStartMs": 5075.213,
+          "durationMs": 1088.092,
+          "processCpuMs": 2156.25,
+          "processes": [
+            {
+              "pid": 8400,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1203.125,
+              "hostPct": 6.911,
+              "appSharePct": 55.797
+            },
+            {
+              "pid": 8624,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 906.25,
+              "hostPct": 5.206,
+              "appSharePct": 42.029
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 187.5,
+              "hostPct": 1.077,
+              "appSharePct": null
+            },
+            {
+              "pid": 56496,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 46.875,
+              "hostPct": 0.269,
+              "appSharePct": 2.174
+            },
+            {
+              "pid": 32288,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 20708,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 53324,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 33872,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 3,
+            "API Client": 3,
+            "SSH Terminal": 2,
+            "Database": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 150.9,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 10.2,
+          "p95ms": 15.5,
+          "maxMs": 22.1,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 11.1,
+          "p95ms": 150.9,
+          "maxMs": 150.9,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          150.9
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 11.1,
+          "p95ms": 12.6,
+          "maxMs": 12.6,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.06,
+          "workingSetMiB": 67.44
+        },
+        "webview2": {
+          "cpuPct": 5.18,
+          "workingSetMiB": 591.15
+        },
+        "dwm": {
+          "cpuPct": 1.12,
+          "workingSetMiB": 100.97
+        },
+        "appPlusWebviewPeakPct": 12.39
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.06,
+          "workingSetMiB": 67.54
+        },
+        "webview2": {
+          "cpuPct": 1.58,
+          "workingSetMiB": 632.45
+        },
+        "dwm": {
+          "cpuPct": 0.79,
+          "workingSetMiB": 100.97
+        },
+        "appPlusWebviewPeakPct": 2.81
+      }
+    },
+    "C-paced1": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "C-paced1.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20806,
+        "actionsPerSecond": 9.228,
+        "actualClickGapMs": {
+          "min": 100,
+          "p50": 106.7,
+          "p95": 114.5,
+          "max": 118
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.199,
+          "p50Ms": 9.9,
+          "p95Ms": 15.4,
+          "maxMs": 16.9
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 11.233,
+            "p50Ms": 10.8,
+            "p95Ms": 15.4,
+            "maxMs": 16.9
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15.056,
+            "p50Ms": 15,
+            "p95Ms": 15.5,
+            "maxMs": 15.6
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.406,
+            "p50Ms": 9.3,
+            "p95Ms": 11.3,
+            "maxMs": 11.6
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.102,
+            "p50Ms": 9.2,
+            "p95Ms": 9.7,
+            "maxMs": 11.2
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.091,
+          "webview2": 1.9,
+          "dwm": 0.889
+        },
+        "appMeanHostPct": 1.991,
+        "intervalAppHostPct": {
+          "p50": 1.455,
+          "p95": 6.456,
+          "secondHighest": 3.08
+        },
+        "coveredWallMs": 20806,
+        "estimatedAppCpuMs": 6952.878,
+        "estimatedAppCpuMsPerAction": 36.213,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.616918734003752,
+          "webview2.browser": 6.911345256168048,
+          "webview2.unknown": 0,
+          "webview2.GPU": 3.4582715023350894,
+          "webview2.network.mojom.NetworkService": 0.244140625,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 23.982232064754584
+        },
+        "estimatedDwmCpuMsPerAction": 15.651,
+        "peak": {
+          "appHostPct": 6.456,
+          "fromUtc": "2026-12-01T12:40:39.599Z",
+          "toUtc": "2026-12-01T12:40:40.688Z",
+          "offsetFromStartMs": 563.357,
+          "durationMs": 1089.15,
+          "processCpuMs": 1125,
+          "processes": [
+            {
+              "pid": 50844,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 640.625,
+              "hostPct": 3.676,
+              "appSharePct": 56.944
+            },
+            {
+              "pid": 59664,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 437.5,
+              "hostPct": 2.511,
+              "appSharePct": 38.889
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 171.875,
+              "hostPct": 0.986,
+              "appSharePct": null
+            },
+            {
+              "pid": 43068,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 46.875,
+              "hostPct": 0.269,
+              "appSharePct": 4.167
+            },
+            {
+              "pid": 59024,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 44964,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 9296,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 52140,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "SSH Terminal": 3,
+            "Database": 3,
+            "Flow": 2,
+            "API Client": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 82.3,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 9.9,
+          "p95ms": 15.4,
+          "maxMs": 16.9,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 11.7,
+          "p95ms": 82.3,
+          "maxMs": 82.3,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          82.3
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 11.7,
+          "p95ms": 13.4,
+          "maxMs": 13.4,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.09,
+          "workingSetMiB": 68.78
+        },
+        "webview2": {
+          "cpuPct": 1.9,
+          "workingSetMiB": 551.67
+        },
+        "dwm": {
+          "cpuPct": 0.89,
+          "workingSetMiB": 100.95
+        },
+        "appPlusWebviewPeakPct": 6.46
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 69.08
+        },
+        "webview2": {
+          "cpuPct": 1.66,
+          "workingSetMiB": 586
+        },
+        "dwm": {
+          "cpuPct": 0.6,
+          "workingSetMiB": 100.82
+        },
+        "appPlusWebviewPeakPct": 3.04
+      }
+    },
+    "C-paced2": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "C-paced2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20821,
+        "actionsPerSecond": 9.221,
+        "actualClickGapMs": {
+          "min": 99.3,
+          "p50": 106.8,
+          "p95": 113.3,
+          "max": 117.7
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.295,
+          "p50Ms": 9.9,
+          "p95Ms": 15.4,
+          "maxMs": 19.4
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 12.031,
+            "p50Ms": 11.3,
+            "p95Ms": 15.6,
+            "maxMs": 19.4
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 14.985,
+            "p50Ms": 15.1,
+            "p95Ms": 15.4,
+            "maxMs": 15.5
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.102,
+            "p50Ms": 9.1,
+            "p95Ms": 10.1,
+            "maxMs": 11.3
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.06,
+            "p50Ms": 9.2,
+            "p95Ms": 9.6,
+            "maxMs": 10.9
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.101,
+          "webview2": 1.683,
+          "dwm": 1.179
+        },
+        "appMeanHostPct": 1.783,
+        "intervalAppHostPct": {
+          "p50": 1.565,
+          "p95": 2.716,
+          "secondHighest": 2.688
+        },
+        "coveredWallMs": 20821,
+        "estimatedAppCpuMs": 6033.463,
+        "estimatedAppCpuMsPerAction": 31.424,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 1.7742434097600863,
+          "webview2.browser": 6.7901736231985685,
+          "webview2.unknown": 0,
+          "webview2.GPU": 1.1668680367839628,
+          "webview2.network.mojom.NetworkService": 0.4069010416666667,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 21.28610034631865
+        },
+        "estimatedDwmCpuMsPerAction": 20.365,
+        "peak": {
+          "appHostPct": 2.716,
+          "fromUtc": "2026-12-01T12:41:40.031Z",
+          "toUtc": "2026-12-01T12:41:41.110Z",
+          "offsetFromStartMs": 2893.881,
+          "durationMs": 1078.809,
+          "processCpuMs": 468.75,
+          "processes": [
+            {
+              "pid": 38140,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 375,
+              "hostPct": 2.173,
+              "appSharePct": 80
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 265.625,
+              "hostPct": 1.539,
+              "appSharePct": null
+            },
+            {
+              "pid": 50264,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 78.125,
+              "hostPct": 0.453,
+              "appSharePct": 16.667
+            },
+            {
+              "pid": 46044,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 15.625,
+              "hostPct": 0.091,
+              "appSharePct": 3.333
+            },
+            {
+              "pid": 27788,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 50452,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 13076,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 27820,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 3,
+            "API Client": 3,
+            "SSH Terminal": 2,
+            "Database": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 75.4,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 9.9,
+          "p95ms": 15.4,
+          "maxMs": 19.4,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 12,
+          "p95ms": 75.4,
+          "maxMs": 75.4,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          75.4
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 12,
+          "p95ms": 16.4,
+          "maxMs": 16.4,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.1,
+          "workingSetMiB": 67.72
+        },
+        "webview2": {
+          "cpuPct": 1.68,
+          "workingSetMiB": 551.99
+        },
+        "dwm": {
+          "cpuPct": 1.18,
+          "workingSetMiB": 100.74
+        },
+        "appPlusWebviewPeakPct": 2.72
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 67.46
+        },
+        "webview2": {
+          "cpuPct": 1.5,
+          "workingSetMiB": 590.2
+        },
+        "dwm": {
+          "cpuPct": 0.54,
+          "workingSetMiB": 100.97
+        },
+        "appPlusWebviewPeakPct": 2.51
+      }
+    },
+    "B-paced3": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "B-paced3.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 20815,
+        "actionsPerSecond": 9.224,
+        "actualClickGapMs": {
+          "min": 98.9,
+          "p50": 106.6,
+          "p95": 113.5,
+          "max": 119.7
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.364,
+          "p50Ms": 10.1,
+          "p95Ms": 15.5,
+          "maxMs": 22.6
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 11.431,
+            "p50Ms": 10.9,
+            "p95Ms": 15.1,
+            "maxMs": 15.6
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 15.44,
+            "p50Ms": 15.1,
+            "p95Ms": 18.6,
+            "maxMs": 22.6
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.363,
+            "p50Ms": 9.2,
+            "p95Ms": 11.2,
+            "maxMs": 12.7
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.223,
+            "p50Ms": 9.2,
+            "p95Ms": 9.7,
+            "maxMs": 9.8
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.253,
+          "webview2": 2.283,
+          "dwm": 1.01
+        },
+        "appMeanHostPct": 2.535,
+        "intervalAppHostPct": {
+          "p50": 2.696,
+          "p95": 3.667,
+          "secondHighest": 3.602
+        },
+        "coveredWallMs": 20815,
+        "estimatedAppCpuMs": 8428.026,
+        "estimatedAppCpuMsPerAction": 43.896,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 4.179980154701434,
+          "webview2.browser": 8.410314773620323,
+          "webview2.unknown": 0,
+          "webview2.GPU": 2.1001950779604344,
+          "webview2.network.mojom.NetworkService": 0.5266953748868494,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 28.678781922496256
+        },
+        "estimatedDwmCpuMsPerAction": 17.352,
+        "peak": {
+          "appHostPct": 3.667,
+          "fromUtc": "2026-12-01T12:42:52.798Z",
+          "toUtc": "2026-12-01T12:42:53.890Z",
+          "offsetFromStartMs": 17458.215,
+          "durationMs": 1091.787,
+          "processCpuMs": 640.625,
+          "processes": [
+            {
+              "pid": 47964,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 328.125,
+              "hostPct": 1.878,
+              "appSharePct": 51.22
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 265.625,
+              "hostPct": 1.521,
+              "appSharePct": null
+            },
+            {
+              "pid": 36732,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 187.5,
+              "hostPct": 1.073,
+              "appSharePct": 29.268
+            },
+            {
+              "pid": 19384,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 93.75,
+              "hostPct": 0.537,
+              "appSharePct": 14.634
+            },
+            {
+              "pid": 31636,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 2.439
+            },
+            {
+              "pid": 60384,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 2.439
+            },
+            {
+              "pid": 27144,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 14372,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "SSH Terminal": 3,
+            "Database": 3,
+            "Flow": 2,
+            "API Client": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 175.5,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 10.1,
+          "p95ms": 15.5,
+          "maxMs": 22.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 11.3,
+          "p95ms": 175.5,
+          "maxMs": 175.5,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          175.5
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 11.3,
+          "p95ms": 12.7,
+          "maxMs": 12.7,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.25,
+          "workingSetMiB": 67.58
+        },
+        "webview2": {
+          "cpuPct": 2.28,
+          "workingSetMiB": 595.67
+        },
+        "dwm": {
+          "cpuPct": 1.01,
+          "workingSetMiB": 100.91
+        },
+        "appPlusWebviewPeakPct": 3.67
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 67.84
+        },
+        "webview2": {
+          "cpuPct": 2.73,
+          "workingSetMiB": 626.23
+        },
+        "dwm": {
+          "cpuPct": 0.9,
+          "workingSetMiB": 100.51
+        },
+        "appPlusWebviewPeakPct": 4.62
+      }
+    },
+    "A-paced2": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--paced"
+      ],
+      "nav": {
+        "file": "A-paced2.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 21172,
+        "actionsPerSecond": 9.069,
+        "actualClickGapMs": {
+          "min": 50.2,
+          "p50": 106.9,
+          "p95": 113.3,
+          "max": 354.8
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.841,
+          "p50Ms": 10.9,
+          "p95Ms": 16.3,
+          "maxMs": 23.7
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 12.362,
+            "p50Ms": 11.8,
+            "p95Ms": 15.4,
+            "maxMs": 16.3
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.013,
+            "p50Ms": 15,
+            "p95Ms": 22,
+            "maxMs": 23.7
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.785,
+            "p50Ms": 9.3,
+            "p95Ms": 12.9,
+            "maxMs": 14.5
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.204,
+            "p50Ms": 9.2,
+            "p95Ms": 10.2,
+            "maxMs": 10.4
+          }
+        },
+        "completeIntervals": 17,
+        "meanHostPct": {
+          "unfour": 0.12,
+          "webview2": 4.31,
+          "dwm": 1.041
+        },
+        "appMeanHostPct": 4.43,
+        "intervalAppHostPct": {
+          "p50": 3.059,
+          "p95": 8.151,
+          "secondHighest": 8.022
+        },
+        "coveredWallMs": 21172,
+        "estimatedAppCpuMs": 15433.415,
+        "estimatedAppCpuMsPerAction": 80.382,
+        "estimatedAppCpuMsPerActionByRole": {
+          "unfour": 2.5401245215989885,
+          "webview2.browser": 7.722383431921787,
+          "webview2.unknown": 0,
+          "webview2.GPU": 23.383068205810474,
+          "webview2.network.mojom.NetworkService": 0.7750717529704175,
+          "webview2.storage.mojom.StorageService": 0,
+          "webview2.renderer": 45.96172191351078
+        },
+        "estimatedDwmCpuMsPerAction": 18.395,
+        "peak": {
+          "appHostPct": 8.151,
+          "fromUtc": "2026-12-01T12:43:51.424Z",
+          "toUtc": "2026-12-01T12:43:52.514Z",
+          "offsetFromStartMs": 17847.164,
+          "durationMs": 1090.234,
+          "processCpuMs": 1421.875,
+          "processes": [
+            {
+              "pid": 45920,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 687.5,
+              "hostPct": 3.941,
+              "appSharePct": 48.352
+            },
+            {
+              "pid": 50312,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 671.875,
+              "hostPct": 3.852,
+              "appSharePct": 47.253
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 140.625,
+              "hostPct": 0.806,
+              "appSharePct": null
+            },
+            {
+              "pid": 25772,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 31.25,
+              "hostPct": 0.179,
+              "appSharePct": 2.198
+            },
+            {
+              "pid": 27884,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 31.25,
+              "hostPct": 0.179,
+              "appSharePct": 2.198
+            },
+            {
+              "pid": 62640,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 47632,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 44284,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "SSH Terminal": 3,
+            "Database": 3,
+            "Flow": 2,
+            "API Client": 2
+          },
+          "completedActions": 10
+        }
+      },
+      "firstThemeMs": 163.9,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 10.9,
+          "p95ms": 16.3,
+          "maxMs": 23.7,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 20,
+          "p95ms": 163.9,
+          "maxMs": 163.9,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          163.9
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 20,
+          "p95ms": 21.2,
+          "maxMs": 21.2,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          18
+        ],
+        "unfour": {
+          "cpuPct": 0.12,
+          "workingSetMiB": 66.24
+        },
+        "webview2": {
+          "cpuPct": 4.31,
+          "workingSetMiB": 606.89
+        },
+        "dwm": {
+          "cpuPct": 1.04,
+          "workingSetMiB": 100.97
+        },
+        "appPlusWebviewPeakPct": 8.15
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 66.77
+        },
+        "webview2": {
+          "cpuPct": 7.79,
+          "workingSetMiB": 673.83
+        },
+        "dwm": {
+          "cpuPct": 1.07,
+          "workingSetMiB": 101.06
+        },
+        "appPlusWebviewPeakPct": 9.02
+      }
+    },
+    "A-trace": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace"
+      ],
+      "nav": {
+        "file": "A-trace.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 9591,
+        "actionsPerSecond": 20.019,
+        "actualClickGapMs": {
+          "min": 30.6,
+          "p50": 43.2,
+          "p95": 57.6,
+          "max": 1047.6
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 13.786,
+          "p50Ms": 14,
+          "p95Ms": 20.8,
+          "maxMs": 25.2
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 15.627,
+            "p50Ms": 15.2,
+            "p95Ms": 20.3,
+            "maxMs": 23.9
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 18.273,
+            "p50Ms": 19.9,
+            "p95Ms": 23.9,
+            "maxMs": 25.2
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 12.51,
+            "p50Ms": 12.2,
+            "p95Ms": 16.5,
+            "maxMs": 18.8
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.733,
+            "p50Ms": 8.7,
+            "p95Ms": 9.8,
+            "maxMs": 11.9
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.46,
+          "webview2": 5.553,
+          "dwm": 1.277
+        },
+        "appMeanHostPct": 6.013,
+        "intervalAppHostPct": {
+          "p50": 6.075,
+          "p95": 8.11,
+          "secondHighest": 6.815
+        },
+        "coveredWallMs": 8192.240234375,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 8.11,
+          "fromUtc": "2026-12-01T12:25:43.283Z",
+          "toUtc": "2026-12-01T12:25:44.391Z",
+          "offsetFromStartMs": 5316.262,
+          "durationMs": 1107.875,
+          "processCpuMs": 1437.5,
+          "processes": [
+            {
+              "pid": 60600,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 984.375,
+              "hostPct": 5.553,
+              "appSharePct": 68.478
+            },
+            {
+              "pid": 57696,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 281.25,
+              "hostPct": 1.587,
+              "appSharePct": 19.565
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 265.625,
+              "hostPct": 1.499,
+              "appSharePct": null
+            },
+            {
+              "pid": 60156,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 125,
+              "hostPct": 0.705,
+              "appSharePct": 8.696
+            },
+            {
+              "pid": 43368,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 31.25,
+              "hostPct": 0.176,
+              "appSharePct": 2.174
+            },
+            {
+              "pid": 48276,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 15.625,
+              "hostPct": 0.088,
+              "appSharePct": 1.087
+            },
+            {
+              "pid": 56628,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 36844,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 61912,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 6,
+            "Database": 6,
+            "Flow": 6
+          },
+          "completedActions": 24
+        }
+      },
+      "firstThemeMs": 205.9,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 14,
+          "p95ms": 20.8,
+          "maxMs": 25.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 24.7,
+          "p95ms": 205.9,
+          "maxMs": 205.9,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          205.9
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 24.7,
+          "p95ms": 28.1,
+          "maxMs": 28.1,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          8
+        ],
+        "unfour": {
+          "cpuPct": 0.45,
+          "workingSetMiB": 63.31
+        },
+        "webview2": {
+          "cpuPct": 5.55,
+          "workingSetMiB": 688.4
+        },
+        "dwm": {
+          "cpuPct": 1.37,
+          "workingSetMiB": 101.25
+        },
+        "appPlusWebviewPeakPct": 8.11
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.06,
+          "workingSetMiB": 64.41
+        },
+        "webview2": {
+          "cpuPct": 6.73,
+          "workingSetMiB": 827.53
+        },
+        "dwm": {
+          "cpuPct": 0.92,
+          "workingSetMiB": 101.3
+        },
+        "appPlusWebviewPeakPct": 7.19
+      },
+      "ipc": {
+        "ssh_temporary_list": 19,
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "local_data_versions": 5,
+        "workspace_layout_update": 1
+      }
+    },
+    "B-trace": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace"
+      ],
+      "nav": {
+        "file": "B-trace.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 8617,
+        "actionsPerSecond": 22.282,
+        "actualClickGapMs": {
+          "min": 30.5,
+          "p50": 37.6,
+          "p95": 50.8,
+          "max": 779.6
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.59,
+          "p50Ms": 12.3,
+          "p95Ms": 20.5,
+          "maxMs": 25.6
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.99,
+            "p50Ms": 13.5,
+            "p95Ms": 18.6,
+            "maxMs": 24.1
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.794,
+            "p50Ms": 14.9,
+            "p95Ms": 20.8,
+            "maxMs": 25.6
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 10.821,
+            "p50Ms": 10.8,
+            "p95Ms": 13.4,
+            "maxMs": 14.1
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.754,
+            "p50Ms": 8.6,
+            "p95Ms": 9.8,
+            "maxMs": 10
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.089,
+          "webview2": 6.241,
+          "dwm": 1.359
+        },
+        "appMeanHostPct": 6.331,
+        "intervalAppHostPct": {
+          "p50": 6.621,
+          "p95": 8.584,
+          "secondHighest": 7.181
+        },
+        "coveredWallMs": 7250.1953125,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 8.584,
+          "fromUtc": "2026-12-01T12:23:22.952Z",
+          "toUtc": "2026-12-01T12:23:24.044Z",
+          "offsetFromStartMs": 6584.793,
+          "durationMs": 1092.105,
+          "processCpuMs": 1500,
+          "processes": [
+            {
+              "pid": 54572,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1265.625,
+              "hostPct": 7.243,
+              "appSharePct": 84.375
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 250,
+              "hostPct": 1.431,
+              "appSharePct": null
+            },
+            {
+              "pid": 34384,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 203.125,
+              "hostPct": 1.162,
+              "appSharePct": 13.542
+            },
+            {
+              "pid": 32680,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 1.042
+            },
+            {
+              "pid": 20612,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 1.042
+            },
+            {
+              "pid": 56668,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 11248,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 49868,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 20512,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 7,
+            "Flow": 6
+          },
+          "completedActions": 26
+        }
+      },
+      "firstThemeMs": 179.6,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.3,
+          "p95ms": 20.5,
+          "maxMs": 25.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15.3,
+          "p95ms": 179.6,
+          "maxMs": 179.6,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          179.6
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15.3,
+          "p95ms": 20.8,
+          "maxMs": 20.8,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.17,
+          "workingSetMiB": 64.71
+        },
+        "webview2": {
+          "cpuPct": 6.24,
+          "workingSetMiB": 703.69
+        },
+        "dwm": {
+          "cpuPct": 1.47,
+          "workingSetMiB": 100.83
+        },
+        "appPlusWebviewPeakPct": 8.58
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 65.2
+        },
+        "webview2": {
+          "cpuPct": 1.76,
+          "workingSetMiB": 827.44
+        },
+        "dwm": {
+          "cpuPct": 1.43,
+          "workingSetMiB": 100.88
+        },
+        "appPlusWebviewPeakPct": 2.57
+      },
+      "ipc": {
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "ssh_temporary_list": 1,
+        "local_data_versions": 4,
+        "workspace_layout_update": 1
+      }
+    },
+    "B-settled": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--settled-dialog"
+      ],
+      "nav": {
+        "file": "B-settled.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 8695,
+        "actionsPerSecond": 22.082,
+        "actualClickGapMs": {
+          "min": 30.6,
+          "p50": 37.6,
+          "p95": 50.7,
+          "max": 780.3
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.707,
+          "p50Ms": 12.6,
+          "p95Ms": 20.3,
+          "maxMs": 21.5
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 14.183,
+            "p50Ms": 13.9,
+            "p95Ms": 17.2,
+            "maxMs": 21.5
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.625,
+            "p50Ms": 14.9,
+            "p95Ms": 20.6,
+            "maxMs": 20.7
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.142,
+            "p50Ms": 11,
+            "p95Ms": 14.1,
+            "maxMs": 14.9
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.877,
+            "p50Ms": 8.7,
+            "p95Ms": 10.1,
+            "maxMs": 10.5
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.179,
+          "webview2": 5.587,
+          "dwm": 1.18
+        },
+        "appMeanHostPct": 5.766,
+        "intervalAppHostPct": {
+          "p50": 5.649,
+          "p95": 6.912,
+          "secondHighest": 5.992
+        },
+        "coveredWallMs": 7333.119140625,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 6.912,
+          "fromUtc": "2026-12-01T12:24:10.193Z",
+          "toUtc": "2026-12-01T12:24:11.281Z",
+          "offsetFromStartMs": 6878.684,
+          "durationMs": 1087.846,
+          "processCpuMs": 1203.125,
+          "processes": [
+            {
+              "pid": 61012,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 921.875,
+              "hostPct": 5.296,
+              "appSharePct": 76.623
+            },
+            {
+              "pid": 46860,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 234.375,
+              "hostPct": 1.347,
+              "appSharePct": 19.481
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 218.75,
+              "hostPct": 1.257,
+              "appSharePct": null
+            },
+            {
+              "pid": 39180,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 31.25,
+              "hostPct": 0.18,
+              "appSharePct": 2.597
+            },
+            {
+              "pid": 25072,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 1.299
+            },
+            {
+              "pid": 33064,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 63184,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 37576,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 59032,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 6,
+            "Flow": 6
+          },
+          "completedActions": 26
+        }
+      },
+      "firstThemeMs": 25.4,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.6,
+          "p95ms": 20.3,
+          "maxMs": 21.5,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 14.7,
+          "p95ms": 25.4,
+          "maxMs": 25.4,
+          "over50ms": 0
+        },
+        "firstThemeMs": [
+          25.4
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 14.7,
+          "p95ms": 16.2,
+          "maxMs": 16.2,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          8
+        ],
+        "unfour": {
+          "cpuPct": 0.19,
+          "workingSetMiB": 64.68
+        },
+        "webview2": {
+          "cpuPct": 5.59,
+          "workingSetMiB": 686.29
+        },
+        "dwm": {
+          "cpuPct": 1.15,
+          "workingSetMiB": 100.67
+        },
+        "appPlusWebviewPeakPct": 6.91
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 65.07
+        },
+        "webview2": {
+          "cpuPct": 1.74,
+          "workingSetMiB": 858.95
+        },
+        "dwm": {
+          "cpuPct": 1.47,
+          "workingSetMiB": 100.49
+        },
+        "appPlusWebviewPeakPct": 2.79
+      },
+      "ipc": {
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "ssh_temporary_list": 1,
+        "local_data_versions": 4,
+        "workspace_layout_update": 1
+      }
+    },
+    "B-noblur": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur"
+      ],
+      "nav": {
+        "file": "B-noblur.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 8869,
+        "actionsPerSecond": 21.648,
+        "actualClickGapMs": {
+          "min": 30.5,
+          "p50": 37.7,
+          "p95": 56.1,
+          "max": 793.7
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 13.079,
+          "p50Ms": 12.6,
+          "p95Ms": 20.6,
+          "maxMs": 26.8
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 14.456,
+            "p50Ms": 14.2,
+            "p95Ms": 18,
+            "maxMs": 26.8
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 17.712,
+            "p50Ms": 15.6,
+            "p95Ms": 21.1,
+            "maxMs": 24.8
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.429,
+            "p50Ms": 11.2,
+            "p95Ms": 13.8,
+            "maxMs": 15.2
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.719,
+            "p50Ms": 8.7,
+            "p95Ms": 9.9,
+            "maxMs": 10
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.429,
+          "webview2": 5.565,
+          "dwm": 1.217
+        },
+        "appMeanHostPct": 5.994,
+        "intervalAppHostPct": {
+          "p50": 5.608,
+          "p95": 7.515,
+          "secondHighest": 6.894
+        },
+        "coveredWallMs": 7490.78515625,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 7.515,
+          "fromUtc": "2026-12-01T12:24:56.306Z",
+          "toUtc": "2026-12-01T12:24:57.398Z",
+          "offsetFromStartMs": 5688.865,
+          "durationMs": 1091.598,
+          "processCpuMs": 1312.5,
+          "processes": [
+            {
+              "pid": 58336,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 828.125,
+              "hostPct": 4.741,
+              "appSharePct": 63.095
+            },
+            {
+              "pid": 46768,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 359.375,
+              "hostPct": 2.058,
+              "appSharePct": 27.381
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 218.75,
+              "hostPct": 1.252,
+              "appSharePct": null
+            },
+            {
+              "pid": 16408,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 109.375,
+              "hostPct": 0.626,
+              "appSharePct": 8.333
+            },
+            {
+              "pid": 50772,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 1.19
+            },
+            {
+              "pid": 46180,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 64040,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 35088,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 16032,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 7,
+            "SSH Terminal": 7,
+            "Database": 7,
+            "Flow": 7
+          },
+          "completedActions": 28
+        }
+      },
+      "firstThemeMs": 113.6,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.6,
+          "p95ms": 20.6,
+          "maxMs": 26.8,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15.3,
+          "p95ms": 113.6,
+          "maxMs": 113.6,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          113.6
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15.3,
+          "p95ms": 17,
+          "maxMs": 17,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.34,
+          "workingSetMiB": 65.63
+        },
+        "webview2": {
+          "cpuPct": 5.56,
+          "workingSetMiB": 696.14
+        },
+        "dwm": {
+          "cpuPct": 1.17,
+          "workingSetMiB": 100.61
+        },
+        "appPlusWebviewPeakPct": 7.51
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 65.75
+        },
+        "webview2": {
+          "cpuPct": 1.67,
+          "workingSetMiB": 821.93
+        },
+        "dwm": {
+          "cpuPct": 1.25,
+          "workingSetMiB": 100.61
+        },
+        "appPlusWebviewPeakPct": 2.34
+      },
+      "ipc": {
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "ssh_temporary_list": 1,
+        "local_data_versions": 5,
+        "workspace_layout_update": 1
+      }
+    },
+    "B-fade-dialog": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur",
+        "--fade-dialog"
+      ],
+      "nav": {
+        "file": "B-fade-dialog.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 9319,
+        "actionsPerSecond": 20.603,
+        "actualClickGapMs": {
+          "min": 30.3,
+          "p50": 37.7,
+          "p95": 63.2,
+          "max": 1109.1
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.695,
+          "p50Ms": 12.7,
+          "p95Ms": 20.2,
+          "maxMs": 24.6
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 14.321,
+            "p50Ms": 13.8,
+            "p95Ms": 18.8,
+            "maxMs": 21.6
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.54,
+            "p50Ms": 14.9,
+            "p95Ms": 20.7,
+            "maxMs": 24.6
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 11.137,
+            "p50Ms": 10.8,
+            "p95Ms": 14.1,
+            "maxMs": 16.2
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.781,
+            "p50Ms": 8.4,
+            "p95Ms": 10.3,
+            "maxMs": 13.9
+          }
+        },
+        "completeIntervals": 6,
+        "meanHostPct": {
+          "unfour": 0.327,
+          "webview2": 8.758,
+          "dwm": 1.499
+        },
+        "appMeanHostPct": 9.085,
+        "intervalAppHostPct": {
+          "p50": 10.039,
+          "p95": 11.084,
+          "secondHighest": 10.226
+        },
+        "coveredWallMs": 7952.3125,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 11.084,
+          "fromUtc": "2026-12-01T12:28:33.379Z",
+          "toUtc": "2026-12-01T12:28:34.481Z",
+          "offsetFromStartMs": 7034.848,
+          "durationMs": 1101.359,
+          "processCpuMs": 1953.125,
+          "processes": [
+            {
+              "pid": 31048,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 937.5,
+              "hostPct": 5.32,
+              "appSharePct": 48
+            },
+            {
+              "pid": 39740,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 734.375,
+              "hostPct": 4.167,
+              "appSharePct": 37.6
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 281.25,
+              "hostPct": 1.596,
+              "appSharePct": null
+            },
+            {
+              "pid": 31380,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 156.25,
+              "hostPct": 0.887,
+              "appSharePct": 8
+            },
+            {
+              "pid": 3312,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 109.375,
+              "hostPct": 0.621,
+              "appSharePct": 5.6
+            },
+            {
+              "pid": 13068,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 15.625,
+              "hostPct": 0.089,
+              "appSharePct": 0.8
+            },
+            {
+              "pid": 34908,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 11124,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 42872,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "SSH Terminal": 7,
+            "Database": 7,
+            "Flow": 6,
+            "API Client": 6
+          },
+          "completedActions": 26
+        }
+      },
+      "firstThemeMs": 71.6,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 12.7,
+          "p95ms": 20.2,
+          "maxMs": 24.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15.7,
+          "p95ms": 71.6,
+          "maxMs": 71.6,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          71.6
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15.7,
+          "p95ms": 18.3,
+          "maxMs": 18.3,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          8
+        ],
+        "unfour": {
+          "cpuPct": 0.37,
+          "workingSetMiB": 63.9
+        },
+        "webview2": {
+          "cpuPct": 8.76,
+          "workingSetMiB": 678.65
+        },
+        "dwm": {
+          "cpuPct": 1.55,
+          "workingSetMiB": 107.16
+        },
+        "appPlusWebviewPeakPct": 11.08
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 64.36
+        },
+        "webview2": {
+          "cpuPct": 2.72,
+          "workingSetMiB": 815.88
+        },
+        "dwm": {
+          "cpuPct": 1.2,
+          "workingSetMiB": 107.12
+        },
+        "appPlusWebviewPeakPct": 5.14
+      },
+      "ipc": {
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "ssh_temporary_list": 1,
+        "local_data_versions": 5,
+        "workspace_layout_update": 1
+      }
+    },
+    "B-static-scrim": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur",
+        "--static-scrim"
+      ],
+      "nav": {
+        "file": "B-static-scrim.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 8859,
+        "actionsPerSecond": 21.673,
+        "actualClickGapMs": {
+          "min": 24.6,
+          "p50": 37.6,
+          "p95": 62.9,
+          "max": 717.2
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 12.571,
+          "p50Ms": 11.9,
+          "p95Ms": 19.7,
+          "maxMs": 23.7
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.846,
+            "p50Ms": 13.1,
+            "p95Ms": 18.8,
+            "maxMs": 23.7
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 16.373,
+            "p50Ms": 15.1,
+            "p95Ms": 20.4,
+            "maxMs": 20.9
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 10.573,
+            "p50Ms": 10.1,
+            "p95Ms": 13.3,
+            "maxMs": 13.9
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 9.494,
+            "p50Ms": 9.1,
+            "p95Ms": 13.4,
+            "maxMs": 14
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.545,
+          "webview2": 7.922,
+          "dwm": 1.757
+        },
+        "appMeanHostPct": 8.467,
+        "intervalAppHostPct": {
+          "p50": 8.376,
+          "p95": 10.181,
+          "secondHighest": 9.988
+        },
+        "coveredWallMs": 7528.751953125,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 10.181,
+          "fromUtc": "2026-12-01T12:29:19.677Z",
+          "toUtc": "2026-12-01T12:29:20.780Z",
+          "offsetFromStartMs": 5758.262,
+          "durationMs": 1103.047,
+          "processCpuMs": 1796.875,
+          "processes": [
+            {
+              "pid": 37128,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1078.125,
+              "hostPct": 6.109,
+              "appSharePct": 60
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 343.75,
+              "hostPct": 1.948,
+              "appSharePct": null
+            },
+            {
+              "pid": 2468,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 312.5,
+              "hostPct": 1.771,
+              "appSharePct": 17.391
+            },
+            {
+              "pid": 49904,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 203.125,
+              "hostPct": 1.151,
+              "appSharePct": 11.304
+            },
+            {
+              "pid": 25964,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 171.875,
+              "hostPct": 0.974,
+              "appSharePct": 9.565
+            },
+            {
+              "pid": 56100,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 31.25,
+              "hostPct": 0.177,
+              "appSharePct": 1.739
+            },
+            {
+              "pid": 54580,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 44084,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 12160,
+              "group": "webview2",
+              "role": "tracing.mojom.TracingService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "Flow": 6,
+            "API Client": 6,
+            "SSH Terminal": 5,
+            "Database": 5
+          },
+          "completedActions": 22
+        }
+      },
+      "firstThemeMs": 120,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 11.9,
+          "p95ms": 19.7,
+          "maxMs": 23.7,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15,
+          "p95ms": 120,
+          "maxMs": 120,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          120
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15,
+          "p95ms": 16.2,
+          "maxMs": 16.2,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          8
+        ],
+        "unfour": {
+          "cpuPct": 0.54,
+          "workingSetMiB": 64.56
+        },
+        "webview2": {
+          "cpuPct": 7.45,
+          "workingSetMiB": 661.93
+        },
+        "dwm": {
+          "cpuPct": 1.6,
+          "workingSetMiB": 106.89
+        },
+        "appPlusWebviewPeakPct": 10.18
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 64.96
+        },
+        "webview2": {
+          "cpuPct": 1.41,
+          "workingSetMiB": 767.52
+        },
+        "dwm": {
+          "cpuPct": 1.56,
+          "workingSetMiB": 106.78
+        },
+        "appPlusWebviewPeakPct": 1.54
+      },
+      "ipc": {
+        "api_collection_list": 48,
+        "api_collection_folders_list": 48,
+        "api_saved_requests": 48,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 48,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 48,
+        "redis_connections_list": 48,
+        "ssh_temporary_list": 1,
+        "local_data_versions": 5,
+        "workspace_layout_update": 1
+      }
+    },
+    "C-trace": {
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--verify-resize"
+      ],
+      "nav": {
+        "file": "C-trace.json",
+        "scenario": "continuous-navigation",
+        "actions": 192,
+        "wallMs": 7671,
+        "actionsPerSecond": 25.029,
+        "actualClickGapMs": {
+          "min": 29.6,
+          "p50": 37.1,
+          "p95": 44.1,
+          "max": 667.4
+        },
+        "latency": {
+          "n": 192,
+          "meanMs": 11.57,
+          "p50Ms": 10.9,
+          "p95Ms": 15.2,
+          "maxMs": 21.9
+        },
+        "byTarget": {
+          "API Client": {
+            "n": 48,
+            "meanMs": 13.438,
+            "p50Ms": 13.4,
+            "p95Ms": 15.8,
+            "maxMs": 21.9
+          },
+          "SSH Terminal": {
+            "n": 48,
+            "meanMs": 14.779,
+            "p50Ms": 14.6,
+            "p95Ms": 15.2,
+            "maxMs": 19.7
+          },
+          "Database": {
+            "n": 48,
+            "meanMs": 9.512,
+            "p50Ms": 9.3,
+            "p95Ms": 10.4,
+            "maxMs": 12.5
+          },
+          "Flow": {
+            "n": 48,
+            "meanMs": 8.552,
+            "p50Ms": 8.5,
+            "p95Ms": 9.3,
+            "maxMs": 9.7
+          }
+        },
+        "completeIntervals": 5,
+        "meanHostPct": {
+          "unfour": 0.268,
+          "webview2": 6.354,
+          "dwm": 1.36
+        },
+        "appMeanHostPct": 6.622,
+        "intervalAppHostPct": {
+          "p50": 5.86,
+          "p95": 10.508,
+          "secondHighest": 8.494
+        },
+        "coveredWallMs": 6296.51171875,
+        "estimatedAppCpuMs": null,
+        "estimatedAppCpuMsPerAction": null,
+        "estimatedAppCpuMsPerActionByRole": null,
+        "estimatedDwmCpuMsPerAction": null,
+        "peak": {
+          "appHostPct": 10.508,
+          "fromUtc": "2026-12-01T12:32:10.180Z",
+          "toUtc": "2026-12-01T12:32:11.267Z",
+          "offsetFromStartMs": 1297.393,
+          "durationMs": 1087.314,
+          "processCpuMs": 1828.125,
+          "processes": [
+            {
+              "pid": 20288,
+              "group": "webview2",
+              "role": "renderer",
+              "cpuMs": 1328.125,
+              "hostPct": 7.634,
+              "appSharePct": 72.65
+            },
+            {
+              "pid": 22088,
+              "group": "webview2",
+              "role": "GPU",
+              "cpuMs": 250,
+              "hostPct": 1.437,
+              "appSharePct": 13.675
+            },
+            {
+              "pid": 60464,
+              "group": "webview2",
+              "role": "browser",
+              "cpuMs": 234.375,
+              "hostPct": 1.347,
+              "appSharePct": 12.821
+            },
+            {
+              "pid": 16240,
+              "group": "dwm",
+              "role": null,
+              "cpuMs": 234.375,
+              "hostPct": 1.347,
+              "appSharePct": null
+            },
+            {
+              "pid": 63136,
+              "group": "unfour",
+              "role": null,
+              "cpuMs": 15.625,
+              "hostPct": 0.09,
+              "appSharePct": 0.855
+            },
+            {
+              "pid": 46252,
+              "group": "webview2",
+              "role": null,
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 11080,
+              "group": "webview2",
+              "role": "network.mojom.NetworkService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            },
+            {
+              "pid": 61360,
+              "group": "webview2",
+              "role": "storage.mojom.StorageService",
+              "cpuMs": 0,
+              "hostPct": 0,
+              "appSharePct": 0
+            }
+          ],
+          "overlappingActions": {
+            "API Client": 8,
+            "SSH Terminal": 8,
+            "Database": 7,
+            "Flow": 7
+          },
+          "completedActions": 29
+        }
+      },
+      "firstThemeMs": 98.1,
+      "themes": {
+        "navigate": {
+          "n": 192,
+          "p50ms": 10.9,
+          "p95ms": 15.2,
+          "maxMs": 21.9,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 12,
+          "p50ms": 15.1,
+          "p95ms": 98.1,
+          "maxMs": 98.1,
+          "over50ms": 1
+        },
+        "firstThemeMs": [
+          98.1
+        ],
+        "warmTheme": {
+          "n": 11,
+          "p50ms": 15.1,
+          "p95ms": 17.5,
+          "maxMs": 17.5,
+          "over50ms": 0
+        }
+      },
+      "navProcesses": {
+        "samplesPerRun": [
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.24,
+          "workingSetMiB": 65.75
+        },
+        "webview2": {
+          "cpuPct": 6.35,
+          "workingSetMiB": 632.63
+        },
+        "dwm": {
+          "cpuPct": 1.44,
+          "workingSetMiB": 101.43
+        },
+        "appPlusWebviewPeakPct": 10.51
+      },
+      "themeProcesses": {
+        "samplesPerRun": [
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 66.01
+        },
+        "webview2": {
+          "cpuPct": 1.47,
+          "workingSetMiB": 738.59
+        },
+        "dwm": {
+          "cpuPct": 1.26,
+          "workingSetMiB": 101.27
+        },
+        "appPlusWebviewPeakPct": 1.86
+      },
+      "ipc": {
+        "api_collection_list": 7,
+        "api_collection_folders_list": 7,
+        "api_saved_requests": 7,
+        "api_history_list": 48,
+        "ssh_connections_list": 1,
+        "database_connections_list": 7,
+        "database_query_history_list": 48,
+        "database_saved_sql_list": 7,
+        "redis_connections_list": 7,
+        "local_data_versions": 4,
+        "ssh_temporary_list": 1,
+        "workspace_layout_update": 1
+      }
+    }
+  },
+  "aggregate": {
+    "controlA": {
+      "runs": [
+        "A1",
+        "A2"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 12.4,
+          "p95ms": 20.5,
+          "maxMs": 24.3,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 26.2,
+          "p95ms": 195.8,
+          "maxMs": 199.3,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          195.8,
+          199.3
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 26,
+          "p95ms": 28.6,
+          "maxMs": 28.7,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 41.44,
+      "worstPeakCpuPct": 8.365,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            14,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 64.52
+          },
+          "webview2": {
+            "cpuPct": 0.08,
+            "workingSetMiB": 425.68
+          },
+          "dwm": {
+            "cpuPct": 0.99,
+            "workingSetMiB": 101.13
+          },
+          "appPlusWebviewPeakPct": 1.17
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 67.47
+          },
+          "webview2": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 503.83
+          },
+          "dwm": {
+            "cpuPct": 0.92,
+            "workingSetMiB": 100.89
+          },
+          "appPlusWebviewPeakPct": 0.09
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0.03,
+            "workingSetMiB": 67.42
+          },
+          "webview2": {
+            "cpuPct": 0.15,
+            "workingSetMiB": 513.04
+          },
+          "dwm": {
+            "cpuPct": 0.83,
+            "workingSetMiB": 100.91
+          },
+          "appPlusWebviewPeakPct": 1.18
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            13,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 67.38
+          },
+          "webview2": {
+            "cpuPct": 0.1,
+            "workingSetMiB": 508.32
+          },
+          "dwm": {
+            "cpuPct": 0.3,
+            "workingSetMiB": 100.87
+          },
+          "appPlusWebviewPeakPct": 0.45
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 67.78
+          },
+          "webview2": {
+            "cpuPct": 0.12,
+            "workingSetMiB": 508.04
+          },
+          "dwm": {
+            "cpuPct": 0.54,
+            "workingSetMiB": 100.88
+          },
+          "appPlusWebviewPeakPct": 0.63
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            7,
+            7
+          ],
+          "unfour": {
+            "cpuPct": 0.24,
+            "workingSetMiB": 68.52
+          },
+          "webview2": {
+            "cpuPct": 6.33,
+            "workingSetMiB": 642.35
+          },
+          "dwm": {
+            "cpuPct": 1.38,
+            "workingSetMiB": 100.11
+          },
+          "appPlusWebviewPeakPct": 8.37
+        },
+        "theme": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 68.83
+          },
+          "webview2": {
+            "cpuPct": 6.88,
+            "workingSetMiB": 731.87
+          },
+          "dwm": {
+            "cpuPct": 0.89,
+            "workingSetMiB": 99.98
+          },
+          "appPlusWebviewPeakPct": 7.82
+        }
+      }
+    },
+    "controlB": {
+      "runs": [
+        "B1",
+        "B2"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 12.4,
+          "p95ms": 20.6,
+          "maxMs": 24.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 15.4,
+          "p95ms": 195.8,
+          "maxMs": 200.5,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          195.8,
+          200.5
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 15.3,
+          "p95ms": 18.2,
+          "maxMs": 19.8,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 44.98,
+      "worstPeakCpuPct": 8.956,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 65.19
+          },
+          "webview2": {
+            "cpuPct": 0.03,
+            "workingSetMiB": 430.18
+          },
+          "dwm": {
+            "cpuPct": 0.54,
+            "workingSetMiB": 100.3
+          },
+          "appPlusWebviewPeakPct": 0.63
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 68.51
+          },
+          "webview2": {
+            "cpuPct": 0.1,
+            "workingSetMiB": 508.77
+          },
+          "dwm": {
+            "cpuPct": 0.69,
+            "workingSetMiB": 100.06
+          },
+          "appPlusWebviewPeakPct": 0.98
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            14,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 68.43
+          },
+          "webview2": {
+            "cpuPct": 0.04,
+            "workingSetMiB": 514.52
+          },
+          "dwm": {
+            "cpuPct": 0.68,
+            "workingSetMiB": 100.25
+          },
+          "appPlusWebviewPeakPct": 0.45
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            14,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 68.75
+          },
+          "webview2": {
+            "cpuPct": 0.03,
+            "workingSetMiB": 507.79
+          },
+          "dwm": {
+            "cpuPct": 0.62,
+            "workingSetMiB": 100.29
+          },
+          "appPlusWebviewPeakPct": 0.22
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 68.86
+          },
+          "webview2": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 504.81
+          },
+          "dwm": {
+            "cpuPct": 0.69,
+            "workingSetMiB": 100.29
+          },
+          "appPlusWebviewPeakPct": 0.27
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            7,
+            7
+          ],
+          "unfour": {
+            "cpuPct": 0.16,
+            "workingSetMiB": 69.72
+          },
+          "webview2": {
+            "cpuPct": 6.84,
+            "workingSetMiB": 637.93
+          },
+          "dwm": {
+            "cpuPct": 1.52,
+            "workingSetMiB": 100.29
+          },
+          "appPlusWebviewPeakPct": 8.96
+        },
+        "theme": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 69.88
+          },
+          "webview2": {
+            "cpuPct": 1.51,
+            "workingSetMiB": 743.91
+          },
+          "dwm": {
+            "cpuPct": 1.03,
+            "workingSetMiB": 100.52
+          },
+          "appPlusWebviewPeakPct": 2.19
+        }
+      }
+    },
+    "finalB": {
+      "runs": [
+        "B3",
+        "B4"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 12,
+          "p95ms": 20.1,
+          "maxMs": 22.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 14,
+          "p95ms": 187.7,
+          "maxMs": 197.6,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          197.6,
+          187.7
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 14,
+          "p95ms": 16.9,
+          "maxMs": 18.4,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 47.45,
+      "worstPeakCpuPct": 11.061,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 62.31
+          },
+          "webview2": {
+            "cpuPct": 0.05,
+            "workingSetMiB": 425.26
+          },
+          "dwm": {
+            "cpuPct": 1.02,
+            "workingSetMiB": 100.96
+          },
+          "appPlusWebviewPeakPct": 0.98
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.13
+          },
+          "webview2": {
+            "cpuPct": 0.24,
+            "workingSetMiB": 505.56
+          },
+          "dwm": {
+            "cpuPct": 1.34,
+            "workingSetMiB": 101.06
+          },
+          "appPlusWebviewPeakPct": 2.13
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            13,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 66.11
+          },
+          "webview2": {
+            "cpuPct": 0.11,
+            "workingSetMiB": 516.83
+          },
+          "dwm": {
+            "cpuPct": 1.38,
+            "workingSetMiB": 101.02
+          },
+          "appPlusWebviewPeakPct": 0.54
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.27
+          },
+          "webview2": {
+            "cpuPct": 0.09,
+            "workingSetMiB": 507.61
+          },
+          "dwm": {
+            "cpuPct": 1.07,
+            "workingSetMiB": 101.44
+          },
+          "appPlusWebviewPeakPct": 1.03
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            13,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.63
+          },
+          "webview2": {
+            "cpuPct": 0.14,
+            "workingSetMiB": 505.76
+          },
+          "dwm": {
+            "cpuPct": 1.09,
+            "workingSetMiB": 101.02
+          },
+          "appPlusWebviewPeakPct": 2.15
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            6,
+            6
+          ],
+          "unfour": {
+            "cpuPct": 0.66,
+            "workingSetMiB": 67.59
+          },
+          "webview2": {
+            "cpuPct": 7.08,
+            "workingSetMiB": 637.64
+          },
+          "dwm": {
+            "cpuPct": 1.37,
+            "workingSetMiB": 100.96
+          },
+          "appPlusWebviewPeakPct": 11.06
+        },
+        "theme": {
+          "samplesPerRun": [
+            4,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 67.94
+          },
+          "webview2": {
+            "cpuPct": 2.22,
+            "workingSetMiB": 717.35
+          },
+          "dwm": {
+            "cpuPct": 0.98,
+            "workingSetMiB": 100.96
+          },
+          "appPlusWebviewPeakPct": 4.13
+        }
+      }
+    },
+    "finalC": {
+      "runs": [
+        "C1",
+        "C2"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 9.5,
+          "p95ms": 15.4,
+          "maxMs": 17.2,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 11.7,
+          "p95ms": 71.4,
+          "maxMs": 77.7,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          71.4,
+          77.7
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 11.7,
+          "p95ms": 13.4,
+          "maxMs": 15.3,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 30.93,
+      "worstPeakCpuPct": 10.194,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 63.22
+          },
+          "webview2": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 418.23
+          },
+          "dwm": {
+            "cpuPct": 0.87,
+            "workingSetMiB": 101.01
+          },
+          "appPlusWebviewPeakPct": 0.27
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 66.61
+          },
+          "webview2": {
+            "cpuPct": 0.08,
+            "workingSetMiB": 497.98
+          },
+          "dwm": {
+            "cpuPct": 0.91,
+            "workingSetMiB": 100.99
+          },
+          "appPlusWebviewPeakPct": 0.72
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            14,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 66.59
+          },
+          "webview2": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 500.04
+          },
+          "dwm": {
+            "cpuPct": 0.82,
+            "workingSetMiB": 100.99
+          },
+          "appPlusWebviewPeakPct": 0.36
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            14,
+            14
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 66.78
+          },
+          "webview2": {
+            "cpuPct": 0.06,
+            "workingSetMiB": 495.03
+          },
+          "dwm": {
+            "cpuPct": 0.71,
+            "workingSetMiB": 100.99
+          },
+          "appPlusWebviewPeakPct": 0.45
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            13,
+            13
+          ],
+          "unfour": {
+            "cpuPct": 0.01,
+            "workingSetMiB": 67.09
+          },
+          "webview2": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 491.44
+          },
+          "dwm": {
+            "cpuPct": 0.82,
+            "workingSetMiB": 101
+          },
+          "appPlusWebviewPeakPct": 0.18
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            6,
+            6
+          ],
+          "unfour": {
+            "cpuPct": 0.16,
+            "workingSetMiB": 67.62
+          },
+          "webview2": {
+            "cpuPct": 5.83,
+            "workingSetMiB": 562.51
+          },
+          "dwm": {
+            "cpuPct": 1.07,
+            "workingSetMiB": 100.99
+          },
+          "appPlusWebviewPeakPct": 10.19
+        },
+        "theme": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0.04,
+            "workingSetMiB": 68.21
+          },
+          "webview2": {
+            "cpuPct": 1.44,
+            "workingSetMiB": 647.82
+          },
+          "dwm": {
+            "cpuPct": 0.74,
+            "workingSetMiB": 100.99
+          },
+          "appPlusWebviewPeakPct": 1.99
+        }
+      }
+    },
+    "pacedA": {
+      "runs": [
+        "A-paced",
+        "A-paced2"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 11.8,
+          "p95ms": 20.5,
+          "maxMs": 23.7,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 24.5,
+          "p95ms": 163.9,
+          "maxMs": 173.1,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          173.1,
+          163.9
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 21.2,
+          "p95ms": 33.1,
+          "maxMs": 34.3,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 65.15,
+      "worstPeakCpuPct": 8.151,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 61.07
+          },
+          "webview2": {
+            "cpuPct": 0.56,
+            "workingSetMiB": 432.67
+          },
+          "dwm": {
+            "cpuPct": 1.06,
+            "workingSetMiB": 101.19
+          },
+          "appPlusWebviewPeakPct": 1.25
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            4,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 65.11
+          },
+          "webview2": {
+            "cpuPct": 0.05,
+            "workingSetMiB": 517.88
+          },
+          "dwm": {
+            "cpuPct": 1.31,
+            "workingSetMiB": 101.28
+          },
+          "appPlusWebviewPeakPct": 0.18
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 64.86
+          },
+          "webview2": {
+            "cpuPct": 0.09,
+            "workingSetMiB": 526.51
+          },
+          "dwm": {
+            "cpuPct": 1.16,
+            "workingSetMiB": 101.32
+          },
+          "appPlusWebviewPeakPct": 0.36
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 65.05
+          },
+          "webview2": {
+            "cpuPct": 0.07,
+            "workingSetMiB": 534.24
+          },
+          "dwm": {
+            "cpuPct": 1.07,
+            "workingSetMiB": 101.1
+          },
+          "appPlusWebviewPeakPct": 0.27
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 65.11
+          },
+          "webview2": {
+            "cpuPct": 0.38,
+            "workingSetMiB": 535.79
+          },
+          "dwm": {
+            "cpuPct": 1.16,
+            "workingSetMiB": 101.11
+          },
+          "appPlusWebviewPeakPct": 1.17
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            18,
+            18
+          ],
+          "unfour": {
+            "cpuPct": 0.11,
+            "workingSetMiB": 65.67
+          },
+          "webview2": {
+            "cpuPct": 3.55,
+            "workingSetMiB": 618.14
+          },
+          "dwm": {
+            "cpuPct": 1.21,
+            "workingSetMiB": 101.37
+          },
+          "appPlusWebviewPeakPct": 8.15
+        },
+        "theme": {
+          "samplesPerRun": [
+            3,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.16
+          },
+          "webview2": {
+            "cpuPct": 7.34,
+            "workingSetMiB": 680.11
+          },
+          "dwm": {
+            "cpuPct": 1.55,
+            "workingSetMiB": 101.43
+          },
+          "appPlusWebviewPeakPct": 9.02
+        }
+      }
+    },
+    "pacedB": {
+      "runs": [
+        "B-paced2",
+        "B-paced3"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 10.2,
+          "p95ms": 15.5,
+          "maxMs": 22.6,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 11.2,
+          "p95ms": 150.9,
+          "maxMs": 175.5,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          150.9,
+          175.5
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 11.1,
+          "p95ms": 12.6,
+          "maxMs": 12.7,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 67.06,
+      "worstPeakCpuPct": 12.386,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 62.48
+          },
+          "webview2": {
+            "cpuPct": 0.27,
+            "workingSetMiB": 416.01
+          },
+          "dwm": {
+            "cpuPct": 0.59,
+            "workingSetMiB": 100.94
+          },
+          "appPlusWebviewPeakPct": 1.08
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.23
+          },
+          "webview2": {
+            "cpuPct": 0.07,
+            "workingSetMiB": 505.46
+          },
+          "dwm": {
+            "cpuPct": 0.63,
+            "workingSetMiB": 100.94
+          },
+          "appPlusWebviewPeakPct": 0.27
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 65.96
+          },
+          "webview2": {
+            "cpuPct": 0,
+            "workingSetMiB": 516.62
+          },
+          "dwm": {
+            "cpuPct": 0.65,
+            "workingSetMiB": 100.76
+          },
+          "appPlusWebviewPeakPct": 0
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            4,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.17
+          },
+          "webview2": {
+            "cpuPct": 0,
+            "workingSetMiB": 524.2
+          },
+          "dwm": {
+            "cpuPct": 0.69,
+            "workingSetMiB": 100.88
+          },
+          "appPlusWebviewPeakPct": 0
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.53
+          },
+          "webview2": {
+            "cpuPct": 0.25,
+            "workingSetMiB": 521.1
+          },
+          "dwm": {
+            "cpuPct": 0.61,
+            "workingSetMiB": 100.98
+          },
+          "appPlusWebviewPeakPct": 0.9
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            18,
+            18
+          ],
+          "unfour": {
+            "cpuPct": 0.15,
+            "workingSetMiB": 67.51
+          },
+          "webview2": {
+            "cpuPct": 3.73,
+            "workingSetMiB": 593.41
+          },
+          "dwm": {
+            "cpuPct": 1.06,
+            "workingSetMiB": 100.94
+          },
+          "appPlusWebviewPeakPct": 12.39
+        },
+        "theme": {
+          "samplesPerRun": [
+            4,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0.05,
+            "workingSetMiB": 67.69
+          },
+          "webview2": {
+            "cpuPct": 2.15,
+            "workingSetMiB": 629.34
+          },
+          "dwm": {
+            "cpuPct": 0.84,
+            "workingSetMiB": 100.74
+          },
+          "appPlusWebviewPeakPct": 4.62
+        }
+      }
+    },
+    "pacedC": {
+      "runs": [
+        "C-paced1",
+        "C-paced2"
+      ],
+      "interactions": {
+        "navigate": {
+          "n": 384,
+          "p50ms": 9.9,
+          "p95ms": 15.4,
+          "maxMs": 19.4,
+          "over50ms": 0
+        },
+        "theme": {
+          "n": 24,
+          "p50ms": 11.8,
+          "p95ms": 75.4,
+          "maxMs": 82.3,
+          "over50ms": 2
+        },
+        "firstThemeMs": [
+          82.3,
+          75.4
+        ],
+        "warmTheme": {
+          "n": 22,
+          "p50ms": 11.7,
+          "p95ms": 13.9,
+          "maxMs": 16.4,
+          "over50ms": 0
+        }
+      },
+      "meanCpuMsPerNav": 33.82,
+      "worstPeakCpuPct": 6.456,
+      "scenes": {
+        "idle-startup": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 62.53
+          },
+          "webview2": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 420.52
+          },
+          "dwm": {
+            "cpuPct": 0.5,
+            "workingSetMiB": 100.96
+          },
+          "appPlusWebviewPeakPct": 0.09
+        },
+        "idle-api": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.43
+          },
+          "webview2": {
+            "cpuPct": 0.02,
+            "workingSetMiB": 501.76
+          },
+          "dwm": {
+            "cpuPct": 0.67,
+            "workingSetMiB": 100.95
+          },
+          "appPlusWebviewPeakPct": 0.09
+        },
+        "idle-ssh": {
+          "samplesPerRun": [
+            3,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.38
+          },
+          "webview2": {
+            "cpuPct": 0.05,
+            "workingSetMiB": 512.63
+          },
+          "dwm": {
+            "cpuPct": 0.6,
+            "workingSetMiB": 100.88
+          },
+          "appPlusWebviewPeakPct": 0.18
+        },
+        "idle-database": {
+          "samplesPerRun": [
+            4,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 66.72
+          },
+          "webview2": {
+            "cpuPct": 0,
+            "workingSetMiB": 515
+          },
+          "dwm": {
+            "cpuPct": 0.76,
+            "workingSetMiB": 100.52
+          },
+          "appPlusWebviewPeakPct": 0
+        },
+        "idle-flow": {
+          "samplesPerRun": [
+            3,
+            3
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 67.32
+          },
+          "webview2": {
+            "cpuPct": 0.91,
+            "workingSetMiB": 515.36
+          },
+          "dwm": {
+            "cpuPct": 0.75,
+            "workingSetMiB": 100.72
+          },
+          "appPlusWebviewPeakPct": 1.54
+        },
+        "continuous-navigation": {
+          "samplesPerRun": [
+            18,
+            18
+          ],
+          "unfour": {
+            "cpuPct": 0.1,
+            "workingSetMiB": 68.25
+          },
+          "webview2": {
+            "cpuPct": 1.79,
+            "workingSetMiB": 551.83
+          },
+          "dwm": {
+            "cpuPct": 1.03,
+            "workingSetMiB": 100.85
+          },
+          "appPlusWebviewPeakPct": 6.46
+        },
+        "theme": {
+          "samplesPerRun": [
+            4,
+            4
+          ],
+          "unfour": {
+            "cpuPct": 0,
+            "workingSetMiB": 68.27
+          },
+          "webview2": {
+            "cpuPct": 1.58,
+            "workingSetMiB": 588.1
+          },
+          "dwm": {
+            "cpuPct": 0.57,
+            "workingSetMiB": 100.89
+          },
+          "appPlusWebviewPeakPct": 3.04
+        }
+      }
+    }
+  }
+}

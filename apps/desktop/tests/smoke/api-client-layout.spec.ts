@@ -1,5 +1,46 @@
 import { expect, test } from "@playwright/test";
 
+test("keeps the response editor and fits it when returning to a resized workspace", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("unfour.locale", "en"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("https://example.test/resize", route => route.fulfill({
+    contentType: "application/json", body: JSON.stringify({ message: "visible response" }),
+  }));
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Request URL" }).fill("https://example.test/resize");
+  await page.getByRole("button", { name: "Send", exact: true }).first().click();
+  const editor = page.locator(".monaco-editor:visible");
+  await expect(editor).toContainText("visible response");
+  const original = await editor.evaluateHandle(node => node);
+  const hostSize = () => editor.evaluate(node => ({
+    width: node.parentElement!.clientWidth, height: node.parentElement!.clientHeight,
+  }));
+  const expectEditorFits = () => expect.poll(() => editor.evaluate(node => {
+    const host = node.parentElement!;
+    return Math.max(Math.abs(node.clientWidth - host.clientWidth), Math.abs(node.clientHeight - host.clientHeight));
+  })).toBeLessThanOrEqual(1);
+  await expectEditorFits();
+  const initialSize = await hostSize();
+  const nav = page.getByRole("navigation", { name: "Modules" });
+  await nav.getByRole("button", { name: "SSH Terminal", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await page.setViewportSize({ width: 1080, height: 760 });
+  await nav.getByRole("button", { name: "API Client", exact: true }).click();
+  await expect(editor).toContainText("visible response");
+  expect(await editor.evaluate((node, previous) => node === previous, original)).toBe(true);
+  await expect.poll(async () => Math.abs((await hostSize()).width - initialSize.width)).toBeGreaterThan(1);
+  await expectEditorFits();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => {
+    const size = await hostSize();
+    return Math.max(Math.abs(size.width - initialSize.width), Math.abs(size.height - initialSize.height));
+  }).toBeLessThanOrEqual(1);
+  await expectEditorFits();
+  expect(await editor.evaluate((node, previous) => node === previous, original)).toBe(true);
+  await expect(editor).toContainText("visible response");
+  await original.dispose();
+});
+
 test("copies the response body and shows clipboard feedback in the response toolbar", async ({ page }) => {
   let finishWrite!: () => void;
   const firstWrite = new Promise<void>((resolve) => { finishWrite = resolve; });

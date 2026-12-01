@@ -261,8 +261,8 @@ its light-theme foreground). The active fill matches that adjacent region.
 API request tabs join their `canvas` request bar; underline-style
 configuration/response tabs retain their own hierarchy.
 
-Monaco uses the shared `configureEditorThemes` helper in `packages/ui`, registered
-by each API editor before mounting and by the SQL editor on mount. Its concrete
+API and SQL editors use the shared `configureEditorThemes` helper in `packages/ui`
+before mounting. It registers both palettes once per Monaco runtime. Its concrete
 color values must stay aligned with the workbench's shared CSS tokens. Register both light and dark
 themes so an already-mounted editor follows settings changes; API must render
 correctly before Database has ever been opened. Syntax roles use semantic

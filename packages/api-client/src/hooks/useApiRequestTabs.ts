@@ -1,4 +1,5 @@
 import { useFeedback, useI18n, createTranslator, type TFunction } from "@unfour/ui";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import { multipartRuntimeInput, multipartValidation } from "../model/multipart";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +58,7 @@ export function useApiRequestTabs(workspaceId: string) {
     enabled: Boolean(workspaceId),
     queryKey: ["api-saved", workspaceId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["api-requests"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listSavedApiRequests(workspaceId),
   });
   const historyQuery = useQuery({

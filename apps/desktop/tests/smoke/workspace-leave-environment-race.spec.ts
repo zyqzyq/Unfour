@@ -154,8 +154,13 @@ for (const existing of [false, true]) test(`${existing ? "existing" : "new"} Flo
   await expect(page.getByRole("button", { name: "Active variable environment" })).toHaveText("b1");
   await switchWorkspace(page, "Test B", "Test A");
   await expect(page.getByRole("button", { name: "Active variable environment" })).toHaveText("a1");
-  await nav.getByRole("button", { name: "API Client", exact: true }).click();
-  await nav.getByRole("button", { name: "Flow", exact: true }).click();
+  // The restored workspace may already show API. Clicking an active module
+  // toggles its sidebar, which contains the saved Flow we reopen below.
+  for (const module of ["API Client", "Flow"]) {
+    const button = nav.getByRole("button", { name: module, exact: true });
+    if (await button.getAttribute("aria-current") !== "page") await button.click();
+    await expect(button).toHaveAttribute("aria-current", "page");
+  }
   await expect(page.getByRole("textbox", { name: "Flow name", exact: true })).toHaveCount(0);
   if (existing) {
     await page.getByRole("button", { name: "Saved fixture", exact: true }).click();

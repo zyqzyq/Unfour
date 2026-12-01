@@ -486,13 +486,19 @@ async fn flow_http_disconnect_after_remote_effect_is_uncertain_without_retry() {
                 Err(error) => panic!("HTTP fixture did not receive a request: {error}"),
             }
         };
+        // Windows can inherit the listener's nonblocking mode on accept.
+        // The header reader below needs a bounded blocking socket.
+        socket.set_nonblocking(false).unwrap();
         socket
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
         let mut reader = BufReader::new(socket);
         loop {
             let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
+            assert!(
+                reader.read_line(&mut line).unwrap() > 0,
+                "EOF in request headers"
+            );
             if line == "\r\n" {
                 break;
             }

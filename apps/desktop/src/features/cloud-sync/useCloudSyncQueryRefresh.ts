@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isCloudSyncQuery, logFrontendEvent, subscribeCloudSyncWorkspaceChanges } from "@unfour/command-client";
 import { refreshLocalQueries } from "../local-data/refreshLocalQueries";
+import { pollVisibleStatus } from "./pollVisibleStatus";
 
 /** One desktop subscription refreshes local reads explicitly marked by their owners. */
 export function useCloudSyncQueryRefresh() {
@@ -9,7 +10,7 @@ export function useCloudSyncQueryRefresh() {
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    let fallback: ReturnType<typeof setInterval> | undefined;
+    let stopFallback: (() => void) | undefined;
     const refresh = (workspaceId?: string) => {
       refreshLocalQueries(queryClient, (query) => isCloudSyncQuery(query.meta, workspaceId), () => disposed);
     };
@@ -25,13 +26,13 @@ export function useCloudSyncQueryRefresh() {
         level: "warn", event: "cloud_sync_listener_failed",
         module: "cloud-sync", operation: "subscribe_workspace_changes",
       });
-      refresh();
-      fallback = setInterval(refresh, 15_000);
+      if (document.visibilityState !== "hidden") refresh();
+      stopFallback = pollVisibleStatus(refresh);
     });
     return () => {
       disposed = true;
       unlisten?.();
-      if (fallback) clearInterval(fallback);
+      stopFallback?.();
     };
   }, [queryClient]);
 }

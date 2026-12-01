@@ -128,9 +128,66 @@ beforeEach(() => {
   });
   mocks.enableCloudSync.mockResolvedValue(undefined);
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("CloudSyncProvider polling lifecycle", () => {
+  it("keeps idle status consumers stable and catches up once after the window becomes visible", async () => {
+    vi.useFakeTimers();
+    mocks.account = account(true, { kind: "ready" });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const onRender = vi.fn();
+    function StatusConsumer() {
+      onRender(useCloudSync().statuses);
+      return null;
+    }
+    render(<CloudSyncProvider><StatusConsumer /></CloudSyncProvider>);
+    await act(async () => {});
+    const initialRenders = onRender.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    const unchangedRenders = onRender.mock.calls.length - initialRenders;
+    const visibleReads = mocks.getCloudSyncStatus.mock.calls.length;
+    visibility.mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect({
+      hiddenReads: mocks.getCloudSyncStatus.mock.calls.length - visibleReads,
+      unchangedRenders,
+    }).toEqual({ hiddenReads: 0, unchangedRenders: 0 });
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => {});
+    expect(mocks.getCloudSyncStatus).toHaveBeenCalledTimes(visibleReads + 1);
+  });
+
+  it("allows a slow status read to finish before making the next scheduled request", async () => {
+    vi.useFakeTimers();
+    mocks.account = account(true, { kind: "ready" });
+    let finish!: () => void;
+    mocks.getGlobalSyncEnabled.mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = () => resolve(true); }));
+    render(<CloudSyncProvider><Probe /></CloudSyncProvider>);
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    expect(mocks.getLocalWorkspaces).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(mocks.getCloudSyncStatus).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(mocks.getCloudSyncStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes one fresh snapshot if the window returns during an earlier status read", async () => {
+    vi.useFakeTimers();
+    mocks.account = account(true, { kind: "ready" });
+    let finish!: () => void;
+    mocks.getGlobalSyncEnabled.mockImplementationOnce(() => new Promise<boolean>((resolve) => { finish = () => resolve(true); }));
+    render(<CloudSyncProvider><Probe /></CloudSyncProvider>);
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    for (const state of ["hidden", "visible", "hidden", "visible"] as const) {
+      visibility.mockReturnValue(state);
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+    }
+    expect(mocks.getLocalWorkspaces).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(mocks.getCloudSyncStatus).toHaveBeenCalledTimes(2);
+  });
   it("polls once per interval, never syncs from rerenders, and stops after unmount", async () => {
     vi.useFakeTimers();
     mocks.account = account(true, { kind: "ready" });

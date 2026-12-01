@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import {
   listDatabaseConnections,
   type DatabaseConnection,
@@ -38,6 +39,7 @@ export function useDatabaseConnections(
     enabled: Boolean(active && workspaceId),
     queryKey: databaseConnectionsQueryKey(workspaceId),
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["database-connections"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listDatabaseConnections(workspaceId),
   });
 }

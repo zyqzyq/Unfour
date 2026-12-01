@@ -5,7 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./local-data-policy": "./src/local-data-policy.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"

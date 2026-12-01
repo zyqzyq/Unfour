@@ -6,7 +6,7 @@ import { START } from "./canvasGraph";
 import type { FlowEditor } from "./useFlowEditor";
 import type { FlowPageValidation } from "./flowPageValidation";
 
-export function useFlowRuns(workspaceId: string, editor: FlowEditor) {
+export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boolean) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -15,13 +15,13 @@ export function useFlowRuns(workspaceId: string, editor: FlowEditor) {
   const runs = useQuery({
     queryKey: ["flow-runs", workspaceId, draft?.id],
     queryFn: () => listFlowRuns(workspaceId, draft!.id),
-    enabled: Boolean(draft?.id) && historyOpen,
+    enabled: active && Boolean(draft?.id) && historyOpen,
     refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 500 : false,
   });
   const runDetail = useQuery({
     queryKey: ["flow-run", workspaceId, selectedRun],
     queryFn: () => getFlowRun(workspaceId, selectedRun!),
-    enabled: Boolean(selectedRun),
+    enabled: active && Boolean(selectedRun),
     refetchInterval: (query) => query.state.data?.status === "running" ? 500 : false,
   });
   const currentRun = runDetail.data;

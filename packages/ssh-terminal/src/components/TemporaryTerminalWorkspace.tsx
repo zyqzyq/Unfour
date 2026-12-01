@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type ComponentProps } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { Button, Tabs, useI18n } from "@unfour/ui";
 import {
-  listTemporarySsh, claimTemporarySsh, startTemporarySsh, cancelTemporarySsh,
+  listTemporarySsh, onTemporarySshLaunch, claimTemporarySsh, startTemporarySsh, cancelTemporarySsh,
   closeTemporarySshWorkspace, temporarySshLabel, readTemporarySshOutput,
   type TemporarySshSummary, type SshSessionEvent,
 } from "@unfour/command-client";
-import { TerminalPane } from "./TerminalPane";
+import { LazyTerminalPane } from "./LazyTerminalPane";
 import { TemporaryCapabilityDialog } from "./TemporaryCapabilityDialog";
 import { TerminalUploadIndicator } from "./TerminalSessionTab";
+
+const ACTIVE_POLL_MS = 500;
+const IDLE_RECONCILE_MS = 15_000;
 
 function createScope(workspaceId: string) {
   return { workspaceId, alive: true, connecting: new Set<string>(), closing: new Set<string>(), closed: new Set<string>() };
@@ -43,7 +47,23 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
     const current = createScope(workspaceId);
     scope.current = current;
     let timer: ReturnType<typeof setTimeout>;
+    let stopListening: (() => void) | null = null;
+    let listeningReady = false;
+    let inFlight = false;
+    let wakePending = false;
+    const onVisibilityChange = () => { if (document.visibilityState !== "hidden") wake(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    // A launch can arrive during a destructive output drain. Finish that read
+    // before taking a fresh list snapshot so no concurrent reader consumes it.
+    function wake() {
+      if (!current.alive) return;
+      clearTimeout(timer);
+      if (inFlight) wakePending = true;
+      else void refresh();
+    }
     async function refresh() {
+      inFlight = true;
+      let idle = false;
       try {
         // Only retire tombstones after a read begun after that close sees them
         // absent. An older in-flight list must never resurrect a closed tab.
@@ -54,8 +74,13 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
         for (const handle of closedBeforeRead) {
           if (!current.connecting.has(handle) && !listed.some((item) => item.handle === handle)) current.closed.delete(handle);
         }
-        setRequests(next);
-        setEvents((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => next.some((item) => item.handle === id))));
+        idle = next.length === 0 && listeningReady;
+        setRequests((previous) => replaceEqualDeep(previous, next));
+        setEvents((previous) => {
+          const entries = Object.entries(previous);
+          const remaining = entries.filter(([id]) => next.some((item) => item.handle === id));
+          return remaining.length === entries.length ? previous : Object.fromEntries(remaining);
+        });
         // Polling is single-flight; notifications/readiness are never storage.
         let outputFailed = false;
         for (const item of next.filter((item) => item.workspaceId === workspaceId)) {
@@ -79,12 +104,29 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
         }
         setPollFailed(outputFailed);
       } catch { if (current.alive) setPollFailed(true); }
-      finally { if (current.alive) timer = setTimeout(() => void refresh(), 500); }
+      finally {
+        inFlight = false;
+        if (current.alive && (wakePending || !idle || document.visibilityState !== "hidden")) {
+          const delay = idle ? IDLE_RECONCILE_MS : ACTIVE_POLL_MS;
+          timer = setTimeout(wake, wakePending ? 0 : delay);
+        }
+        wakePending = false;
+      }
     }
-    void refresh();
+    // Subscribe before the initial snapshot. Keep polling through a failed or
+    // slow registration, and periodically reconcile even if an event is lost.
+    timer = setTimeout(wake, ACTIVE_POLL_MS);
+    void onTemporarySshLaunch(wake).then((stop) => {
+      if (!current.alive) { stop?.(); return; }
+      listeningReady = true;
+      stopListening = stop;
+      wake();
+    }).catch(wake);
     return () => {
       current.alive = false;
       clearTimeout(timer);
+      stopListening?.();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       deferredClose.current = { workspaceId, timer: setTimeout(() => { void closeTemporarySshWorkspace(workspaceId).catch(() => undefined); }, 0) };
     };
   }, [workspaceId]);
@@ -134,7 +176,7 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
   }
   const owned = requests.filter((item) => item.workspaceId === workspaceId);
   const active = owned.find((item) => item.handle === selected);
-  const session: ComponentProps<typeof TerminalPane>["session"] = active ? {
+  const session: ComponentProps<typeof LazyTerminalPane>["session"] = active ? {
     sessionId: active.handle, workspaceId, connectionId: "", status: active.status === "connected" ? "connected" : "disconnected",
     host: "", username: "", cols: 120, rows: 32,
   } : null;
@@ -161,7 +203,7 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
         {surfaceActive && ["connected", "disconnected"].includes(active.status) && <TemporaryCapabilityDialog key={`${workspaceId}:${active.handle}`} workspaceId={workspaceId} handle={active.handle} connected={active.status === "connected"} terminalBusy={Boolean(active.terminalTaskBusy)} terminalRecoveryRequired={Boolean(active.terminalRecoveryRequired)} label={temporarySshLabel(active, t("ssh.temporary.title"))} />}
         <Button variant="secondary" onClick={() => void close(active.handle)}>{t("ssh.temporary.cancel")}</Button>
       </div>
-      <TerminalPane key={active.handle} active={surfaceActive} temporary session={session} events={events[active.handle] ?? []} inputDisabled={active.status !== "connected" || active.terminalTaskBusy || active.terminalRecoveryRequired} />
+      <LazyTerminalPane key={active.handle} active={surfaceActive} paintActive={surfaceActive} temporary session={session} events={events[active.handle] ?? []} inputDisabled={active.status !== "connected" || active.terminalTaskBusy || active.terminalRecoveryRequired} />
     </div> : null}
     <div className={active ? "hidden" : "flex min-h-0 flex-1 flex-col"}>{typeof children === "function" ? children(Boolean(active), showSaved) : children}</div>
   </>;

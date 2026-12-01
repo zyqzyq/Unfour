@@ -178,12 +178,12 @@ async function selectHistory() {
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   fireEvent.click(await screen.findByRole("button", { name: /2026-09-14T00:00:00Z/ }));
 }
-function Harness({ workspaceId = "ws", onDirtyChange }: { workspaceId?: string; onDirtyChange?: (dirty: boolean) => void }) {
+function Harness({ workspaceId = "ws", active = true, onDirtyChange }: { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   const [sidebar, setSidebar] = useState<ReactNode>(null);
   return (
     <>
       {sidebar}
-      <FlowPage workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} />
+      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} />
     </>
   );
 }
@@ -198,6 +198,24 @@ function mount(locale: "en" | "zh-CN" = "en", client = new QueryClient({ default
     </QueryClientProvider>,
   );
 }
+
+it("pauses hidden run observers and reconciles completion on re-entry", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = (active: boolean) => <QueryClientProvider client={client}><I18nProvider initialLocale="en"><Harness active={active} /></I18nProvider></QueryClientProvider>;
+  const mounted = render(view(true));
+  fireEvent.click(await screen.findByText("Release"));
+  await selectHistory();
+  await screen.findByRole("button", { name: "Back to editor" });
+  mounted.rerender(view(false));
+  vi.mocked(commands.listFlowRuns).mockClear();
+  vi.mocked(commands.getFlowRun).mockClear();
+  await act(() => new Promise<void>((done) => setTimeout(done, 1200)));
+  expect([vi.mocked(commands.listFlowRuns).mock.calls.length, vi.mocked(commands.getFlowRun).mock.calls.length]).toEqual([0, 0]);
+  vi.mocked(commands.getFlowRun).mockResolvedValue({ ...run, status: "succeeded" });
+  mounted.rerender(view(true));
+  await screen.findByRole("button", { name: "Run again" });
+  expect(commands.runFlow).not.toHaveBeenCalled();
+});
 
 it("offers a first Flow action that creates a draft without saving or running", async () => {
   vi.mocked(commands.listFlows).mockResolvedValue([]);

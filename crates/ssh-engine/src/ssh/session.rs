@@ -362,6 +362,20 @@ impl SshService {
     }
 
     pub(super) async fn flush_session_history(&self, session_id: &str) -> AppResult<()> {
+        // A detached writer can already own a batch when close or hydration
+        // requests another flush. Serialize taking and appending the batches
+        // so those callers observe every earlier write before returning.
+        #[cfg(feature = "ssh-native")]
+        let _writer = {
+            let writer = self
+                .sessions
+                .lock()
+                .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?
+                .get(session_id)
+                .map(|state| state.history_writer.clone());
+            let Some(writer) = writer else { return Ok(()) };
+            writer.lock_owned().await
+        };
         let pending = {
             let mut sessions = self
                 .sessions

@@ -75,7 +75,7 @@ export function DesktopWorkspaceContent({
   return <MainWorkspace className="[&>section]:p-0" tabBar={null}>
     {!activeWorkspace && <WorkspaceStartupState query={workspaceQuery} onCreate={onCreateWorkspace} />}
     {activeWorkspace && mounts.shouldMountFlow && <div className={activeTab.kind === "flow" && !variableManagerOpen ? "h-full" : "hidden"}>
-      <FlowModule key={activeWorkspace.id} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
+      <FlowModule key={activeWorkspace.id} active={activeTab.kind === "flow" && !variableManagerOpen} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
         redisIntent={activeTab.kind === "flow" && redisFlowIntent?.workspaceId === activeWorkspace.id ? redisFlowIntent : null}
         onRedisIntentHandled={clearIntent} />
     </div>}

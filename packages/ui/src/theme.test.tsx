@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "./theme";
 import { useTheme } from "./theme-context";
+import { applyTheme } from "./theme-internal";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
@@ -14,6 +15,29 @@ function Probe() {
     <button onClick={() => setThemeMode("system")}>system</button>
   </>;
 }
+
+it("suppresses transitions for the palette change and restores interactions after a rapid toggle", () => {
+  const root = document.documentElement;
+  delete root.dataset.theme;
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    applyTheme("dark");
+    expect(root).not.toHaveAttribute("data-theme-changing");
+    applyTheme("light");
+    expect(root).toHaveAttribute("data-theme-changing");
+    vi.advanceTimersToNextFrame();
+    applyTheme("dark");
+    vi.advanceTimersToNextFrame();
+    expect(root).toHaveAttribute("data-theme-changing");
+    vi.advanceTimersToNextFrame();
+    expect(root).not.toHaveAttribute("data-theme-changing");
+    expect(root).toHaveAttribute("data-theme", "dark");
+    applyTheme("dark");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("tracks system theme without cascading state and disposes its one subscription", () => {
   let matches = false;

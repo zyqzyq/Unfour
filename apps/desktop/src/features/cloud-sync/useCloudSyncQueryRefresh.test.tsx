@@ -11,7 +11,7 @@ vi.mock("@unfour/command-client", async (original) => ({
   subscribeCloudSyncWorkspaceChanges: vi.fn(), logFrontendEvent: vi.fn(),
 }));
 beforeEach(() => vi.resetAllMocks());
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 function mount(read = vi.fn<() => Promise<string>>().mockResolvedValue("fresh")) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -140,6 +140,13 @@ it("falls back to local reads after subscription failure and disposes the timer"
   const count = read.mock.calls.length;
   await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
   expect(read).toHaveBeenCalledTimes(count + 1);
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(read).toHaveBeenCalledTimes(count + 1);
+  visibility.mockReturnValue("visible");
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(read).toHaveBeenCalledTimes(count + 2);
   unmount();
   const finalCount = read.mock.calls.length;
   await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });

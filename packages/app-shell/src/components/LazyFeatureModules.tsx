@@ -1,5 +1,5 @@
 import { LoadingState } from "@unfour/ui";
-import { lazy, Suspense, type ComponentProps, type ReactNode } from "react";
+import { lazy, memo, Suspense, type ComponentProps, type ReactNode } from "react";
 import {
   loadApiClientModule,
   loadDatabaseModule,
@@ -20,9 +20,9 @@ const LazyFlowPage = lazy(() =>
   loadFlowModule().then((module) => ({ default: module.FlowPage })),
 );
 
-export function FlowModule(props: ComponentProps<typeof LazyFlowPage>) {
+export const FlowModule = memo(function FlowModule(props: ComponentProps<typeof LazyFlowPage>) {
   return <Suspense fallback={<FeatureModuleLoadingState />}><LazyFlowPage {...props} /></Suspense>;
-}
+});
 
 const LazyTerminalLogPanel = lazy(() =>
   loadSshTerminalModule().then((module) => ({ default: module.TerminalLogPanel })),
@@ -52,13 +52,13 @@ function FeatureModuleLoadingState() {
   return <LoadingState className="h-full min-h-0 rounded-none border-0" />;
 }
 
-export function ApiClientModule(props: ComponentProps<typeof LazyApiClientPage>) {
+export const ApiClientModule = memo(function ApiClientModule(props: ComponentProps<typeof LazyApiClientPage>) {
   return (
     <Suspense fallback={<FeatureModuleLoadingState />}>
       <LazyApiClientPage {...props} />
     </Suspense>
   );
-}
+});
 
 export function DatabaseModule(props: ComponentProps<typeof LazyDatabasePage>) {
   return (
@@ -68,13 +68,13 @@ export function DatabaseModule(props: ComponentProps<typeof LazyDatabasePage>) {
   );
 }
 
-export function SshTerminalModule(props: ComponentProps<typeof LazyTerminalPage>) {
+export const SshTerminalModule = memo(function SshTerminalModule(props: ComponentProps<typeof LazyTerminalPage>) {
   return (
     <Suspense fallback={<FeatureModuleLoadingState />}>
       <LazyTerminalPage {...props} />
     </Suspense>
   );
-}
+});
 
 export function SshTerminalLogPanel({
   fallback,

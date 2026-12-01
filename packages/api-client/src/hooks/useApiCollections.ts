@@ -9,6 +9,7 @@ import {
   type ApiCollection,
 } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 
 const collectionReorderKey = ["api-collections-reorder"] as const;
 
@@ -26,6 +27,7 @@ export function useApiCollections(workspaceId: string) {
     enabled: Boolean(workspaceId),
     queryKey: ["api-collections", workspaceId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["api-collections"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listApiCollections(workspaceId),
   });
 

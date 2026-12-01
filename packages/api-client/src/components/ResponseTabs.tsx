@@ -1,5 +1,5 @@
 import { responseCookies } from "./response-tab-helpers";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Ban, Check, Clock3, Copy, HardDrive, Send } from "lucide-react";
 import { Button, IconButton, useI18n } from "@unfour/ui";
 import { formatByteSize } from "../request-utils";
@@ -36,9 +36,8 @@ export function ResponseTabs({
 }) {
   const { t } = useI18n();
   const responseState = deriveTabResponseState(tab);
-  const responseSize = tab.response
-    ? formatByteSize(new TextEncoder().encode(tab.response.body).length)
-    : null;
+  const body = tab.response?.body;
+  const bodyBytes = useMemo(() => body ? new TextEncoder().encode(body).length : 0, [body]);
   const execution = tab.execution;
   const showResponseTabs =
     tab.sending || Boolean(tab.response) || Boolean(tab.lastRequest) || Boolean(execution);
@@ -67,7 +66,7 @@ export function ResponseTabs({
             </span>
             <span className="flex items-center gap-1.5 rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-canvas)] px-2 py-1">
               <HardDrive aria-hidden="true" size={11} />
-              {responseSize}
+              {formatByteSize(bodyBytes)}
             </span>
             <CopyResponseBody key={`${tab.id}:${tab.response.historyId}`} body={tab.response.body} />
           </div>
@@ -171,6 +170,7 @@ export function ResponseTabs({
           !tab.sendError &&
           tab.responseTab === "body" && (
             <ResponseBodyView
+              bodyBytes={bodyBytes}
               onOpenAuthSettings={onOpenAuthSettings}
               response={tab.response}
             />
@@ -188,7 +188,7 @@ export function ResponseTabs({
           />
         )}
         {!tab.sendError && tab.responseTab === "timing" && (
-          <ResponseTiming response={tab.response} />
+          <ResponseTiming bodyBytes={bodyBytes} response={tab.response} />
         )}
         {execution && tab.responseTab === "tests" && (
           <ScriptTestsView post={execution.postResponse} pre={execution.preRequest} />

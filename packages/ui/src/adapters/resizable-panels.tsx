@@ -30,14 +30,22 @@ export function ResizableSplitPane({
       return;
     }
 
+    const updateSize = (size: number) => {
+      // A kept-alive module has no box while hidden. Its last real constraints
+      // still apply when the user returns to an unchanged workbench.
+      if (size > 0) setTotalSize(size);
+    };
     const measure = () => {
       const bounds = host.getBoundingClientRect();
-      setTotalSize(orientation === "horizontal" ? bounds.width : bounds.height);
+      updateSize(orientation === "horizontal" ? bounds.width : bounds.height);
     };
     measure();
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(host);
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry.borderBoxSize?.[0];
+      if (box) updateSize(orientation === "horizontal" ? box.inlineSize : box.blockSize);
+      else measure();
+    });
+    observer.observe(host, { box: "border-box" });
     return () => observer.disconnect();
   }, [orientation]);
 

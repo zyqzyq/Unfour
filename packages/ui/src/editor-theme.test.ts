@@ -2,6 +2,19 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { configureEditorThemes } from "./editor-theme";
 
+it("registers both palettes once per Monaco runtime without changing the selected theme on editor mount", () => {
+  const editor = { defineTheme: vi.fn(), setTheme: vi.fn() };
+  configureEditorThemes({ editor });
+  configureEditorThemes({ editor });
+  expect(editor.defineTheme.mock.calls.map(([name]) => name)).toEqual(["unfour-dark", "unfour-light"]);
+  expect(editor.setTheme).not.toHaveBeenCalled();
+
+  const next = { defineTheme: vi.fn(), setTheme: vi.fn() };
+  configureEditorThemes({ editor: next }, "light");
+  expect(next.defineTheme).toHaveBeenCalledTimes(2);
+  expect(next.setTheme).toHaveBeenCalledWith("unfour-light");
+});
+
 it.each(["light", "dark"] as const)("keeps %s Monaco canvases and readable metadata aligned with CSS", (mode) => {
   const defineTheme = vi.fn();
   const setTheme = vi.fn();

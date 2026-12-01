@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { SplitPane } from "./shell";
 import { clampResizablePaneSize } from "./shell-utils";
 
 vi.mock("react-resizable-panels", () => ({
-  Group: ({ children, orientation }: { children: React.ReactNode; orientation: string }) => (
-    <div data-panel-group orientation={orientation}>{children}</div>
+  Group: ({ children, orientation, elementRef }: { children: React.ReactNode; orientation: string; elementRef: React.Ref<HTMLDivElement> }) => (
+    <div data-panel-group orientation={orientation} ref={elementRef}>{children}</div>
   ),
   Panel: ({
     children,
@@ -43,6 +43,30 @@ describe("clampResizablePaneSize", () => {
 });
 
 describe("SplitPane", () => {
+  it("retains measured constraints while hidden and applies the next visible resize", () => {
+    let width = 1000;
+    let notify!: (entries: { borderBoxSize: { inlineSize: number; blockSize: number }[] }[]) => void;
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, width, 600));
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: typeof notify) { notify = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      render(<SplitPane minPaneSize={200} resizable><section>Primary</section><section>Secondary</section></SplitPane>);
+      const panel = screen.getByText("Primary").closest("[data-panel]");
+      expect(panel).toHaveAttribute("data-min-size", "20%");
+      bounds.mockClear();
+      const constraints = [];
+      for (width of [0, 1000, 800]) {
+        act(() => notify([{ borderBoxSize: [{ inlineSize: width, blockSize: 600 }] }]));
+        constraints.push(panel?.getAttribute("data-min-size"));
+      }
+      expect({ constraints, layoutReads: bounds.mock.calls.length }).toEqual({
+        constraints: ["20%", "20%", "25%"], layoutReads: 0,
+      });
+    } finally { bounds.mockRestore(); vi.unstubAllGlobals(); }
+  });
   it("renders resizable panes through the panel adapter", () => {
     render(
       <SplitPane resizable>

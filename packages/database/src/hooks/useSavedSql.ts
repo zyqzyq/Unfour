@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteSavedSql,
@@ -24,6 +25,7 @@ export function useSavedSql(
     enabled: Boolean(active && workspaceId),
     queryKey,
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["saved-sql"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listSavedSql(workspaceId),
   });
 

@@ -100,7 +100,6 @@ export function SqlEditorTab({
   const { theme } = useTheme();
   const onRunRef = useRef(onRun);
   const editorRef = useRef<MonacoEditor | null>(null);
-  const monacoRef = useRef<{ editor: { setTheme: (t: string) => void } } | null>(null);
   const schemaRef = useRef<DatabaseSchema | undefined>(schema);
   const completionDisposable = useRef<{ dispose: () => void } | null>(null);
   const selectedConnection = connections.find((connection) => connection.id === selectedConnectionId);
@@ -131,13 +130,6 @@ export function SqlEditorTab({
     },
     [],
   );
-
-  // Switch Monaco theme when the app theme changes.
-  useEffect(() => {
-    if (monacoRef.current) {
-      monacoRef.current.editor.setTheme(theme === "dark" ? "unfour-dark" : "unfour-light");
-    }
-  }, [theme]);
 
   useEffect(() => {
     if (!active) return;
@@ -233,7 +225,6 @@ export function SqlEditorTab({
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
-    monacoRef.current = monaco;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => editorActionsRef.current.runAllFromEditor());
     editor.addCommand(
       monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
@@ -243,8 +234,6 @@ export function SqlEditorTab({
     const syncSelection = () => setHasSelection(Boolean(editorSelectionSql(editor).trim()));
     selectionDisposable.current = editor.onDidChangeCursorSelection(syncSelection);
     syncSelection();
-
-    configureSqlEditorThemes(monaco, theme);
 
     completionDisposable.current?.dispose();
     const provider = {
@@ -441,6 +430,7 @@ export function SqlEditorTab({
         // its split pane instead of collapsing to zero height.
         <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
           <Editor
+            beforeMount={configureSqlEditorThemes}
             defaultLanguage="sql"
             height="100%"
             onChange={(value) => onSqlChange(value ?? "")}
@@ -453,6 +443,7 @@ export function SqlEditorTab({
               scrollBeyondLastLine: false,
               wordWrap: "on",
             }}
+            theme={`unfour-${theme}`}
             value={sql}
           />
         </div>

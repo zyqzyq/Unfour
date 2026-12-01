@@ -17,17 +17,18 @@ import { useFlowRuns } from "./useFlowRuns";
 import { getFlowPageValidation } from "./flowPageValidation";
 
 type FlowPageProps = {
+  active?: boolean;
   workspaceId: string; onSidebarContentChange: (node: ReactNode) => void; onDirtyChange?: (dirty: boolean) => void;
   redisIntent?: RedisFlowIntent | null; onRedisIntentHandled?: () => void;
 };
 export function FlowPage(props: FlowPageProps) {
   return <WorkspaceFlowPage key={props.workspaceId} {...props} />;
 }
-function WorkspaceFlowPage({ workspaceId, onSidebarContentChange, onDirtyChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
+function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange, onDirtyChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
   const { t } = useI18n();
   const data = useFlowWorkspaceData(workspaceId);
   const editor = useFlowEditor(workspaceId, data.flows, data.environments);
-  const execution = useFlowRuns(workspaceId, editor);
+  const execution = useFlowRuns(workspaceId, editor, active);
   const runTrigger = useRef<HTMLButtonElement>(null);
   const backToEditor = useRef<HTMLButtonElement>(null);
   const { draft, busy, dirty, resetSelection: resetEditor, setPendingSelection } = editor;
@@ -91,7 +92,7 @@ function WorkspaceFlowPage({ workspaceId, onSidebarContentChange, onDirtyChange,
       <FlowRunToolbar editor={editor} execution={execution} validation={validation} backToEditor={backToEditor} />
       <div className="flow-workbench flex min-h-0 flex-1 overflow-hidden">
         <FlowCanvas resources={data.resources} key={editor.contextRevision} definition={draft} disabled={busy} readOnly={execution.viewingRun} selected={editor.selectedNode} onSelect={editor.setSelectedNode} onRemove={editor.setRemovingNode} run={execution.viewingRun ? execution.projection : undefined} onChange={editor.update} />
-        <FlowInspector draft={draft} editor={editor} execution={execution} validation={validation} resources={data.resources} />
+        <FlowInspector active={active} draft={draft} editor={editor} execution={execution} validation={validation} resources={data.resources} />
       </div>
       <FlowRunDialog workspaceId={workspaceId} draft={draft} editor={editor} execution={execution} data={data} validation={validation} runTrigger={runTrigger} backToEditor={backToEditor} />
       <FlowEditorDialogs editor={editor} resetSelection={resetSelection} />

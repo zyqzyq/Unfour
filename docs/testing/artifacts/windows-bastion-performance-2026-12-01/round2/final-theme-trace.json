@@ -1,0 +1,127 @@
+{
+  "id": "C-trace",
+  "condition": "Final built CSS: token scrim without backdrop-filter, opacity-only content entrance, original scrim fade. One instrumented fresh profile on the development PC.",
+  "options": [
+    "--quiet-host",
+    "--short-setup",
+    "--trace",
+    "--verify-resize"
+  ],
+  "inputs": {
+    "trace": {
+      "file": "C-trace.first-theme.trace.json.gz",
+      "sha256": "3812f2363ec8df4bd9660cf70c16aefadc3e3abf1d459c9be740fad45edf6b23"
+    },
+    "profile": {
+      "file": "C-trace.first-theme.cpuprofile.json.gz",
+      "sha256": "bc32c6fddaa29cfcb7a4c84e4d8720ebc304c35df1d05ee21c5e7a10cfd3b5e2"
+    },
+    "run": {
+      "file": "C-trace.json",
+      "sha256": "8b9698760c7a531568eb0ec7cfd0ec13b44d04b4bf1752af0bd5d98517914369"
+    }
+  },
+  "markers": {
+    "unfour-trace:first-theme:start": {
+      "traceTsUs": 1509645375721,
+      "relativeMs": 0
+    },
+    "settings:click": {
+      "traceTsUs": 1509645403599,
+      "relativeMs": 27.9
+    },
+    "theme:click": {
+      "traceTsUs": 1509645449688,
+      "relativeMs": 74
+    },
+    "theme:applied": {
+      "traceTsUs": 1509645453783,
+      "relativeMs": 78.1
+    },
+    "theme:ready": {
+      "traceTsUs": 1509645538450,
+      "relativeMs": 162.7
+    },
+    "theme:frame": {
+      "traceTsUs": 1509645547798,
+      "relativeMs": 172.1
+    },
+    "unfour-trace:first-theme:end": {
+      "traceTsUs": 1509645555635,
+      "relativeMs": 179.9
+    }
+  },
+  "durationsMs": {
+    "settingsToChange": 46.1,
+    "changeToApplied": 4.1,
+    "appliedToReady": 84.7,
+    "readyToFrame": 9.3,
+    "changeToFrame": 98.1,
+    "settingsToFrame": 144.2
+  },
+  "changeToFrame": {
+    "renderer": {
+      "pid": 20288,
+      "tid": 46684
+    },
+    "completeRunTaskCount": 28,
+    "rendererMainTaskMs": 25.3,
+    "outsideMainTasksMs": 72.8,
+    "classifiedRendererMainExclusiveMs": {
+      "stylesheet": 1.6,
+      "style": 8.2,
+      "layout": 1.1,
+      "paintPrepare": 1.2,
+      "paint": 1.1,
+      "script": 9,
+      "otherTask": 3.2
+    },
+    "graphicsEventCounts": {
+      "Renderer/20288/BeginFrame": 17,
+      "Renderer/20288/DroppedFrame": 14,
+      "Browser/60464/Commit": 2,
+      "Browser/60464/BeginFrame": 11,
+      "GPU Process/22088/Display::DrawAndSwap": 3,
+      "Renderer/20288/DrawFrame": 2,
+      "Renderer/20288/ActivateLayerTree": 1,
+      "Renderer/20288/Commit": 1
+    },
+    "gpu": {
+      "finishPaintRenderPass": {
+        "event": "SkiaOutputSurfaceImplOnGpu::FinishPaintRenderPass",
+        "count": 7,
+        "thread": "CrGpuMain",
+        "pid": 22088,
+        "tid": 42652,
+        "startMs": 88.4,
+        "durationMs": 0.2,
+        "overlapMs": 0.2
+      },
+      "rasterFlush": {
+        "event": "RasterDecoderImpl::DoEndRasterCHROMIUM::Flush",
+        "count": 20,
+        "thread": "CrGpuMain",
+        "pid": 22088,
+        "tid": 42652,
+        "startMs": -14.9,
+        "durationMs": 64.9,
+        "overlapMs": 50
+      },
+      "dawnWorker": {
+        "event": "DawnPlatformImpl::RunWorkerTask",
+        "count": 4,
+        "thread": "ThreadPoolForegroundWorker",
+        "pid": 22088,
+        "tid": 54232,
+        "startMs": -9.3,
+        "durationMs": 59,
+        "overlapMs": 49.7
+      }
+    },
+    "jsProfile": {
+      "sampleCount": 98,
+      "profileCoversTraceMarks": true
+    }
+  },
+  "scope": "Same T0–T4 and clipped GPU-span definitions as theme-diagnosis.json. GPU process thread spans can overlap. Frames are local presentation opportunities. One diagnostic observation; uninstrumented repeated samples are recorded separately."
+}

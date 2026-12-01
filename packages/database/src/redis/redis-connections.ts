@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { listRedisConnections, type RedisConnection } from "@unfour/command-client";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 
 export function redisConnectionsQueryKey(workspaceId: string) {
   return ["redis-connections", workspaceId] as const;
@@ -28,5 +29,6 @@ export function useRedisConnections(workspaceId: string, active: boolean) {
     queryKey: redisConnectionsQueryKey(workspaceId),
     queryFn: () => listRedisConnections(workspaceId),
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["database-connections"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
   });
 }

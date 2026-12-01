@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import type { ApiCollection } from "@unfour/command-client";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -59,6 +60,45 @@ describe("useApiCollections", () => {
   it("does not query while the workspace id is empty", () => {
     renderHook(() => useApiCollections(""), { wrapper: createWrapper() });
     expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("reuses a hot remount, refetches on rename, and reads again after the freshness window", async () => {
+    const started = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(started);
+    try {
+      let stored = collection();
+      listMock.mockImplementation(async () => [stored]);
+      renameMock.mockImplementation(async (_workspaceId, _id, name) => {
+        stored = { ...stored, name };
+        return stored;
+      });
+      const wrapper = createWrapper();
+      const mount = () => renderHook(() => useApiCollections("ws-1"), { wrapper });
+      const first = mount();
+      await waitFor(() => expect(first.result.current.collections).toEqual([stored]));
+      first.unmount();
+
+      const returnedAt = started + LOCAL_DATA_LIST_STALE_TIME_MS - 1;
+      clock.mockReturnValue(returnedAt);
+      const reopened = mount();
+      expect(reopened.result.current.collections).toEqual([stored]);
+      expect(listMock).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await reopened.result.current.renameMut.mutateAsync({ id: stored.id, name: "Updated" });
+      });
+      await waitFor(() => expect(reopened.result.current.collections[0].name).toBe("Updated"));
+      expect(listMock).toHaveBeenCalledTimes(2);
+      reopened.unmount();
+
+      stored = { ...stored, name: "Changed elsewhere" };
+      clock.mockReturnValue(returnedAt + LOCAL_DATA_LIST_STALE_TIME_MS + 1);
+      const later = mount();
+      await waitFor(() => expect(later.result.current.collections[0].name).toBe("Changed elsewhere"));
+      expect(listMock).toHaveBeenCalledTimes(3);
+      later.unmount();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("shares pending order across consumers and workspace switches, and submits only once", async () => {

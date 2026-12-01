@@ -11,7 +11,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => ({
   listTemporarySsh: api.list, claimTemporarySsh: api.claim, startTemporarySsh: api.start,
   cancelTemporarySsh: api.cancel, closeTemporarySshWorkspace: api.close, readTemporarySshOutput: api.output, trustTemporarySsh: api.trust,
 }));
-vi.mock("./TerminalPane", () => ({ TerminalPane: ({ temporary, inputDisabled }: { temporary: boolean; inputDisabled: boolean }) => <div data-testid="temporary-pane" data-input-disabled={inputDisabled}>{String(temporary)}</div> }));
+vi.mock("./LazyTerminalPane", () => ({ LazyTerminalPane: ({ temporary, inputDisabled }: { temporary: boolean; inputDisabled: boolean }) => <div data-testid="temporary-pane" data-input-disabled={inputDisabled}>{String(temporary)}</div> }));
 const pending = { handle: "opaque-fixture", workspaceId: null, status: "pending", expiresInSeconds: 120, fingerprint: null, errorCode: null, displayName: "Production node", endpoint: "10.0.0.8:22" };
 function view(workspaceId = "workspace-a", autoClaim = false, surfaceActive = true, locale: "en" | "zh-CN" = "en") {
   return <I18nProvider initialLocale={locale}><TemporaryTerminalWorkspace workspaceId={workspaceId} autoClaim={autoClaim} surfaceActive={surfaceActive}><div data-testid="saved">saved</div></TemporaryTerminalWorkspace></I18nProvider>;

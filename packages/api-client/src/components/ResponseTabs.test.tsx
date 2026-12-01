@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import type { EditorProps, OnMount } from "@monaco-editor/react";
 import type {
   ApiExecutedRequestSnapshot,
   ApiResponse,
@@ -11,10 +12,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNewRequestTab, emptyApiTabsState, type ApiRequestTab } from "../model/request-tabs";
 import { ResponseTabs } from "./ResponseTabs";
 
+const updateEditorOptions = vi.hoisted(() => vi.fn());
+const editorMounted = vi.hoisted(() => vi.fn<(handler: OnMount | undefined) => void>());
 vi.mock("@monaco-editor/react", () => ({
-  default: ({ value }: { value: string }) => (
-    <textarea aria-label="mock editor" readOnly value={value} />
-  ),
+  // The Monaco React adapter calls updateOptions when the options prop changes.
+  default: function Editor({ onMount, options, value }: EditorProps) {
+    useEffect(() => { updateEditorOptions(options); }, [options]);
+    useEffect(() => { editorMounted(onMount); }, [onMount]);
+    return <textarea aria-label="mock editor" readOnly value={value} />;
+  },
 }));
 
 afterEach(() => {
@@ -30,6 +36,77 @@ function baseTab(overrides: Partial<ApiRequestTab> = {}): ApiRequestTab {
   const state = createNewRequestTab(emptyApiTabsState("ws-1"), "new:1");
   return { ...state.tabs[0], ...overrides };
 }
+
+it("formats a response once and reuses its UTF-8 size while editing the request", () => {
+  const body = JSON.stringify({ result: "工作区" });
+  const bodyBytes = new Blob([body]).size;
+  const parse = vi.spyOn(JSON, "parse");
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+  updateEditorOptions.mockClear();
+  try {
+    const current = baseTab({ response: response({ body }) });
+    const view = (tab: ApiRequestTab) => withI18n(<ResponseTabs onOpenAuthSettings={vi.fn()}
+      onResponseTabChange={vi.fn()} onRetry={vi.fn()} tab={tab} />);
+    const { rerender } = render(view(current));
+    for (const url of ["a", "ab", "abc"]) {
+      rerender(view({ ...current, draft: { ...current.draft, url } }));
+    }
+    const editor = screen.getByRole("textbox", { name: "mock editor" });
+    expect(editor).toHaveValue('{\n  "result": "工作区"\n}');
+    expect(screen.getByText(`${bodyBytes} B`)).toBeVisible();
+    expect({
+      parses: parse.mock.calls.filter(([text]) => text === body).length,
+      encodes: encode.mock.calls.filter(([text]) => text === body).length,
+    }).toEqual({ parses: 1, encodes: 1 });
+    expect(updateEditorOptions).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+    expect(editor).toHaveValue(body);
+    rerender(view({ ...current, response: response({ body: "next result" }) }));
+    expect(editor).toHaveValue("next result");
+    expect(screen.getByText("11 B")).toBeVisible();
+  } finally {
+    parse.mockRestore();
+    encode.mockRestore();
+  }
+});
+
+it("keeps response editor layout when hidden and fits a resized pane when it returns", () => {
+  const host = document.createElement("div");
+  const disconnect = vi.fn();
+  const observe = vi.fn();
+  let deliver!: (width: number, height: number) => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+      deliver = (width, height) => callback([{ contentRect: { width, height } }]);
+    }
+    observe = observe;
+    disconnect = disconnect;
+  });
+  const layout = vi.fn();
+  let dispose!: () => void;
+  const editor = {
+    getContainerDomNode: () => host,
+    getLayoutInfo: () => ({ width: 700, height: 250 }),
+    layout,
+    onDidDispose: (callback: () => void) => { dispose = callback; },
+  };
+  render(withI18n(<ResponseTabs tab={baseTab({ response: response({ body: "displayed" }) })}
+    onOpenAuthSettings={vi.fn()} onResponseTabChange={vi.fn()} onRetry={vi.fn()} />));
+  expect(updateEditorOptions).toHaveBeenLastCalledWith(expect.objectContaining({ automaticLayout: false }));
+  const mount = editorMounted.mock.lastCall?.[0];
+  expect(mount).toBeTypeOf("function");
+  mount!(editor as unknown as Parameters<OnMount>[0], {} as Parameters<OnMount>[1]);
+  expect(observe).toHaveBeenCalledWith(host);
+  deliver(700, 250);
+  deliver(0, 0);
+  deliver(700, 250);
+  deliver(0, 0);
+  deliver(630, 300);
+  deliver(630, 300);
+  expect(layout.mock.calls).toEqual([[{ width: 630, height: 300 }, true]]);
+  dispose();
+  expect(disconnect).toHaveBeenCalledOnce();
+});
 
 describe("ResponseTabs", () => {
   it("reports clipboard failures in place and can retry the original response body", async () => {

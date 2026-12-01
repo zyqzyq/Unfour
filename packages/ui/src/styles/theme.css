@@ -6,6 +6,13 @@
  * stay in one obvious place. Host apps must not redefine these tokens.
  */
 
+:root[data-theme-changing] *,
+:root[data-theme-changing] *::before,
+:root[data-theme-changing] *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
 

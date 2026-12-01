@@ -1,0 +1,435 @@
+{
+  "baselineCommit": "0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81",
+  "testOrder": [
+    "A1",
+    "B1",
+    "B2",
+    "A2"
+  ],
+  "sha256": {
+    "baselineExe": "3a50d59c00947bdff65a341ab03426ed169c1851ec93e3d8da2d48d2edcdff2a",
+    "optimizedExe": "2f3304b7de987078978a86210533309dc87d95caa3490ed992ae929c926646ee",
+    "baselineIndex": "825690a2ba32f22698d8a10a0a35fccbe87bfd504d165d74d478c5f874551588",
+    "optimizedIndex": "19b5cd38b0ea524052bf3569e5946bc030873b8fcabe20c1e4297fedb5b0f0f2",
+    "A1.json": "dd7708f9bce7d104f6b626467335f8a43bac49e8d1d3a998e5eae4388d3aaebc",
+    "B1.json": "1c31d0d238f93ab65cc89e98fab2da194f1a15a0a63a597ad02af0a69a19991a",
+    "B2.json": "8107db66af2e346fae582c5b2ed924e7ead12ff9adca541bfcdfdb2273fc419f",
+    "A2.json": "b6a24d1595e0ca20ec9e242bc02796379dd5fc5495d4592aa123f24eaa9e63cd",
+    "connected-ssh-A.json": "2b150ec5ae7b9e7ee556814fe343557688592a0df1e5b60b0de61bb6bc5ea31f",
+    "connected-ssh-B.json": "5fff44fe3d93467f88196c82b74d2b2ae437c91f68e9dc2cdd273374890ce832"
+  },
+  "before": {
+    "runs": 2,
+    "idleAndPeak": {
+      "idle-startup": {
+        "samplesPerRun": [
+          13,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 60.66
+        },
+        "webview2": {
+          "cpuPct": 0.13,
+          "workingSetMiB": 432.35
+        },
+        "dwm": {
+          "cpuPct": 0.7,
+          "workingSetMiB": 106.05
+        },
+        "appPlusWebviewPeakPct": 2.83
+      },
+      "idle-api": {
+        "samplesPerRun": [
+          12,
+          12
+        ],
+        "unfour": {
+          "cpuPct": 0.11,
+          "workingSetMiB": 64.55
+        },
+        "webview2": {
+          "cpuPct": 0.53,
+          "workingSetMiB": 517.47
+        },
+        "dwm": {
+          "cpuPct": 0.94,
+          "workingSetMiB": 105.77
+        },
+        "appPlusWebviewPeakPct": 6.02
+      },
+      "idle-ssh": {
+        "samplesPerRun": [
+          12,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.04,
+          "workingSetMiB": 64.56
+        },
+        "webview2": {
+          "cpuPct": 0.06,
+          "workingSetMiB": 526.03
+        },
+        "dwm": {
+          "cpuPct": 0.36,
+          "workingSetMiB": 105.47
+        },
+        "appPlusWebviewPeakPct": 0.44
+      },
+      "idle-database": {
+        "samplesPerRun": [
+          12,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 64.72
+        },
+        "webview2": {
+          "cpuPct": 0.09,
+          "workingSetMiB": 518.51
+        },
+        "dwm": {
+          "cpuPct": 0.59,
+          "workingSetMiB": 105.25
+        },
+        "appPlusWebviewPeakPct": 0.42
+      },
+      "idle-flow": {
+        "samplesPerRun": [
+          12,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 64.99
+        },
+        "webview2": {
+          "cpuPct": 0.06,
+          "workingSetMiB": 514.57
+        },
+        "dwm": {
+          "cpuPct": 0.45,
+          "workingSetMiB": 105.23
+        },
+        "appPlusWebviewPeakPct": 0.45
+      },
+      "continuous-navigation": {
+        "samplesPerRun": [
+          17,
+          7
+        ],
+        "unfour": {
+          "cpuPct": 0.22,
+          "workingSetMiB": 66.62
+        },
+        "webview2": {
+          "cpuPct": 5.51,
+          "workingSetMiB": 647.51
+        },
+        "dwm": {
+          "cpuPct": 1.91,
+          "workingSetMiB": 111.03
+        },
+        "appPlusWebviewPeakPct": 8.09
+      },
+      "theme": {
+        "samplesPerRun": [
+          3,
+          4
+        ],
+        "unfour": {
+          "cpuPct": 0.02,
+          "workingSetMiB": 66.23
+        },
+        "webview2": {
+          "cpuPct": 6.51,
+          "workingSetMiB": 727.55
+        },
+        "dwm": {
+          "cpuPct": 0.98,
+          "workingSetMiB": 103.91
+        },
+        "appPlusWebviewPeakPct": 8.36
+      }
+    },
+    "interactions": {
+      "navigate": {
+        "n": 384,
+        "p50ms": 15,
+        "p95ms": 25.9,
+        "maxMs": 44.2,
+        "over50ms": 0
+      },
+      "theme": {
+        "n": 24,
+        "p50ms": 33.7,
+        "p95ms": 160.7,
+        "maxMs": 222.7,
+        "over50ms": 2
+      },
+      "firstThemeMs": [
+        160.7,
+        222.7
+      ],
+      "warmTheme": {
+        "n": 22,
+        "p50ms": 31.8,
+        "p95ms": 39.7,
+        "maxMs": 41.5,
+        "over50ms": 0
+      }
+    }
+  },
+  "after": {
+    "runs": 2,
+    "idleAndPeak": {
+      "idle-startup": {
+        "samplesPerRun": [
+          13,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.02,
+          "workingSetMiB": 66.25
+        },
+        "webview2": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 434.27
+        },
+        "dwm": {
+          "cpuPct": 0.71,
+          "workingSetMiB": 97.9
+        },
+        "appPlusWebviewPeakPct": 0.87
+      },
+      "idle-api": {
+        "samplesPerRun": [
+          13,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 69.56
+        },
+        "webview2": {
+          "cpuPct": 0.21,
+          "workingSetMiB": 512.86
+        },
+        "dwm": {
+          "cpuPct": 0.96,
+          "workingSetMiB": 97.67
+        },
+        "appPlusWebviewPeakPct": 2.05
+      },
+      "idle-ssh": {
+        "samplesPerRun": [
+          13,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.02,
+          "workingSetMiB": 69.51
+        },
+        "webview2": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 516.63
+        },
+        "dwm": {
+          "cpuPct": 1.18,
+          "workingSetMiB": 98.78
+        },
+        "appPlusWebviewPeakPct": 0.35
+      },
+      "idle-database": {
+        "samplesPerRun": [
+          13,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0,
+          "workingSetMiB": 69.67
+        },
+        "webview2": {
+          "cpuPct": 0.04,
+          "workingSetMiB": 505.87
+        },
+        "dwm": {
+          "cpuPct": 0.91,
+          "workingSetMiB": 98.58
+        },
+        "appPlusWebviewPeakPct": 0.26
+      },
+      "idle-flow": {
+        "samplesPerRun": [
+          12,
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 69.8
+        },
+        "webview2": {
+          "cpuPct": 0.02,
+          "workingSetMiB": 504.72
+        },
+        "dwm": {
+          "cpuPct": 0.91,
+          "workingSetMiB": 91.42
+        },
+        "appPlusWebviewPeakPct": 0.25
+      },
+      "continuous-navigation": {
+        "samplesPerRun": [
+          14,
+          12
+        ],
+        "unfour": {
+          "cpuPct": 0.2,
+          "workingSetMiB": 71.59
+        },
+        "webview2": {
+          "cpuPct": 6.11,
+          "workingSetMiB": 618.36
+        },
+        "dwm": {
+          "cpuPct": 1.55,
+          "workingSetMiB": 91.39
+        },
+        "appPlusWebviewPeakPct": 11.63
+      },
+      "theme": {
+        "samplesPerRun": [
+          4,
+          3
+        ],
+        "unfour": {
+          "cpuPct": 0.03,
+          "workingSetMiB": 72.34
+        },
+        "webview2": {
+          "cpuPct": 1.89,
+          "workingSetMiB": 723.16
+        },
+        "dwm": {
+          "cpuPct": 0.73,
+          "workingSetMiB": 91.28
+        },
+        "appPlusWebviewPeakPct": 2.85
+      }
+    },
+    "interactions": {
+      "navigate": {
+        "n": 384,
+        "p50ms": 17.5,
+        "p95ms": 25.3,
+        "maxMs": 49.9,
+        "over50ms": 0
+      },
+      "theme": {
+        "n": 24,
+        "p50ms": 21,
+        "p95ms": 81.8,
+        "maxMs": 222.7,
+        "over50ms": 2
+      },
+      "firstThemeMs": [
+        222.7,
+        81.8
+      ],
+      "warmTheme": {
+        "n": 22,
+        "p50ms": 21,
+        "p95ms": 23.2,
+        "maxMs": 25,
+        "over50ms": 0
+      }
+    }
+  },
+  "connectedBefore": {
+    "runs": 1,
+    "idleAndPeak": {
+      "connected-ssh-visible": {
+        "samplesPerRun": [
+          14
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 63.78
+        },
+        "webview2": {
+          "cpuPct": 1.54,
+          "workingSetMiB": 480.03
+        },
+        "dwm": {
+          "cpuPct": 0.44,
+          "workingSetMiB": 90.1
+        },
+        "appPlusWebviewPeakPct": 3.93
+      },
+      "connected-ssh-hidden-api": {
+        "samplesPerRun": [
+          13
+        ],
+        "unfour": {
+          "cpuPct": 0.02,
+          "workingSetMiB": 63.49
+        },
+        "webview2": {
+          "cpuPct": 0.14,
+          "workingSetMiB": 471.45
+        },
+        "dwm": {
+          "cpuPct": 0.79,
+          "workingSetMiB": 89.79
+        },
+        "appPlusWebviewPeakPct": 0.45
+      }
+    },
+    "interactions": {}
+  },
+  "connectedAfter": {
+    "runs": 1,
+    "idleAndPeak": {
+      "connected-ssh-visible": {
+        "samplesPerRun": [
+          14
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 66.42
+        },
+        "webview2": {
+          "cpuPct": 1.7,
+          "workingSetMiB": 479.01
+        },
+        "dwm": {
+          "cpuPct": 0.53,
+          "workingSetMiB": 90
+        },
+        "appPlusWebviewPeakPct": 3.75
+      },
+      "connected-ssh-hidden-api": {
+        "samplesPerRun": [
+          14
+        ],
+        "unfour": {
+          "cpuPct": 0.01,
+          "workingSetMiB": 66.14
+        },
+        "webview2": {
+          "cpuPct": 0.14,
+          "workingSetMiB": 471.56
+        },
+        "dwm": {
+          "cpuPct": 0.74,
+          "workingSetMiB": 89.83
+        },
+        "appPlusWebviewPeakPct": 0.53
+      }
+    },
+    "interactions": {}
+  }
+}

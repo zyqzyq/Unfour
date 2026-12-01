@@ -41,6 +41,7 @@ pub(super) async fn fixture(
             command_line: SshCommandLineTracker::new(),
             pending_output: String::new(),
             history_flush_running: false,
+            history_writer: Default::default(),
             intentional_close: false,
             native_handle: None,
             cancel_tx: None,

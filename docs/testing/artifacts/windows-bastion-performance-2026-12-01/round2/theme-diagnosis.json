@@ -1,0 +1,963 @@
+{
+  "version": 1,
+  "methods": {
+    "scope": "One instrumented fresh WebView2 process/profile per variant. Local development host; not RDP or a 4 GB measurement. Same fixture and initial light -> dark selection.",
+    "markers": "All times in ms. Marks measured from the trace start marker on the target renderer main thread. settings:click is the settings opener click; theme:click is the select change event; theme:applied is the MutationObserver callback after data-theme changed; theme:ready is the first sampled rAF observing the expected root attribute; theme:frame is the following rAF. This end point is a presentation opportunity.",
+    "rendererMainTaskMs": "Union of CrRendererMain RunTask complete spans clipped to the theme window; inclusive runnable/scheduled wall duration, not thread CPU time. Time outside this union is unattributed on this thread.",
+    "graphics": "Begin/Draw/DroppedFrame and RasterTask are trace record counts from the target renderer PID. Display::DrawAndSwap is counted in the GPU process. Count only start/instant/complete events whose start falls in the window. DroppedFrame trace records are not a measurement of an RDP client.",
+    "gpu": "Longest single complete span per named operation, ranked by clipped overlap with each window; startMs relative to window start may be negative. durationMs covers the original span. GPU main and Dawn worker spans can overlap and are wall durations, not additive or physical GPU utilization.",
+    "jsProfile": "V8 renderer profile, requested 1000us sampling. Sample counts are observations, not CPU percentages. Profile clock checked against the enclosing trace marks.",
+    "usage": "node scripts/bastion/summarize-switch-trace.mjs <run>.first-theme.trace.json.gz theme:click theme:frame ; substitute settings:click or theme:applied/ready to inspect other windows."
+  },
+  "variants": [
+    {
+      "id": "A-trace",
+      "condition": "Baseline",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "A-trace.first-theme.trace.json.gz",
+          "sha256": "5dcb26442616b84733f740d2027e8ff524923616209689015a26c91e9223834b"
+        },
+        "profile": {
+          "file": "A-trace.first-theme.cpuprofile.json.gz",
+          "sha256": "e6834df1dfd6ff5bcfd4878ede1306bd109eef848c2280b0b9d46dafd5c55bf3"
+        },
+        "measurement": {
+          "file": "A-trace.json",
+          "sha256": "32105fdf12d2cf61d1399a20e40eaeae569f196941bfc140ea1e7ea1dd77a133"
+        }
+      },
+      "marksMs": {
+        "settings:click": 53.1,
+        "theme:click": 99.6,
+        "theme:applied": 104,
+        "theme:ready": 202.2,
+        "theme:frame": 305.5
+      },
+      "durationsMs": {
+        "settingsToChange": 46.4,
+        "changeToApplied": 4.5,
+        "appliedToReady": 98.2,
+        "readyToFrame": 103.2,
+        "changeToFrame": 205.9,
+        "settingsToFrame": 252.3
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 62.1,
+        "outsideMainTasksMs": 143.7,
+        "graphics": {
+          "BeginFrame": 34,
+          "DrawFrame": 2,
+          "DroppedFrame": 31,
+          "RasterTask": 13,
+          "gpuDisplayDrawAndSwap": 2
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 5,
+            "thread": "CrGpuMain",
+            "pid": 43368,
+            "tid": 61800,
+            "startMs": 100.3,
+            "durationMs": 104.1,
+            "overlapMs": 104.1
+          },
+          "rasterFlush": {
+            "count": 20,
+            "thread": "CrGpuMain",
+            "pid": 43368,
+            "tid": 61800,
+            "startMs": -14.2,
+            "durationMs": 62.4,
+            "overlapMs": 48.2
+          },
+          "dawnWorker": {
+            "count": 8,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 43368,
+            "tid": 14996,
+            "startMs": 97.4,
+            "durationMs": 106.8,
+            "overlapMs": 106.8
+          }
+        },
+        "jsProfile": {
+          "samples": 2153,
+          "idleSamples": 92,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 7,
+          "DrawFrame": 2,
+          "DroppedFrame": 1,
+          "RasterTask": 18,
+          "gpuDisplayDrawAndSwap": 1
+        },
+        "gpu": {
+          "finishPaintRenderPass": null,
+          "rasterFlush": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 43368,
+            "tid": 61800,
+            "startMs": 32.2,
+            "durationMs": 62.4,
+            "overlapMs": 14.2
+          },
+          "dawnWorker": {
+            "count": 4,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 43368,
+            "tid": 14996,
+            "startMs": 34,
+            "durationMs": 35.5,
+            "overlapMs": 12.5
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 41,
+          "DrawFrame": 4,
+          "DroppedFrame": 32,
+          "RasterTask": 31,
+          "gpuDisplayDrawAndSwap": 3
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 5,
+            "thread": "CrGpuMain",
+            "pid": 43368,
+            "tid": 61800,
+            "startMs": 146.7,
+            "durationMs": 104.1,
+            "overlapMs": 104.1
+          },
+          "rasterFlush": {
+            "count": 20,
+            "thread": "CrGpuMain",
+            "pid": 43368,
+            "tid": 61800,
+            "startMs": 32.2,
+            "durationMs": 62.4,
+            "overlapMs": 62.4
+          },
+          "dawnWorker": {
+            "count": 9,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 43368,
+            "tid": 14996,
+            "startMs": 143.8,
+            "durationMs": 106.8,
+            "overlapMs": 106.8
+          }
+        }
+      }
+    },
+    {
+      "id": "B-trace",
+      "condition": "First-round optimizations",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "B-trace.first-theme.trace.json.gz",
+          "sha256": "216f931f6a881287b419568f9cda73320fdea11fecca3abfc3cf258cc071f2da"
+        },
+        "profile": {
+          "file": "B-trace.first-theme.cpuprofile.json.gz",
+          "sha256": "3ce81d2963ea0d986637f7779c394f4f86a22df877e978f6c6461ae30e55cf23"
+        },
+        "measurement": {
+          "file": "B-trace.json",
+          "sha256": "83f7c5ed3a215cc1f88dcbdb76b2309dbc64c77781badb4b6d43bf2a258bfaa2"
+        }
+      },
+      "marksMs": {
+        "settings:click": 22.9,
+        "theme:click": 68.5,
+        "theme:applied": 72,
+        "theme:ready": 136.9,
+        "theme:frame": 248.1
+      },
+      "durationsMs": {
+        "settingsToChange": 45.6,
+        "changeToApplied": 3.5,
+        "appliedToReady": 64.9,
+        "readyToFrame": 111.2,
+        "changeToFrame": 179.6,
+        "settingsToFrame": 225.2
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 29,
+        "outsideMainTasksMs": 150.6,
+        "graphics": {
+          "BeginFrame": 31,
+          "DrawFrame": 2,
+          "DroppedFrame": 29,
+          "RasterTask": 13,
+          "gpuDisplayDrawAndSwap": 2
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 3,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 67.2,
+            "durationMs": 110.7,
+            "overlapMs": 110.7
+          },
+          "rasterFlush": {
+            "count": 18,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 16,
+            "durationMs": 40.5,
+            "overlapMs": 40.5
+          },
+          "dawnWorker": {
+            "count": 5,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 20612,
+            "tid": 36384,
+            "startMs": 65.5,
+            "durationMs": 112.1,
+            "overlapMs": 112.1
+          }
+        },
+        "jsProfile": {
+          "samples": 185,
+          "idleSamples": 98,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 7,
+          "DrawFrame": 2,
+          "DroppedFrame": 5,
+          "RasterTask": 21,
+          "gpuDisplayDrawAndSwap": 1
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 0.3,
+            "durationMs": 0,
+            "overlapMs": 0
+          },
+          "rasterFlush": {
+            "count": 3,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 30.3,
+            "durationMs": 30.3,
+            "overlapMs": 15.3
+          },
+          "dawnWorker": {
+            "count": 2,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 20612,
+            "tid": 36384,
+            "startMs": 32.5,
+            "durationMs": 27.6,
+            "overlapMs": 13.1
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 38,
+          "DrawFrame": 4,
+          "DroppedFrame": 34,
+          "RasterTask": 34,
+          "gpuDisplayDrawAndSwap": 3
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 4,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 112.7,
+            "durationMs": 110.7,
+            "overlapMs": 110.7
+          },
+          "rasterFlush": {
+            "count": 20,
+            "thread": "CrGpuMain",
+            "pid": 20612,
+            "tid": 24188,
+            "startMs": 61.5,
+            "durationMs": 40.5,
+            "overlapMs": 40.5
+          },
+          "dawnWorker": {
+            "count": 6,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 20612,
+            "tid": 36384,
+            "startMs": 111.1,
+            "durationMs": 112.1,
+            "overlapMs": 112.1
+          }
+        }
+      }
+    },
+    {
+      "id": "B-settled",
+      "condition": "B, wait for dialog entrance + two frames",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--settled-dialog"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "B-settled.first-theme.trace.json.gz",
+          "sha256": "c5744420437d4abe7d34a5cb429a38eb4bd4cfd7603f59b074d2af9de8a8af5e"
+        },
+        "profile": {
+          "file": "B-settled.first-theme.cpuprofile.json.gz",
+          "sha256": "0cd7af6c4b83ae7eb4c191a509467a51c117c78e809e7360f14d519621ca5e97"
+        },
+        "measurement": {
+          "file": "B-settled.json",
+          "sha256": "bf9728f040bab91bfd098ea12d11eacc1c8a4fb0f76b0d767bd9e254a1634a39"
+        }
+      },
+      "marksMs": {
+        "settings:click": 69.9,
+        "theme:click": 361,
+        "theme:applied": 364.6,
+        "theme:ready": 374.6,
+        "theme:frame": 386.4
+      },
+      "durationsMs": {
+        "settingsToChange": 291.1,
+        "changeToApplied": 3.6,
+        "appliedToReady": 10.1,
+        "readyToFrame": 11.7,
+        "changeToFrame": 25.4,
+        "settingsToFrame": 316.5
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 25.3,
+        "outsideMainTasksMs": 0,
+        "graphics": {
+          "BeginFrame": 4,
+          "DrawFrame": 0,
+          "DroppedFrame": 0,
+          "RasterTask": 4,
+          "gpuDisplayDrawAndSwap": 1
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 13.1,
+            "durationMs": 0.1,
+            "overlapMs": 0.1
+          },
+          "rasterFlush": {
+            "count": 2,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 24.2,
+            "durationMs": 0.2,
+            "overlapMs": 0.2
+          },
+          "dawnWorker": null
+        },
+        "jsProfile": {
+          "samples": 47,
+          "idleSamples": 0,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 47,
+          "DrawFrame": 5,
+          "DroppedFrame": 37,
+          "RasterTask": 27,
+          "gpuDisplayDrawAndSwap": 5
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 8,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 154.9,
+            "durationMs": 117.5,
+            "overlapMs": 117.5
+          },
+          "rasterFlush": {
+            "count": 27,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 36.5,
+            "durationMs": 63.5,
+            "overlapMs": 63.5
+          },
+          "dawnWorker": {
+            "count": 9,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 25072,
+            "tid": 42532,
+            "startMs": 152.9,
+            "durationMs": 119.1,
+            "overlapMs": 119.1
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 51,
+          "DrawFrame": 5,
+          "DroppedFrame": 37,
+          "RasterTask": 31,
+          "gpuDisplayDrawAndSwap": 6
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 9,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 154.9,
+            "durationMs": 117.5,
+            "overlapMs": 117.5
+          },
+          "rasterFlush": {
+            "count": 29,
+            "thread": "CrGpuMain",
+            "pid": 25072,
+            "tid": 19428,
+            "startMs": 36.5,
+            "durationMs": 63.5,
+            "overlapMs": 63.5
+          },
+          "dawnWorker": {
+            "count": 9,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 25072,
+            "tid": 42532,
+            "startMs": 152.9,
+            "durationMs": 119.1,
+            "overlapMs": 119.1
+          }
+        }
+      }
+    },
+    {
+      "id": "B-noblur",
+      "condition": "B, remove backdrop filter",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "B-noblur.first-theme.trace.json.gz",
+          "sha256": "d305a8ede77207ca752f2042f428b7300a6dfd8e12aa5669a5ce822a32c7ca82"
+        },
+        "profile": {
+          "file": "B-noblur.first-theme.cpuprofile.json.gz",
+          "sha256": "ca72b0dace11204cd09d3c3943b5f10a60e155a50a2e07f8bf2f3101c5001b89"
+        },
+        "measurement": {
+          "file": "B-noblur.json",
+          "sha256": "3e43ddbf9ef2ea0fd420017dbdcd078bc7e2e92766ff4a339f2228a7a5c5ae5c"
+        }
+      },
+      "marksMs": {
+        "settings:click": 64.5,
+        "theme:click": 108,
+        "theme:applied": 112,
+        "theme:ready": 198.6,
+        "theme:frame": 221.7
+      },
+      "durationsMs": {
+        "settingsToChange": 43.5,
+        "changeToApplied": 4,
+        "appliedToReady": 86.6,
+        "readyToFrame": 23,
+        "changeToFrame": 113.7,
+        "settingsToFrame": 157.2
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 36.7,
+        "outsideMainTasksMs": 77,
+        "graphics": {
+          "BeginFrame": 19,
+          "DrawFrame": 2,
+          "DroppedFrame": 16,
+          "RasterTask": 13,
+          "gpuDisplayDrawAndSwap": 3
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 5,
+            "thread": "CrGpuMain",
+            "pid": 64040,
+            "tid": 45248,
+            "startMs": 92.1,
+            "durationMs": 14.7,
+            "overlapMs": 14.7
+          },
+          "rasterFlush": {
+            "count": 25,
+            "thread": "CrGpuMain",
+            "pid": 64040,
+            "tid": 45248,
+            "startMs": -13.2,
+            "durationMs": 60.1,
+            "overlapMs": 46.9
+          },
+          "dawnWorker": {
+            "count": 5,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 64040,
+            "tid": 12988,
+            "startMs": -7.7,
+            "durationMs": 54.3,
+            "overlapMs": 46.6
+          }
+        },
+        "jsProfile": {
+          "samples": 135,
+          "idleSamples": 50,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 7,
+          "DrawFrame": 2,
+          "DroppedFrame": 2,
+          "RasterTask": 17,
+          "gpuDisplayDrawAndSwap": 1
+        },
+        "gpu": {
+          "finishPaintRenderPass": null,
+          "rasterFlush": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 64040,
+            "tid": 45248,
+            "startMs": 30.3,
+            "durationMs": 60.1,
+            "overlapMs": 13.2
+          },
+          "dawnWorker": {
+            "count": 4,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 64040,
+            "tid": 36092,
+            "startMs": 32.1,
+            "durationMs": 35.4,
+            "overlapMs": 11.4
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 26,
+          "DrawFrame": 4,
+          "DroppedFrame": 18,
+          "RasterTask": 30,
+          "gpuDisplayDrawAndSwap": 4
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 5,
+            "thread": "CrGpuMain",
+            "pid": 64040,
+            "tid": 45248,
+            "startMs": 135.5,
+            "durationMs": 14.7,
+            "overlapMs": 14.7
+          },
+          "rasterFlush": {
+            "count": 25,
+            "thread": "CrGpuMain",
+            "pid": 64040,
+            "tid": 45248,
+            "startMs": 30.3,
+            "durationMs": 60.1,
+            "overlapMs": 60.1
+          },
+          "dawnWorker": {
+            "count": 6,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 64040,
+            "tid": 12988,
+            "startMs": 35.8,
+            "durationMs": 54.3,
+            "overlapMs": 54.3
+          }
+        }
+      }
+    },
+    {
+      "id": "B-fade-dialog",
+      "condition": "B, remove backdrop filter + opacity-only content entrance",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur",
+        "--fade-dialog"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "B-fade-dialog.first-theme.trace.json.gz",
+          "sha256": "d3d895b19eb8da4154f17207c567b150eede40837b730c461c5700f73a2448a2"
+        },
+        "profile": {
+          "file": "B-fade-dialog.first-theme.cpuprofile.json.gz",
+          "sha256": "77b3a6844eb64c34c7ba6baf5907d64f9d7810049ef3bd5f984643aceeb51590"
+        },
+        "measurement": {
+          "file": "B-fade-dialog.json",
+          "sha256": "7182a2410fac2f1ae72148275389ac9bf4aa995c54653a7a122d65bed517b692"
+        }
+      },
+      "marksMs": {
+        "settings:click": 28.4,
+        "theme:click": 76.3,
+        "theme:applied": 80,
+        "theme:ready": 137.4,
+        "theme:frame": 148
+      },
+      "durationsMs": {
+        "settingsToChange": 47.9,
+        "changeToApplied": 3.6,
+        "appliedToReady": 57.4,
+        "readyToFrame": 10.5,
+        "changeToFrame": 71.6,
+        "settingsToFrame": 119.5
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 26.9,
+        "outsideMainTasksMs": 44.7,
+        "graphics": {
+          "BeginFrame": 13,
+          "DrawFrame": 2,
+          "DroppedFrame": 10,
+          "RasterTask": 3,
+          "gpuDisplayDrawAndSwap": 3
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 7,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 60.5,
+            "durationMs": 0.2,
+            "overlapMs": 0.2
+          },
+          "rasterFlush": {
+            "count": 18,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 18.9,
+            "durationMs": 37.3,
+            "overlapMs": 37.3
+          },
+          "dawnWorker": {
+            "count": 2,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 39740,
+            "tid": 36420,
+            "startMs": 19.9,
+            "durationMs": 36.3,
+            "overlapMs": 36.3
+          }
+        },
+        "jsProfile": {
+          "samples": 77,
+          "idleSamples": 29,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 7,
+          "DrawFrame": 3,
+          "DroppedFrame": 5,
+          "RasterTask": 17,
+          "gpuDisplayDrawAndSwap": 2
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 31.1,
+            "durationMs": 0,
+            "overlapMs": 0
+          },
+          "rasterFlush": {
+            "count": 2,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 32.9,
+            "durationMs": 33,
+            "overlapMs": 15
+          },
+          "dawnWorker": {
+            "count": 2,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 39740,
+            "tid": 39360,
+            "startMs": 35.3,
+            "durationMs": 30.1,
+            "overlapMs": 12.6
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 20,
+          "DrawFrame": 5,
+          "DroppedFrame": 15,
+          "RasterTask": 20,
+          "gpuDisplayDrawAndSwap": 5
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 8,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 108.4,
+            "durationMs": 0.2,
+            "overlapMs": 0.2
+          },
+          "rasterFlush": {
+            "count": 19,
+            "thread": "CrGpuMain",
+            "pid": 39740,
+            "tid": 42324,
+            "startMs": 66.8,
+            "durationMs": 37.3,
+            "overlapMs": 37.3
+          },
+          "dawnWorker": {
+            "count": 3,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 39740,
+            "tid": 36420,
+            "startMs": 67.9,
+            "durationMs": 36.3,
+            "overlapMs": 36.3
+          }
+        }
+      }
+    },
+    {
+      "id": "B-static-scrim",
+      "condition": "B, remove backdrop filter + disable scrim entrance; original content entrance",
+      "options": [
+        "--quiet-host",
+        "--short-setup",
+        "--trace",
+        "--no-blur",
+        "--static-scrim"
+      ],
+      "inputs": {
+        "trace": {
+          "file": "B-static-scrim.first-theme.trace.json.gz",
+          "sha256": "6e40f294de3023a4f7a55f70374e552540012fea29afa2cfbdda05b2da4efb34"
+        },
+        "profile": {
+          "file": "B-static-scrim.first-theme.cpuprofile.json.gz",
+          "sha256": "e6ee2de898dac77a4fe122fcd7f78e3107a802d21778e6f6ad293060a51dbb0a"
+        },
+        "measurement": {
+          "file": "B-static-scrim.json",
+          "sha256": "49fef3da0185e998d02f14855672c69d8e7a389bf90df3ca54182df373ba91e1"
+        }
+      },
+      "marksMs": {
+        "settings:click": 25.6,
+        "theme:click": 71.6,
+        "theme:applied": 74.8,
+        "theme:ready": 172.5,
+        "theme:frame": 191.7
+      },
+      "durationsMs": {
+        "settingsToChange": 46,
+        "changeToApplied": 3.2,
+        "appliedToReady": 97.8,
+        "readyToFrame": 19.2,
+        "changeToFrame": 120.1,
+        "settingsToFrame": 166.1
+      },
+      "changeToFrame": {
+        "rendererMainTaskMs": 23.8,
+        "outsideMainTasksMs": 96.3,
+        "graphics": {
+          "BeginFrame": 20,
+          "DrawFrame": 1,
+          "DroppedFrame": 18,
+          "RasterTask": 13,
+          "gpuDisplayDrawAndSwap": 2
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 3,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": 99.7,
+            "durationMs": 15.9,
+            "overlapMs": 15.9
+          },
+          "rasterFlush": {
+            "count": 15,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": -15,
+            "durationMs": 64.5,
+            "overlapMs": 49.5
+          },
+          "dawnWorker": {
+            "count": 5,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 2468,
+            "tid": 54716,
+            "startMs": -9.5,
+            "durationMs": 58.6,
+            "overlapMs": 49
+          }
+        },
+        "jsProfile": {
+          "samples": 107,
+          "idleSamples": 62,
+          "coversCapture": true
+        }
+      },
+      "settingsToChange": {
+        "graphics": {
+          "BeginFrame": 7,
+          "DrawFrame": 3,
+          "DroppedFrame": 5,
+          "RasterTask": 18,
+          "gpuDisplayDrawAndSwap": 2
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 1,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": 0.5,
+            "durationMs": 0,
+            "overlapMs": 0
+          },
+          "rasterFlush": {
+            "count": 2,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": 31,
+            "durationMs": 64.5,
+            "overlapMs": 15
+          },
+          "dawnWorker": {
+            "count": 4,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 2468,
+            "tid": 5440,
+            "startMs": 32.6,
+            "durationMs": 36.4,
+            "overlapMs": 13.4
+          }
+        }
+      },
+      "settingsToFrame": {
+        "graphics": {
+          "BeginFrame": 27,
+          "DrawFrame": 4,
+          "DroppedFrame": 23,
+          "RasterTask": 31,
+          "gpuDisplayDrawAndSwap": 4
+        },
+        "gpu": {
+          "finishPaintRenderPass": {
+            "count": 4,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": 145.7,
+            "durationMs": 15.9,
+            "overlapMs": 15.9
+          },
+          "rasterFlush": {
+            "count": 16,
+            "thread": "CrGpuMain",
+            "pid": 2468,
+            "tid": 24596,
+            "startMs": 31,
+            "durationMs": 64.5,
+            "overlapMs": 64.5
+          },
+          "dawnWorker": {
+            "count": 6,
+            "thread": "ThreadPoolForegroundWorker",
+            "pid": 2468,
+            "tid": 54716,
+            "startMs": 36.5,
+            "durationMs": 58.6,
+            "overlapMs": 58.6
+          }
+        }
+      }
+    }
+  ],
+  "host": {
+    "os": "10.0.26200",
+    "totalMemoryBytes": 33903472640,
+    "logicalProcessors": 16,
+    "webview2": "158.0.4370.45",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Ti SUPER (0x00002705) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1088)",
+    "viewport": [
+      1920,
+      1032,
+      2
+    ],
+    "fixtureBytes": 28590
+  }
+}

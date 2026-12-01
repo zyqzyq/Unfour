@@ -1,12 +1,20 @@
 import type { OnMount } from "@monaco-editor/react";
 
-export function configureEditorThemes(
-  monaco: { editor: Pick<Parameters<OnMount>[1]["editor"], "defineTheme" | "setTheme"> },
-  theme: "dark" | "light",
-) {
+type MonacoThemes = Pick<Parameters<OnMount>[1]["editor"], "defineTheme" | "setTheme">;
+const registered = new WeakSet<MonacoThemes>();
+
+export function configureEditorThemes(monaco: { editor: MonacoThemes }, theme?: "dark" | "light") {
+  if (!registered.has(monaco.editor)) {
+    registerPalettes(monaco.editor);
+    registered.add(monaco.editor);
+  }
+  if (theme) monaco.editor.setTheme(`unfour-${theme}`);
+}
+
+function registerPalettes(editor: MonacoThemes) {
   // Monaco needs concrete colors. Keep both named themes aligned with styles/*.css
   // so already-mounted API and SQL editors can switch without remounting.
-  monaco.editor.defineTheme("unfour-dark", {
+  editor.defineTheme("unfour-dark", {
     base: "vs-dark",
     inherit: true,
     rules: [
@@ -51,7 +59,7 @@ export function configureEditorThemes(
       "scrollbarSlider.activeBackground": "#70798dcc",
     },
   });
-  monaco.editor.defineTheme("unfour-light", {
+  editor.defineTheme("unfour-light", {
     base: "vs",
     inherit: true,
     rules: [
@@ -96,5 +104,4 @@ export function configureEditorThemes(
       "scrollbarSlider.activeBackground": "#969da9cc",
     },
   });
-  monaco.editor.setTheme(`unfour-${theme}`);
 }

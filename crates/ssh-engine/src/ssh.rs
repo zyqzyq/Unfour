@@ -138,6 +138,8 @@ struct SshSessionState {
     pending_output: String,
     #[cfg(feature = "ssh-native")]
     history_flush_running: bool,
+    #[cfg(feature = "ssh-native")]
+    history_writer: Arc<tokio::sync::Mutex<()>>,
     intentional_close: bool,
     #[cfg(feature = "ssh-native")]
     native_handle: Option<NativeSshHandle>,

@@ -1,21 +1,28 @@
 import { useEffect, useState } from "react";
-import type { FlowRun, FlowStepRun } from "@unfour/command-client";
+import type { FlowRun } from "@unfour/command-client";
 import { Button, Select, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
 
-export function RunView({ run, cancel, selectedStep, onSelectStep, onEditStep, editableStepIds = [] }: { run: FlowRun; cancel?: () => void; selectedStep?: string | null; onSelectStep?: (id: string) => void; onEditStep?: (id: string) => void; editableStepIds?: string[] }) {
-  const { t } = useI18n();
+function LiveElapsed({ startedAt, durationMs }: { startedAt: string; durationMs: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (run.status !== "running") return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [run.status]);
-  function elapsed(step: FlowStepRun) {
-    if (step.status !== "running" || !step.startedAt) return step.durationMs;
-    const start = Date.parse(step.startedAt);
-    return Number.isFinite(start) ? Math.max(step.durationMs, now - start, 0) : step.durationMs;
-  }
+    let timer: ReturnType<typeof setInterval>;
+    function sync() {
+      clearInterval(timer);
+      if (document.visibilityState === "hidden") return;
+      setNow(Date.now());
+      timer = setInterval(() => setNow(Date.now()), 250);
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", sync); };
+  }, []);
+  const start = Date.parse(startedAt);
+  return Number.isFinite(start) ? Math.max(durationMs, now - start, 0) : durationMs;
+}
+
+export function RunView({ active = true, run, cancel, selectedStep, onSelectStep, onEditStep, editableStepIds = [] }: { active?: boolean; run: FlowRun; cancel?: () => void; selectedStep?: string | null; onSelectStep?: (id: string) => void; onEditStep?: (id: string) => void; editableStepIds?: string[] }) {
+  const { t } = useI18n();
   return <section className="flow-run-view space-y-3 break-words">
     <div className="flex items-center gap-2 rounded-[var(--u-radius-md)] bg-[var(--u-color-surface-subtle)] p-3">
       <strong>{t(`flow.status.${flowDisplayStatus(run)}`)}</strong>
@@ -39,7 +46,8 @@ export function RunView({ run, cancel, selectedStep, onSelectStep, onEditStep, e
       const latestError = [...step.attempts].reverse().find((attempt) => attempt.error);
       return <details key={step.stepId} className="flow-run-step" open={selectedStep !== undefined || ["running", "failed", "timedOut", "interrupted"].includes(step.status)}>
         <summary className="cursor-pointer">
-          {run.definition.steps.find((s) => s.id === step.stepId)?.name} · {t(`flow.status.${flowDisplayStatus(step)}`)} · {t("flow.elapsed")}: {elapsed(step)} ms · {step.attempts.length} {t("flow.attempts")}
+          {run.definition.steps.find((s) => s.id === step.stepId)?.name} · {t(`flow.status.${flowDisplayStatus(step)}`)} · {t("flow.elapsed")}: {active && run.status === "running" && step.status === "running" && step.startedAt
+            ? <LiveElapsed startedAt={step.startedAt} durationMs={step.durationMs} /> : step.durationMs} ms · {step.attempts.length} {t("flow.attempts")}
         </summary>
         {onEditStep && (editableStepIds.includes(step.stepId)
           ? <Button size="sm" variant="secondary" onClick={() => onEditStep(step.stepId)}>{t("flow.editStep")}</Button>

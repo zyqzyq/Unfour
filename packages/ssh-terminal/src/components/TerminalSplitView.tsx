@@ -7,7 +7,7 @@ import type {
 import { Button, ConnectionStatus, SplitPane, cn, useI18n } from "@unfour/ui";
 import { shouldRenderTerminalPane, terminalSessionStatus, terminalSessionStatusLabel } from "../model/terminal-session-status";
 import type { TerminalSplitMode } from "../model/types";
-import { TerminalPane } from "./TerminalPane";
+import { LazyTerminalPane } from "./LazyTerminalPane";
 
 export type TerminalPaneModel = {
   connection?: SshConnection | null;
@@ -129,7 +129,7 @@ function PaneShell({
           </Button>
         </div>
       ) : (
-        <TerminalPane
+        <LazyTerminalPane
           active={active}
           events={events}
           focusRequest={focusRequest}

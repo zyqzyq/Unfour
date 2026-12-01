@@ -1,7 +1,7 @@
 use super::*;
 use tokio::net::TcpListener;
 
-async fn fixture_server(
+pub(super) async fn fixture_server(
     mut server: Server,
 ) -> (std::net::SocketAddr, String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

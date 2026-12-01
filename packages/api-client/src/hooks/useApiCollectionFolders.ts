@@ -12,6 +12,7 @@ import {
   type ApiCollectionFolder,
 } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 
 export function useApiCollectionFolders(workspaceId: string) {
   const queryClient = useQueryClient();
@@ -21,6 +22,7 @@ export function useApiCollectionFolders(workspaceId: string) {
     enabled: Boolean(workspaceId),
     queryKey: ["api-collection-folders", workspaceId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["api-folders"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listApiCollectionFolders(workspaceId),
   });
 

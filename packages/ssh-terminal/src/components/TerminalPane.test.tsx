@@ -12,6 +12,7 @@ import {
   temporaryResizeMock,
 } from "./terminal-pane-test-harness";
 import { TerminalPane } from "./TerminalPane";
+import { LazyTerminalPane } from "./LazyTerminalPane";
 
 describe("TerminalPane focus", () => {
   beforeEach(() => {
@@ -65,6 +66,23 @@ describe("TerminalPane focus", () => {
 
 describe("TerminalPane", () => {
   beforeEach(resetTerminalMocks);
+
+  it("opens xterm on first visibility and replays hidden output once on the same pane", async () => {
+    const event = { sessionId: session.sessionId, kind: "output" as const, data: "first", createdAt: "" };
+    const tail = { ...event, data: "second" };
+    const view = (active: boolean, events = [event]) => <LazyTerminalPane active={active} paintActive={active} events={events} session={session} />;
+    const mounted = render(view(false));
+    expect(terminalState.dataHandlers).toHaveLength(0);
+    mounted.rerender(view(true));
+    await waitFor(() => expect(terminalState.writes).toEqual(["first"]));
+    const input = terminalState.inputElement;
+    mounted.rerender(view(false, [event, tail]));
+    expect(terminalState.writes).toEqual(["first"]);
+    mounted.rerender(view(true, [event, tail]));
+    expect(terminalState.inputElement).toBe(input);
+    expect(terminalState.dataHandlers).toHaveLength(1);
+    expect(terminalState.writes).toEqual(["first", "second"]);
+  });
 
   it.each(["task", "unmount"])("drops queued temporary keystrokes after %s invalidates manual input", async (change) => {
     let finish!: () => void;

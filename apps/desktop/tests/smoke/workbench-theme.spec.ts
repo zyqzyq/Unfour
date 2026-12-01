@@ -33,7 +33,41 @@ async function expectEditorFocus(page: Page) {
 
 async function changeTheme(page: Page, theme: Appearance) {
   await page.locator(".app-shell > header").getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("dialog").getByRole("combobox", { name: "Theme", exact: true }).selectOption(theme);
+  const overlay = page.locator(".u-dialog-overlay");
+  await expect(overlay).toHaveCSS("backdrop-filter", "none");
+  await expect(overlay).toHaveCSS("background-color", await resolvedColor(page, "--u-color-overlay"));
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveCSS("animation-name", "fade-in");
+  await expect(dialog).toHaveCSS("animation-duration", "0.2s");
+  const [paint] = await Promise.all([
+    page.evaluate(() => new Promise<{ started: string[]; moduleFill: string; selectFill: string }>((resolve) => {
+      document.addEventListener("change", (event) => {
+        const select = event.target as HTMLSelectElement;
+        // A recently deselected module can still be fading to transparent.
+        // Its unchanged endpoint allows Chromium to keep that transition alive.
+        const alreadyRunning = new Set(document.getAnimations());
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          requestAnimationFrame(() => {
+            const started: string[] = [];
+            for (const animation of document.getAnimations()) {
+              if (alreadyRunning.has(animation) || !(animation instanceof CSSTransition) ||
+                !animation.transitionProperty.endsWith("color")) continue;
+              const control = (animation.effect as KeyframeEffect).target?.closest("button, input, select");
+              if (control) started.push(`${control.getAttribute("aria-label") || control.tagName}: ${animation.transitionProperty}`);
+            }
+            const activeModule = document.querySelector('.u-module-button[aria-current="page"]')!;
+            resolve({ started, moduleFill: getComputedStyle(activeModule).backgroundColor, selectFill: getComputedStyle(select).backgroundColor });
+          });
+        });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      }, { capture: true, once: true });
+    })),
+    page.getByRole("dialog").getByRole("combobox", { name: "Theme", exact: true }).selectOption(theme),
+  ]);
+  expect(paint.started).toEqual([]);
+  expect(paint.moduleFill).toBe(await resolvedColor(page, "--u-color-primary-soft"));
+  expect(paint.selectFill).toBe(await resolvedColor(page, "--u-color-canvas"));
   await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }

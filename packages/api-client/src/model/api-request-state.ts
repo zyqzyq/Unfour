@@ -120,25 +120,33 @@ export const apiRequestStateTone: Record<ApiRequestState, "neutral" | "green" | 
     timeout: "amber",
   };
 
-export function formatResponseBody(body?: string) {
-  if (!body) {
-    return "";
-  }
-
+function prettyJson(body: string): string | undefined {
   try {
     return JSON.stringify(JSON.parse(body), null, 2);
   } catch {
-    return body;
+    return undefined;
   }
 }
 
+export function formatResponseBody(body = "") {
+  return body ? prettyJson(body) ?? body : "";
+}
+
+function isJsonContainerCandidate(value: string) {
+  const trimmed = value.trimStart();
+  return trimmed.startsWith("{") || trimmed.startsWith("[");
+}
+
+export function formattedResponseJson(body: string) {
+  return isJsonContainerCandidate(body) ? prettyJson(body) : undefined;
+}
+
 export function looksLikeJson(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("["))) {
+  if (!isJsonContainerCandidate(value)) {
     return false;
   }
   try {
-    JSON.parse(trimmed);
+    JSON.parse(value.trim());
     return true;
   } catch {
     return false;

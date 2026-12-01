@@ -1,12 +1,36 @@
 import { responseStateLabel } from "./response-tab-helpers";
-import { useState, type ReactNode } from "react";
-import Editor from "@monaco-editor/react";
+import { useMemo, useState, type ReactNode } from "react";
+import Editor, { type EditorProps, type OnMount } from "@monaco-editor/react";
 import { AlertCircle, CheckCircle2, Loader2, WifiOff } from "lucide-react";
 import { configureEditorThemes, Badge, Button, EmptyState, cn, useI18n, useTheme } from "@unfour/ui";
 import type { ApiExecutedRequestSnapshot, ApiResponse, KeyValue, ScriptExecutionResult } from "@unfour/command-client";
 import { formatByteSize } from "../request-utils";
-import { formatResponseBody, looksLikeJson } from "../model/api-request-state";
+import { formattedResponseJson } from "../model/api-request-state";
 import { deriveTabResponseState, type ApiRequestTab } from "../model/request-tabs";
+
+const responseEditorOptions: EditorProps["options"] = {
+  automaticLayout: false,
+  fontSize: 13,
+  padding: { top: 12, bottom: 12 },
+  minimap: { enabled: false },
+  readOnly: true,
+  scrollBeyondLastLine: false,
+  wordWrap: "on",
+};
+
+function observeResponseEditorLayout(editor: Parameters<OnMount>[0]) {
+  let { width, height } = editor.getLayoutInfo();
+  const observer = new ResizeObserver(([entry]) => {
+    const size = entry.contentRect;
+    // Retain wrapping and scroll position while the workspace panel is hidden.
+    if (size.width <= 0 || size.height <= 0 || (size.width === width && size.height === height)) return;
+    width = size.width;
+    height = size.height;
+    editor.layout({ width, height }, true);
+  });
+  observer.observe(editor.getContainerDomNode());
+  editor.onDidDispose(() => observer.disconnect());
+}
 
 /** Keep diagnostic views selected while making send failures actionable. */
 export function ResponseSendNotice({ tab, canRetry, onRetry }: {
@@ -75,15 +99,20 @@ export function ResponseStatus({
 }
 
 export function ResponseBodyView({
+  bodyBytes,
   onOpenAuthSettings,
   response,
 }: {
+  bodyBytes: number;
   onOpenAuthSettings: () => void;
   response: ApiResponse | null;
 }) {
   const { t } = useI18n();
   const { theme } = useTheme();
   const [mode, setMode] = useState<"pretty" | "raw">("pretty");
+  const body = response?.body ?? "";
+  const shouldFormat = mode === "pretty" || (response?.status ?? 0) >= 400;
+  const formatted = useMemo(() => shouldFormat ? formattedResponseJson(body) : undefined, [body, shouldFormat]);
 
   if (!response) {
     return null;
@@ -91,8 +120,7 @@ export function ResponseBodyView({
 
   if (response.status >= 400) {
     const isAuthError = response.status === 401 || response.status === 403;
-    const body = response.body.trim();
-    const displayBody = looksLikeJson(body) ? formatResponseBody(body) : body;
+    const displayBody = formatted ?? body.trim();
 
     return (
       <ResponsePaneState
@@ -101,7 +129,7 @@ export function ResponseBodyView({
         title={isAuthError ? t("api.response.rejectedTitle") : t("api.response.httpErrorTitle", { status: response.status })}
         tone="error"
       >
-        {body && (
+        {displayBody && (
           <pre className="max-h-60 w-full max-w-3xl overflow-auto whitespace-pre-wrap break-words rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-canvas)] px-3 py-2 text-left font-mono text-[12px] leading-5 text-[var(--u-color-text-muted)]">
             {displayBody}
           </pre>
@@ -128,17 +156,12 @@ export function ResponseBodyView({
     );
   }
 
-  const bodySize = new TextEncoder().encode(response.body).length;
-  const isJson = looksLikeJson(response.body);
-  const displayBody =
-    mode === "pretty" && isJson ? formatResponseBody(response.body) : response.body;
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-[38px] shrink-0 items-center justify-between border-b border-[var(--u-color-border)] bg-[var(--u-color-surface)] px-3 py-1 text-[11px] text-[var(--u-color-text-muted)]">
         <span>
-          {bodySize > 100_000
-            ? t("api.response.longBody", { size: formatByteSize(bodySize) })
+          {bodyBytes > 100_000
+            ? t("api.response.longBody", { size: formatByteSize(bodyBytes) })
             : t("api.response.tabs.body")}
         </span>
         <div className="flex gap-0.5 overflow-hidden rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-bg)] p-0.5">
@@ -162,18 +185,12 @@ export function ResponseBodyView({
       </div>
       <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
         <Editor
-          beforeMount={(monaco) => configureEditorThemes(monaco, theme)}
-          defaultLanguage={isJson && mode === "pretty" ? "json" : "plaintext"}
-          options={{
-            fontSize: 13,
-            padding: { top: 12, bottom: 12 },
-            minimap: { enabled: false },
-            readOnly: true,
-            scrollBeyondLastLine: false,
-            wordWrap: "on",
-          }}
+          beforeMount={configureEditorThemes}
+          language={formatted === undefined ? "plaintext" : "json"}
+          onMount={observeResponseEditorLayout}
+          options={responseEditorOptions}
           theme={theme === "dark" ? "unfour-dark" : "unfour-light"}
-          value={displayBody}
+          value={formatted ?? body}
         />
       </div>
     </div>
@@ -357,13 +374,12 @@ export function KeyValueReadout({
   );
 }
 
-export function ResponseTiming({ response }: { response: ApiResponse | null }) {
+export function ResponseTiming({ bodyBytes, response }: { bodyBytes: number; response: ApiResponse | null }) {
   const { t } = useI18n();
 
   if (!response) {
     return <EmptyState className="m-3">{t("api.response.noTiming")}</EmptyState>;
   }
-  const bodyBytes = new TextEncoder().encode(response.body).length;
   const timing = response.terminalTiming;
   const ms = (value: number | null) => value === null ? "—" : `${value} ms`;
   return (

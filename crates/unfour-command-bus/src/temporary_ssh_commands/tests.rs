@@ -7,6 +7,8 @@ mod curl;
 #[path = "../../examples/bastion_fixture/raw_terminal.rs"]
 mod raw_terminal;
 mod task;
+#[cfg(target_has_atomic = "64")]
+mod terminal_idle;
 mod zmodem;
 
 #[derive(Clone, Default)]

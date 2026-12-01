@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import {
   listApiHistory,
   listSavedApiRequests,
@@ -15,6 +16,7 @@ export function useApiCollectionTreeData(
     enabled: Boolean(workspaceId),
     queryKey: ["api-saved", workspaceId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["api-requests"] },
+    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
     queryFn: () => listSavedApiRequests(workspaceId),
   });
   const historyQuery = useQuery({

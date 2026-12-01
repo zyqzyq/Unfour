@@ -35,7 +35,9 @@ it("polls only affected definition queries; unchanged clocks cause no business r
   const view = mount(); await tick();
   const count = view.read.mock.calls.length;
   const otherCount = view.other.mock.calls.length;
+  const scans = vi.spyOn(view.client.getQueryCache(), "findAll");
   await tick(2_000);
+  expect(scans).toHaveBeenCalledTimes(1);
   expect(view.read).toHaveBeenCalledTimes(count);
   view.read.mockResolvedValue("MCP changed child only");
   vi.mocked(commands.readLocalDataVersions).mockResolvedValue([version("2")]);

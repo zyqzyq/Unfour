@@ -89,6 +89,7 @@ impl SshService {
             command_line: SshCommandLineTracker::new(),
             pending_output: prelude,
             history_flush_running: false,
+            history_writer: Default::default(),
             intentional_close: false,
             native_handle: Some(native_handle.clone()),
             cancel_tx: Some(cancel_tx),

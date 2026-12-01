@@ -1,7 +1,23 @@
 import type { Theme, ThemeMode } from "./theme-context";
 
+let transitionFrame: number | undefined;
+
 export function applyTheme(theme: Theme) {
-  globalThis.document?.documentElement.setAttribute("data-theme", theme);
+  const root = globalThis.document?.documentElement;
+  if (!root || root.dataset.theme === theme) return;
+  if (root.dataset.theme && typeof requestAnimationFrame === "function") {
+    // A palette swap changes every control at once. Resume hover/focus
+    // transitions after the new palette has had a frame to paint.
+    root.dataset.themeChanging = "";
+    if (transitionFrame !== undefined) cancelAnimationFrame(transitionFrame);
+    transitionFrame = requestAnimationFrame(() => {
+      transitionFrame = requestAnimationFrame(() => {
+        delete root.dataset.themeChanging;
+        transitionFrame = undefined;
+      });
+    });
+  }
+  root.dataset.theme = theme;
 }
 
 /**

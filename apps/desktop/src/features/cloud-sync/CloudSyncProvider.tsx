@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { hasActiveEntitlement, CLOUD_SYNC_ENTITLEMENT } from "../account/accountEntitlement";
 import { useAccount } from "../account/useAccount";
 import {
@@ -16,6 +17,7 @@ import {
 import type { AccountStateSnapshot } from "../account/accountTypes";
 import type { CloudSyncStatus, SyncWorkspaceTarget } from "./syncTypes";
 import { CloudSyncContext } from "./useCloudSync";
+import { pollVisibleStatus } from "./pollVisibleStatus";
 
 function retryBlockCode(snapshot: AccountStateSnapshot | null | undefined): string | null {
   if (!snapshot) return "cloud_sync_account_changed";
@@ -65,11 +67,14 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const [cloudWorkspaceDialogOpen, setCloudWorkspaceDialogOpen] = useState(false);
   const [wasAvailable, setWasAvailable] = useState(available);
   const requestId = useRef(0);
+  const fetching = useRef(false);
+  const refreshOnReturn = useRef(false);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
-  const refreshNow = useCallback(async () => {
+  const refreshStatus = useCallback(async (background: boolean) => {
     if (!available) {
       requestId.current += 1;
+      fetching.current = false;
       setStatuses(new Map());
       setWorkspaceErrors(new Map());
       setGlobalEnabledState(false);
@@ -77,9 +82,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    if (background && fetching.current) return;
     const currentRequest = ++requestId.current;
-    setLoading(true);
-    setRequestErrorCode(null);
+    fetching.current = true;
+    if (!background) {
+      setLoading(true);
+      setRequestErrorCode(null);
+    }
     setRetryErrorCode(null);
     try {
       const [workspaceState, enabled] = await Promise.all([
@@ -106,31 +115,46 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         workspaceState.workspaces.forEach((workspace) => {
           const current = successful.get(workspace.id);
           const prior = previous.get(workspace.id);
-          if (current) next.set(workspace.id, current);
+          if (current) next.set(workspace.id, replaceEqualDeep(prior, current));
           else if (prior) next.set(workspace.id, prior);
         });
-        return next;
+        return shareUnchangedMap(previous, next);
       });
-      setWorkspaceErrors(errors);
+      setWorkspaceErrors((previous) => shareUnchangedMap(previous, errors));
       setGlobalEnabledState(enabled);
       setRequestErrorCode(null);
     } catch (error) {
       if (currentRequest === requestId.current) setRequestErrorCode(syncErrorCode(error));
     } finally {
-      if (currentRequest === requestId.current) setLoading(false);
+      if (currentRequest === requestId.current) {
+        fetching.current = false;
+        setLoading(false);
+        if (refreshOnReturn.current) {
+          refreshOnReturn.current = false;
+          if (document.visibilityState !== "hidden") refresh();
+        }
+      }
     }
-  }, [available]);
+  }, [available, refresh]);
+  const refreshNow = useCallback(() => refreshStatus(false), [refreshStatus]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- external status fetch owns its pending state; availability loss also invalidates in-flight results
-    void refreshNow();
-    return () => { requestId.current += 1; };
-  }, [refreshNow, revision]);
+    if (!available || document.visibilityState !== "hidden") void refreshNow();
+    return () => {
+      requestId.current += 1;
+      fetching.current = false;
+      refreshOnReturn.current = false;
+    };
+  }, [available, refreshNow, revision]);
   useEffect(() => {
     if (!available) return;
-    const timer = window.setInterval(() => void refreshNow(), 15_000);
-    return () => window.clearInterval(timer);
-  }, [available, refreshNow]);
+    const poll = () => { void refreshStatus(true); };
+    return pollVisibleStatus(poll, () => {
+      if (fetching.current) refreshOnReturn.current = true;
+      else poll();
+    });
+  }, [available, refreshStatus]);
 
   // Reset before rendering children so revoked access cannot leave a dialog visible.
   if (wasAvailable !== available) {
@@ -251,4 +275,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     replaceDeadLetterWithRemote: (workspaceId: string, operationId: string) => runRecoveryAndRefresh(() => replaceDeadLetterWithRemote(workspaceId, operationId)),
   }), [available, cloudWorkspaceDialogOpen, detailTarget, enableTarget, errorCode, globalEnabled, hasCloudSyncCapability, loading, refresh, refreshNow, retryWorkspace, revision, runAndRefresh, runRecoveryAndRefresh, visibleStatuses, visibleWorkspaceErrors]);
   return <CloudSyncContext.Provider value={value}>{children}</CloudSyncContext.Provider>;
+}
+
+function shareUnchangedMap<T>(previous: Map<string, T>, next: Map<string, T>) {
+  if (previous.size !== next.size) return next;
+  const keys = previous.keys();
+  for (const [key, value] of next) {
+    if (keys.next().value !== key || previous.get(key) !== value) return next;
+  }
+  return previous;
 }

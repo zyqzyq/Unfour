@@ -17,7 +17,9 @@ impl SshService {
             let mut persist_interval = tokio::time::interval(PERSIST_FLUSH_INTERVAL);
             persist_interval.tick().await;
             let mut emit_interval = tokio::time::interval(EMIT_FLUSH_INTERVAL);
-            emit_interval.tick().await;
+            // A burst after a quiet period may flush immediately; missed
+            // frames must not turn into a burst of catch-up ticks.
+            emit_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             // Pending terminal output coalesced between emits (see EMIT_* docs).
             let mut emit_buffer = String::new();
             loop {
@@ -42,7 +44,7 @@ impl SshService {
                             service.spawn_flush_session_history(&session_id);
                             continue;
                         }
-                        _ = emit_interval.tick() => {
+                        _ = emit_interval.tick(), if !emit_buffer.is_empty() => {
                             // Throttled flush of coalesced output to the frontend.
                             service.flush_emit_buffer(&session_id, &mut emit_buffer);
                             continue;

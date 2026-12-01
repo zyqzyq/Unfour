@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Wand2 } from "lucide-react";
 import type { KeyValue } from "@unfour/command-client";
@@ -34,10 +34,10 @@ export function RequestBodyEditor({
   const { t } = useI18n();
   const { theme } = useTheme();
   const [formatError, setFormatError] = useState<string | null>(null);
-  const jsonError =
+  const jsonError = useMemo(() =>
     bodyMode === "raw" && rawBodyType === "json" && body.trim()
       ? getJsonError(body)
-      : null;
+      : null, [body, bodyMode, rawBodyType]);
 
   function formatJson() {
     try {
@@ -96,7 +96,7 @@ export function RequestBodyEditor({
         )}
         {bodyMode === "raw" && (
           <Editor
-            beforeMount={(monaco) => configureEditorThemes(monaco, theme)}
+            beforeMount={configureEditorThemes}
             defaultLanguage={rawBodyType === "json" ? "json" : "plaintext"}
             onChange={(value) => {
               setFormatError(null);
