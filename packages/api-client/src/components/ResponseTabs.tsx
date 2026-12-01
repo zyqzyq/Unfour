@@ -8,7 +8,7 @@ import {
   type ApiRequestTab,
 } from "../model/request-tabs";
 import type { ResponseTab } from "../model/types";
-import { CompactTabs } from "./RequestParamsTabs";
+import { CompactTabs } from "./api-tab-layout";
 import { ScriptConsoleView, ScriptTestsView } from "./ScriptResults";
 import {
   KeyValueReadout,
