@@ -1,4 +1,8 @@
 use super::*;
+use unfour_core::domain::{
+    ExternalApplyPage, ExternalVariableValue, ExternalWorkspaceVariableApply,
+    ExternalWorkspaceVariableUpsert,
+};
 
 #[tokio::test]
 async fn password_names_and_local_handles_are_redacted_even_without_secret_flag() {
@@ -73,4 +77,44 @@ async fn password_names_and_local_handles_are_redacted_even_without_secret_flag(
         serde_json::from_str::<serde_json::Value>(&payload).unwrap()["value"],
         "local"
     );
+}
+
+#[tokio::test]
+async fn external_apply_has_no_echo_and_preserves_local_secret_material() {
+    let (bus, db, workspace_id) = hooked_bus(Vec::new()).await;
+    let secret = bus
+        .workspace_variable_create(
+            workspace_id.clone(),
+            variable(None, "TOKEN", "device-value", true),
+        )
+        .await
+        .unwrap();
+    clear_outbox(&db).await;
+    bus.apply_external_page(ExternalApplyPage {
+        workspace_variables: vec![ExternalWorkspaceVariableApply::Upsert(
+            ExternalWorkspaceVariableUpsert {
+                id: secret.id.clone(),
+                workspace_id,
+                key: "TOKEN".into(),
+                value: ExternalVariableValue::PreserveLocal,
+                is_secret: true,
+                is_enabled: false,
+                description: Some("remote metadata".into()),
+                sort_order: 0,
+                created_at: secret.created_at,
+                updated_at: "2026-07-27T12:01:00Z".into(),
+            },
+        )],
+        ..ExternalApplyPage::default()
+    })
+    .await
+    .unwrap();
+    let count = outbox_len(&db).await;
+    let value: String = sqlx::query_scalar("SELECT value FROM workspace_variables WHERE id = ?1")
+        .bind(secret.id)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(count, 0);
+    assert_eq!(value, "device-value");
 }
