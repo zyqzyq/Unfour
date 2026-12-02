@@ -15,8 +15,8 @@ Unfour opens into a single workspace surface:
 
 ## Current Capabilities
 
-The current download is **v0.15.0 Standard stable**, released 2026-11-19.
-See the [published v0.15.0 Release Notes](../release/v0.15.0-release-notes.md).
+The current download is **v0.15.1 Standard stable**, released 2026-11-30.
+See the [v0.15.1 GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1).
 
 - The workspace shell is usable. API, SSH, and Database sidebars keep
   independent bounded widths and restore their own layout when switching

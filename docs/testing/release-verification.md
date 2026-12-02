@@ -1,7 +1,12 @@
 # Release Verification
 
-The latest Standard stable release is **v0.15.0**, published on **2026-11-19**.
-See the [release checklist](../release/release-checklist.md#v0150-released-status).
+The latest Standard stable release is **v0.15.1**. GitHub published it on
+2026-11-30 at 06:26:35 UTC from tag commit
+`3385e7025d8023c40f02b62a85ab1b3347dbcbfe`.
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1)
+
+The [v0.16.0 preparation record](v0.16.0-release-preparation-2026-12-02.md)
+lists local regression results and the Windows RC checks awaiting an installer.
 
 ## v0.15.0 Final Release Verification Record
 

@@ -6,7 +6,44 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
-Preparing v0.15.1 for Standard stable.
+Preparing v0.16.0 for Standard stable.
+[Candidate release notes](docs/release/v0.16.0-release-notes.md) ·
+[Preparation and RC checklist](docs/testing/v0.16.0-release-preparation-2026-12-02.md)
+
+### Added
+
+- Upload files with ZMODEM over the SSH terminal where you are already logged
+  in, including saved SSH connections and temporary bastion sessions. Drop
+  files onto an empty shell prompt, or run `rz` on the host and choose the files.
+- Reorder top-level API collections by dragging them or choosing **Move up**
+  or **Move down**. The workspace remembers the order after restart and
+  preserves it when you export and import the workspace.
+
+### Improved
+
+- Switching between desktop modules reuses recently loaded lists and editors.
+  Switching themes takes less time on the measured Windows development PC
+  (31.58 GiB RAM, 16 logical processors, WebView2). Performance on a real
+  4 GB Windows bastion over RDP still needs verification.
+  [Performance measurements](docs/testing/windows-bastion-performance-round2-2026-12-01.md)
+
+### Fixed
+
+- The API request bar shows a labeled **Save** button even in a compact window.
+- Returning to a temporary SSH terminal restores its screen, including output
+  received while viewing another module.
+- Cloud Sync shows a loading state until it reads the service setting, so
+  opening Settings no longer briefly shows syncing as paused.
+
+### Compatibility
+
+**Workspaces containing API collections export as V5, which v0.15.1 cannot
+import, and v0.16.0 continues to import V1–V4.**
+
+## [0.15.1] - 2026-11-30
+
+Standard stable release.
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1)
 
 ### Added
 
@@ -1034,7 +1071,8 @@ First public release.
 - Linux artifacts remain experimental/unverified until real-device smoke checks
   are complete.
 
-[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/zyqzyq/Unfour/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zyqzyq/Unfour/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/zyqzyq/Unfour/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/zyqzyq/Unfour/compare/v0.12.0...v0.13.0

@@ -7,8 +7,9 @@ Versioned sections record what each release shipped. Historical entries do not
 describe the latest release, and they do not change any `NOT VERIFIED` result.
 
 The latest Standard stable release is
-[v0.15.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.0), published
-on **2026-11-19**.
+[v0.15.1](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1), published
+on **2026-11-30**.
+The [v0.16.0 candidate notes](release/v0.16.0-release-notes.md) describe the next release under review.
 
 ## v0.15.0 (Published)
 
