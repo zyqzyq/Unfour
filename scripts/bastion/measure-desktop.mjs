@@ -211,24 +211,49 @@ try {
       await delay(250);
     }
   });
+  let resizeVerification;
   if (options.includes("--verify-resize")) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
-    const editor = page.locator(".monaco-editor:visible").first();
-    const initial = await editor.elementHandle();
-    const initialWidth = await initial.evaluate(el => el.clientWidth);
     const [width, height] = runtime.viewport;
+    const wideViewport = { width: 1440, height: 900 };
+    const narrowViewport = { width: 1080, height: 760 };
+    await page.setViewportSize(wideViewport);
+    const editor = page.locator(".monaco-editor:visible");
+    const original = await editor.evaluateHandle(node => node);
+    const measure = () => editor.evaluate(node => ({
+      layout: getComputedStyle(node.closest("[data-group]")).flexDirection,
+      width: node.parentElement.clientWidth, height: node.parentElement.clientHeight,
+      editorWidth: node.clientWidth, editorHeight: node.clientHeight,
+    }));
+    async function expectEditorFits() {
+      await expect(editor.locator(".view-lines")).toContainText("fixture-row-");
+      assert.ok(await editor.evaluate((node, previous) => node === previous, original), "Response editor was replaced");
+      await expect.poll(async () => {
+        const size = await measure();
+        return Math.max(Math.abs(size.width - size.editorWidth), Math.abs(size.height - size.editorHeight));
+      }).toBeLessThanOrEqual(1);
+      return measure();
+    }
+    // The 760px breakpoint applies to the split host, inside the sidebar.
+    await expect.poll(async () => (await measure()).layout).toBe("row");
+    const initial = await expectEditorFits();
     await nav.getByRole("button", { name: "Database", exact: true }).click();
     await expect(markers.Database).toBeVisible();
-    await page.setViewportSize({ width: width - 320, height: height - 100 });
+    await page.setViewportSize(narrowViewport);
     await nav.getByRole("button", { name: "API Client", exact: true }).click();
-    await expect(editor.locator(".view-lines")).toContainText("fixture-row-");
-    await expect.poll(() => initial.evaluate(el => el.clientWidth)).toBeLessThan(initialWidth);
-    await expect.poll(() => initial.evaluate(el => Math.abs(el.clientWidth - el.parentElement.clientWidth))).toBeLessThanOrEqual(1);
-    await page.setViewportSize({ width, height });
-    await expect.poll(() => initial.evaluate(el => el.clientWidth)).toBe(initialWidth);
+    await expect.poll(async () => (await measure()).layout).toBe("column");
+    const sizeChange = size => Math.max(Math.abs(size.width - initial.width), Math.abs(size.height - initial.height));
+    await expect.poll(async () => sizeChange(await measure())).toBeGreaterThan(1);
+    const resized = await expectEditorFits();
+    await page.setViewportSize(wideViewport);
+    await expect.poll(async () => (await measure()).layout).toBe(initial.layout);
+    await expect.poll(async () => sizeChange(await measure())).toBeLessThanOrEqual(1);
+    const restored = await expectEditorFits();
     await expect(page.getByText("200 OK", { exact: true })).toBeVisible();
-    await initial.dispose();
+    resizeVerification = { wideViewport, narrowViewport, initial, resized, restored };
+    await original.dispose();
+    await page.setViewportSize({ width, height });
   }
   assert.deepEqual(pageErrors, []);
   for (const { name, startMs, endMs } of scenarios) {
@@ -246,7 +271,7 @@ try {
   await writeFile(resultFile, JSON.stringify({ os: release(), totalMemoryBytes: totalmem(), processRoles, checkQuietHost, options,
     ipcDuringNavigation: diagnose ? ipcDuringNavigation : undefined,
     logicalProcessors: cpus().length, runtime, fixtureBytes: Buffer.byteLength(body), scriptsAtStartup,
-    scenarios, interactions, samples, pageErrors }, null, 2), { flag: "wx" });
+    scenarios, interactions, samples, pageErrors, resizeVerification }, null, 2), { flag: "wx" });
   console.log("Wrote desktop benchmark to " + resultFile);
 } finally {
   sampler?.kill();

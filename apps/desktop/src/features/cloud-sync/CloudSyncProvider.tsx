@@ -58,7 +58,7 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [statuses, setStatuses] = useState<Map<string, CloudSyncStatus>>(new Map());
   const [workspaceErrors, setWorkspaceErrors] = useState<Map<string, string>>(new Map());
-  const [globalEnabled, setGlobalEnabledState] = useState(false);
+  const [globalEnabled, setGlobalEnabledState] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [requestErrorCode, setRequestErrorCode] = useState<string | null>(null);
   const [retryErrorCode, setRetryErrorCode] = useState<string | null>(null);
@@ -71,13 +71,13 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const refreshOnReturn = useRef(false);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
-  const refreshStatus = useCallback(async (background: boolean) => {
+  const refreshStatus = useCallback(async function readStatus(background: boolean) {
     if (!available) {
       requestId.current += 1;
       fetching.current = false;
       setStatuses(new Map());
       setWorkspaceErrors(new Map());
-      setGlobalEnabledState(false);
+      setGlobalEnabledState(null);
       setRequestErrorCode(null);
       setLoading(false);
       return;
@@ -131,11 +131,11 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         if (refreshOnReturn.current) {
           refreshOnReturn.current = false;
-          if (document.visibilityState !== "hidden") refresh();
+          if (document.visibilityState !== "hidden") void readStatus(true);
         }
       }
     }
-  }, [available, refresh]);
+  }, [available]);
   const refreshNow = useCallback(() => refreshStatus(false), [refreshStatus]);
 
   useEffect(() => {
@@ -254,8 +254,8 @@ export function CloudSyncProvider({ children }: { children: ReactNode }) {
     available,
     hasCloudSyncCapability,
     errorCode,
-    globalEnabled: available && globalEnabled,
-    loading,
+    globalEnabled: available ? globalEnabled : null,
+    loading: loading || (available && globalEnabled === null && !errorCode),
     revision,
     statuses: visibleStatuses,
     workspaceErrors: visibleWorkspaceErrors,

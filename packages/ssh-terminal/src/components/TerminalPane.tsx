@@ -39,7 +39,7 @@ export function TerminalPane({
   events: SshSessionEvent[];
   focusRequest?: number;
   inputDisabled?: boolean;
-  /** When false (Connections hidden under Tasks), skip xterm writes/refreshes. */
+  /** Hidden panes skip layout and paint. Open temporary PTYs still parse output. */
   paintActive?: boolean;
   readOnly?: boolean;
   session: Pick<SshSessionSummary, "sessionId" | "workspaceId" | "connectionId" | "status" | "cols" | "rows" | "host" | "username"> | null;
@@ -267,21 +267,6 @@ export function TerminalPane({
     fitAddonRef.current = fitAddon;
     searchAddonRef.current = searchAddon;
 
-    // WebView2 can leave xterm paused after a pane was hidden. Disable that
-    // observer once for this terminal; `paintActive` already prevents hidden
-    // panes from consuming output/render work.
-    const resumeFrame = window.requestAnimationFrame(() => resumeTerminalRendering(terminal));
-
-    const syncFittedSize = () => {
-      fitAndSyncTerminalSize(terminal, fitAddon, lastSizeRef, (cols, rows) => {
-        const sid = sessionIdRef.current;
-        if (sid) {
-          onResizeRef.current?.(sid, cols, rows);
-        }
-      });
-    };
-    syncFittedSize();
-
     // ---------------------------------------------------------------
     // Capture keyboard input from xterm
     // ---------------------------------------------------------------
@@ -361,22 +346,9 @@ export function TerminalPane({
       }
     });
 
-    // ---------------------------------------------------------------
-    // ResizeObserver for container size changes
-    // ---------------------------------------------------------------
-    const resizeObserver =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            syncFittedSize();
-          });
-    resizeObserver?.observe(hostRef.current);
-
     return () => {
-      window.cancelAnimationFrame(resumeFrame);
       dataDisposable.dispose();
       resizeDisposable.dispose();
-      resizeObserver?.disconnect();
       terminal.dispose();
       terminalRef.current = null;
       fitAddonRef.current = null;
@@ -424,19 +396,29 @@ export function TerminalPane({
   useEffect(() => {
     const fitAddon = fitAddonRef.current;
     const terminal = terminalRef.current;
-    if (fitAddon && terminal && paintActive) {
-      const fitFrame = window.requestAnimationFrame(() => {
-        resumeTerminalRendering(terminal);
-        fitAndSyncTerminalSize(terminal, fitAddon, lastSizeRef, (cols, rows) => {
-          const sid = sessionIdRef.current;
-          if (sid) {
-            onResizeRef.current?.(sid, cols, rows);
-          }
-        });
-        terminal.refresh(0, terminal.rows - 1);
+    const host = hostRef.current;
+    if (!fitAddon || !terminal || !host) return;
+    setTerminalPainting(terminal, paintActive);
+    if (!paintActive) return;
+
+    const fit = () => {
+      fitAndSyncTerminalSize(terminal, fitAddon, lastSizeRef, (cols, rows) => {
+        const sid = sessionIdRef.current;
+        if (sid) onResizeRef.current?.(sid, cols, rows);
       });
-      return () => window.cancelAnimationFrame(fitFrame);
-    }
+    };
+    // Parse the first backlog at the visible pane's actual grid size.
+    if (!lastSizeRef.current) fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(host);
+    const fitFrame = window.requestAnimationFrame(() => {
+      fit();
+      terminal.refresh(0, terminal.rows - 1);
+    });
+    return () => {
+      observer?.disconnect();
+      window.cancelAnimationFrame(fitFrame);
+    };
   }, [active, inputDisabled, paintActive, readOnly, session?.cols, session?.rows, session?.sessionId]);
 
   // ------------------------------------------------------------------
@@ -445,7 +427,7 @@ export function TerminalPane({
 
   useEffect(() => {
     const terminal = terminalRef.current;
-    if (!terminal || !paintActive) {
+    if (!terminal || (!temporary && !paintActive)) {
       return;
     }
 
@@ -519,7 +501,9 @@ export function TerminalPane({
       : -1;
     // Cursor can disappear while Connections is hidden under Tasks and the
     // bounded store prunes the paused tip — reset and replay the retained tail.
-    if (lastRenderedIndex < 0 && lastRenderedEventRef.current) {
+    // Temporary output is an append-only destructive drain. If a single
+    // batch evicts the previous tip, every retained event is new to xterm.
+    if (!temporary && lastRenderedIndex < 0 && lastRenderedEventRef.current) {
       terminal.reset();
       renderedEmptyStateRef.current = false;
     }
@@ -542,7 +526,7 @@ export function TerminalPane({
       terminal.write(writeBatch);
       // Output can change the prompt context (secret prompt, REPL, alternate
       // buffer) — re-evaluate whether suggestions may stay open.
-      refreshSuggestions();
+      if (paintActive) refreshSuggestions();
     }
     lastRenderedEventRef.current = events[events.length - 1] ?? null;
   }, [events, paintActive, refreshSuggestions, session, temporary]);
@@ -594,16 +578,10 @@ export function TerminalPane({
   </>;
 }
 
-// xterm v6 gates ALL rendering on a private `RenderService._isPaused` flag that
-// is driven by an IntersectionObserver (it pauses rendering when the terminal is
-// off-screen to save CPU). In the production WebView2 build that observer
-// reports the visible terminal as not intersecting and never corrects itself, so
-// `_isPaused` stays `true` and every write/refresh is silently dropped (the
-// terminal renders once, then freezes). xterm exposes no public override, so we
-// reach into the internal service once when the terminal opens or becomes
-// visible. Hidden output is already paused by the public `paintActive` gate.
-// Guarded so an xterm internals change degrades gracefully instead of crashing.
-function resumeTerminalRendering(terminal: XTerm) {
+// WebView2 can leave xterm v6's IntersectionObserver paused even after the
+// pane becomes visible. xterm exposes no public paint-only switch. Driving
+// its renderer from pane visibility leaves the parser running independently.
+function setTerminalPainting(terminal: XTerm, visible: boolean) {
   try {
     const renderService = (
       terminal as unknown as {
@@ -618,11 +596,10 @@ function resumeTerminalRendering(terminal: XTerm) {
     if (!renderService) {
       return;
     }
-    // Stop the observer so it cannot re-pause us between writes.
     renderService._observerDisposable?.clear?.();
-    renderService._isPaused = false;
+    renderService._isPaused = !visible;
   } catch {
-    // Best-effort renderer kick; ignore if xterm internals changed.
+    // Best effort if xterm's renderer internals change.
   }
 }
 

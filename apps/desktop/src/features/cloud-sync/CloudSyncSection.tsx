@@ -51,9 +51,11 @@ export function CloudSyncSection({ activeWorkspace }: DesktopAppExtensionContext
     <section className="border-b border-[var(--u-color-border)] pb-4">
       <div className="flex items-center justify-between gap-3">
         <div><h3 className="text-sm font-semibold">{t("cloudSync.syncService")}</h3><p className="mt-1 text-xs text-[var(--u-color-text-muted)]">{t("cloudSync.syncServiceDescription")}</p></div>
-        <input aria-label={t("cloudSync.syncService")} checked={globalEnabled} disabled={loading} onChange={(event) => void setServiceEnabled(event.target.checked).catch(() => undefined)} role="switch" type="checkbox" />
+        {globalEnabled === null
+          ? loading && <span className="text-xs text-[var(--u-color-text-muted)]" role="status">{t("common.state.loading")}</span>
+          : <input aria-label={t("cloudSync.syncService")} checked={globalEnabled} disabled={loading} onChange={(event) => void setServiceEnabled(event.target.checked).catch(() => undefined)} role="switch" type="checkbox" />}
       </div>
-      {!globalEnabled && <p className="mt-2 text-xs text-[var(--u-color-warning)]">{t("cloudSync.servicePausedDescription")}</p>}
+      {globalEnabled === false && <p className="mt-2 text-xs text-[var(--u-color-warning)]">{t("cloudSync.servicePausedDescription")}</p>}
     </section>
 
     <section className="grid grid-cols-2 gap-4 border-b border-[var(--u-color-border)] pb-4">

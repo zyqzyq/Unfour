@@ -56,12 +56,12 @@ const CAPABILITY_ERRORS = new Set([
 
 export function getCloudSyncViewState(
   status: CloudSyncStatus,
-  globalEnabled: boolean,
+  globalEnabled: boolean | null,
 ): CloudSyncViewState {
   const binding = status.binding;
   if (!binding) return "local_only";
   if (!binding.syncEnabled || binding.state === "paused") return "paused";
-  if (!globalEnabled) return "globally_paused";
+  if (globalEnabled === false) return "globally_paused";
   if (status.conflictCount > 0 || binding.state === "conflict") return "attention";
   if (status.deadCount > 0) return "attention";
   const errorState = getErrorViewState(binding.lastError);

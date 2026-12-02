@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { FeedbackProvider, I18nProvider } from "@unfour/ui";
 import type {
   AccountContextValue,
   AccountProfile,
@@ -37,6 +38,8 @@ vi.mock("./syncApi", () => ({
 }));
 
 import { CloudSyncProvider } from "./CloudSyncProvider";
+import { CloudSyncSection } from "./CloudSyncSection";
+import { cloudSyncI18nResources } from "./locales";
 import { useCloudSync } from "./useCloudSync";
 
 function profile(
@@ -131,6 +134,47 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("CloudSyncProvider polling lifecycle", () => {
+  it.each([true, false])("waits for the first visible snapshot before showing the service switch (enabled=%s)", async enabled => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    let finish!: (value: boolean) => void;
+    mocks.getGlobalSyncEnabled.mockReturnValueOnce(new Promise<boolean>(resolve => { finish = resolve; }));
+    mocks.account = account(true, { kind: "inactive" });
+    const settings = () => <I18nProvider initialLocale="en" resources={cloudSyncI18nResources}>
+      <FeedbackProvider><CloudSyncProvider>
+        <CloudSyncSection activeTab={{ id: "api", kind: "api", title: "API" }} activeWorkspace={undefined}
+          activateWorkspace={vi.fn()} refreshWorkspaces={vi.fn()} />
+      </CloudSyncProvider></FeedbackProvider>
+    </I18nProvider>;
+    const { rerender } = render(settings());
+    mocks.account = account(true, { kind: "ready" });
+    rerender(settings());
+    expect(mocks.getGlobalSyncEnabled).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(mocks.getGlobalSyncEnabled).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/loading/i);
+    const paused = () => screen.queryByText(/All workspace syncing is paused/);
+    expect(paused()).not.toBeInTheDocument();
+
+    // Returning again during this read queues one silent follow-up.
+    let finishPoll!: (value: boolean) => void;
+    mocks.getGlobalSyncEnabled.mockReturnValueOnce(new Promise<boolean>(resolve => { finishPoll = resolve; }));
+    for (const state of ["hidden", "visible"] as const) {
+      visibility.mockReturnValue(state);
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+    }
+    await act(async () => finish(enabled));
+    expect(mocks.getGlobalSyncEnabled).toHaveBeenCalledTimes(2);
+    const service = screen.getByRole("switch", { name: "Sync service" });
+    expect(service).toBeEnabled();
+    expect((service as HTMLInputElement).checked).toBe(enabled);
+    expect(Boolean(paused())).toBe(!enabled);
+    await act(async () => finishPoll(!enabled));
+    expect((service as HTMLInputElement).checked).toBe(!enabled);
+    expect(mocks.setGlobalSyncEnabled).not.toHaveBeenCalled();
+  });
+
   it("keeps idle status consumers stable and catches up once after the window becomes visible", async () => {
     vi.useFakeTimers();
     mocks.account = account(true, { kind: "ready" });

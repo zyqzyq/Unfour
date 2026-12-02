@@ -8,7 +8,7 @@ export interface CloudSyncContextValue {
   available: boolean;
   hasCloudSyncCapability: boolean;
   errorCode: string | null;
-  globalEnabled: boolean;
+  globalEnabled: boolean | null;
   loading: boolean;
   revision: number;
   statuses: ReadonlyMap<string, CloudSyncStatus>;
