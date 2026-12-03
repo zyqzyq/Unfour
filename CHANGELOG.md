@@ -6,8 +6,11 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
-Preparing v0.16.0 for Standard stable.
-[Candidate release notes](docs/release/v0.16.0-release-notes.md) ·
+## [0.16.0] - 2026-12-02
+
+Standard stable release.
+[Release Notes](docs/release/v0.16.0-release-notes.md) ·
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) ·
 [Preparation and RC checklist](docs/testing/v0.16.0-release-preparation-2026-12-02.md)
 
 ### Added
@@ -1071,7 +1074,8 @@ First public release.
 - Linux artifacts remain experimental/unverified until real-device smoke checks
   are complete.
 
-[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/zyqzyq/Unfour/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zyqzyq/Unfour/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zyqzyq/Unfour/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/zyqzyq/Unfour/compare/v0.13.0...v0.14.0
