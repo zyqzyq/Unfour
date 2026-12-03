@@ -40,7 +40,7 @@ function StepNode({ data, selected }: NodeProps<CanvasNode>) {
 const edgeTypes = { insert: CanvasInsertEdge };
 const nodeTypes = { flowStep: StepNode };
 
-export function FlowCanvas({ definition, onChange, disabled = false, readOnly = false, selected, onSelect, onEditStep, onRemove, run, resources }: {
+export function FlowCanvas({ definition, onChange, disabled = false, readOnly = false, selected, onSelect, onEditStep, onRemove, run: projectedRun, resources }: {
   resources?: Resources; selected: string | null; onSelect: (id: string | null) => void; onEditStep: (id: string) => void; onRemove: (id: string) => void; run?: FlowRun;
   definition: FlowDefinition; onChange: (definition: FlowDefinition) => void; disabled?: boolean; readOnly?: boolean;
 }) {
@@ -52,7 +52,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
   const [anchors, setAnchors] = useState(layout);
   const [moving, setMoving] = useState(false);
   const [showConnections, setShowConnections] = useState(false);
-  if (showConnections && selected === null) setShowConnections(false);
+  const connectionsAvailable = selected !== null && (!readOnly || Boolean(projectedRun));
+  if (showConnections && !connectionsAvailable) setShowConnections(false);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [instance, setInstance] = useState<ReactFlowInstance<CanvasNode, Edge> | null>(null);
@@ -63,13 +64,13 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     catch { /* The current editor still retains its positions when storage is unavailable. */ }
   }, [moving, layoutKey, layout]);
   const graph = useMemo(() => definitionToGraph(definition, anchors), [definition, anchors]);
-  const viewingConnections = showConnections && selected !== null;
+  const viewingConnections = showConnections && connectionsAvailable;
   const connectedEdges = viewingConnections ? graph.edges.filter((edge) => edge.source === selected || edge.target === selected) : [];
   const connectedNodes = new Set([selected, ...connectedEdges.flatMap((edge) => [edge.source, edge.target])]);
   const insertionEdge = graph.edges.find((edge) => edge.id === selectedEdge) ?? graph.edges[graph.edges.length - 1];
   const nodes = graph.nodes.map((node) => {
     const previous = presentation.find((item) => item.id === node.id);
-    const recordedStep = run?.steps.find((step) => step.stepId === node.id);
+    const recordedStep = projectedRun?.steps.find((step) => step.stepId === node.id);
     return {
       ...node,
       className: viewingConnections ? (connectedNodes.has(node.id) ? "flow-related" : "flow-unrelated") : undefined,
@@ -131,7 +132,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     }}>
     <div className="flow-canvas-toolbar flex flex-wrap items-center gap-1.5">
       <Button variant="ghost" size="sm" className="aria-pressed:bg-[var(--u-color-primary-soft)] aria-pressed:text-[var(--u-color-primary)]"
-        aria-pressed={viewingConnections} disabled={!selected} title={t(viewingConnections ? "flow.canvas.exitConnections" : "flow.canvas.connections")}
+        aria-pressed={viewingConnections} disabled={!connectionsAvailable}
+        title={t(readOnly && !projectedRun ? "flow.runProjectionUnavailable" : viewingConnections ? "flow.canvas.exitConnections" : "flow.canvas.connections")}
         onClick={() => setShowConnections(!viewingConnections)}><Network aria-hidden="true" size={14} />{t("flow.canvas.connections")}</Button>
       {!readOnly && <><Button variant="ghost" size="sm" disabled={disabled || !selectedStep || definition.steps.length <= 1} onClick={() => {
         if (selectedStep) onRemove(selectedStep.id);

@@ -2390,7 +2390,7 @@
     "viewingRun": "正在查看运行记录",
     "backToEditor": "返回编辑态",
     "runDetail": "运行详情",
-    "runProjectionUnavailable": "当前定义有未保存的修改，或版本与此次运行不同，因此不显示节点运行状态。详情展示此次运行的历史数据。",
+    "runProjectionUnavailable": "画布与此次运行版本一致且没有未保存的修改时，才能查看节点状态和关联。",
     "noRuns": "暂无运行记录。",
     "startedAt": "开始时间",
     "finishedAt": "结束时间",

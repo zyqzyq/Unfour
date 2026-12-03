@@ -558,17 +558,25 @@ it("keeps runtime fields in the dialog and restores the editor after inspecting 
   expect(screen.getByLabelText("version", { exact: true })).toHaveValue(42);
 });
 
-it("does not project a different revision and shows recorded details explicitly", async () => {
-  const previous = { ...run, definition: { ...flow, revision: 2 } };
+it.each(["different revision", "unsaved changes"])("clears canvas highlights but keeps recorded details for %s", async (reason) => {
+  const previous = reason === "different revision" ? { ...run, definition: { ...flow, revision: 2 } } : run;
   vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(previous)]);
   vi.mocked(commands.getFlowRun).mockResolvedValue(previous);
   mount();
   fireEvent.click(await screen.findByText("Release"));
+  if (reason === "unsaved changes") fireEvent.change(screen.getByLabelText("Flow name"), { target: { value: "Draft" } });
+  fireEvent.click(screen.getByText("Wait", { selector: ".truncate" }));
+  const toggle = screen.getByRole("button", { name: "View connections" });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
   await selectHistory();
-  expect(await screen.findByText(/Node status is hidden/)).toBeVisible();
+  expect(await screen.findByText(/Node status and connections require/)).toBeVisible();
   expect(document.querySelector(".flow-canvas-node[data-status]")).toBeNull();
   fireEvent.click(screen.getByText("Wait", { selector: ".truncate" }));
-  expect(screen.getByRole("complementary", { name: "Run detail" })).toHaveTextContent("r2");
+  expect(toggle).toBeDisabled();
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(document.querySelector(".flow-related, .flow-unrelated")).toBeNull();
+  expect(screen.getByRole("complementary", { name: "Run detail" })).toHaveTextContent(`r${previous.definition.revision}`);
   expect(screen.getByText(/1 attempts/)).toBeVisible();
 });
 

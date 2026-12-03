@@ -2392,7 +2392,7 @@
     "viewingRun": "Viewing run",
     "backToEditor": "Back to editor",
     "runDetail": "Run detail",
-    "runProjectionUnavailable": "Node status is hidden because the definition has unsaved changes or its revision differs from this run. Details show the recorded run.",
+    "runProjectionUnavailable": "Node status and connections require the same saved revision as this run, with no unsaved changes.",
     "noRuns": "No runs yet.",
     "startedAt": "Started",
     "finishedAt": "Finished",

@@ -10,6 +10,48 @@ async function openRelease(page: Page) {
 const transform = (locator: Locator) => locator.evaluate((element) => (element as HTMLElement).style.transform);
 const highlightedIds = (locator: Locator) => locator.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-id")).sort());
 
+test("keeps the r2 A → C connection out of r1 details for A and the removed B", async ({ page }) => {
+  await page.route("**/browser-mocks/flow.ts*", (route) => route.fulfill({ contentType: "application/javascript", body: `
+    import { UNHANDLED } from "./types.ts";
+    function definition(workspaceId, revision, successor) {
+      const step = (id, next) => ({ id, name: id, kind: "wait", durationMs: 1, timeoutMs: 1000, next });
+      return { id: "links", name: "Links", workspaceId, revision, inputs: [], steps: [step("A", successor), step(successor, null)] };
+    }
+    export function handleFlowMock(command, { workspaceId } = {}) {
+      if (command === "flow_list") return [definition(workspaceId, 2, "C")];
+      const summary = { id: "first", flowId: "links", status: "succeeded", startedAt: "2026-09-27T10:00:00Z", finishedAt: "2026-09-27T10:00:01Z" };
+      if (command === "flow_runs_list") return [summary];
+      if (command === "flow_run_get") return { ...summary, workspaceId, definition: definition(workspaceId, 1, "B"),
+        context: { workspaceId, flowId: "links", inputs: {}, initiator: "human", confirmEffects: true }, resources: {}, error: null,
+        steps: ["A", "B"].map((stepId) => ({ stepId, status: "succeeded", durationMs: 1, attempts: [], output: { node: stepId }, error: null })) };
+      return UNHANDLED;
+    }
+  ` }));
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "Flow" }).click();
+  await page.getByRole("button", { name: "Links", exact: true }).click();
+  await page.getByTestId("rf__node-A").click();
+  const toggle = page.getByRole("button", { name: "View connections" });
+  const successorEdge = page.getByTestId("rf__edge-A:next");
+  await toggle.click();
+  await expect(successorEdge).toHaveAccessibleName("A → C");
+  await expect(successorEdge).toHaveClass(/flow-related/);
+
+  await page.getByRole("button", { name: "Run history" }).click();
+  await page.getByRole("button", { name: /2026-09-27T10:00:00Z/ }).click();
+  const detail = page.getByRole("complementary", { name: "Run detail" });
+  for (const id of ["A", "B"]) {
+    await detail.getByLabel("Recorded node").selectOption(id);
+    await expect(detail.getByText("Latest result", { exact: true }).locator("+ pre")).toContainText(`"node": "${id}"`);
+    await expect(toggle).toBeDisabled();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".flow-related, .flow-unrelated")).toHaveCount(0);
+  }
+  await expect(detail.getByText(/This step no longer exists/)).toBeVisible();
+  await expect(page.getByTestId("rf__node-B")).toHaveCount(0);
+  await expect(page.getByText(/Node status and connections require/)).toBeVisible();
+});
+
 test("inspects direct connections from a branch and its join without changing the view or graph", async ({ page }) => {
   await page.setViewportSize({ width: 1640, height: 900 });
   await openRelease(page);
