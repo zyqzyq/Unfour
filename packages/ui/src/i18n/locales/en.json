@@ -244,7 +244,7 @@
     "includeSecrets": "Include saved credentials and secret variables",
     "password": "Backup password",
     "confirmPassword": "Confirm backup password",
-    "passwordHelp": "Use at least 12 characters. Keep this password separately: it cannot be recovered.",
+    "passwordHelp": "Use at least 8 characters. Keep this password separately: it cannot be recovered.",
     "unlockHelp": "Enter the backup password to review its contents. Secrets stay in the local backend.",
     "backupHelp": "Encrypts the entire file. Includes saved connection passwords, key passphrases, secret variables and API authentication values when selected. Literal secrets in bodies, scripts, SQL and Flow defaults remain redacted. File contents are not embedded.",
     "unlockReview": "Review Import",
@@ -276,7 +276,7 @@
     },
     "errors": {
       "UNLOCK_FAILED": "Cannot unlock this backup. Check the password; the file may also be damaged or unsupported.",
-      "PASSWORD_LENGTH": "The backup password must have at least 12 characters.",
+      "PASSWORD_LENGTH": "The backup password must have at least 8 characters.",
       "CREDENTIAL_UNAVAILABLE": "A saved credential is unavailable. Restore it in the source Workspace or export without credentials.",
       "CLEANUP_PENDING": "Import failed and credential cleanup is pending. No new Workspace was created.",
       "TOO_LARGE": "This workspace file exceeds the supported size."

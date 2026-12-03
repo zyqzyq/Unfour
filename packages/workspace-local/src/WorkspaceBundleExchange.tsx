@@ -90,7 +90,7 @@ export function useWorkspaceBundleExchange(onImported: (id: string) => void) {
   const preview = pending?.preview;
   const paths = [...(preview?.paths ?? []), ...(preview?.reconfigure ?? []).filter((issue) => issue.code === "localPath" && issue.field).map((issue) => ({ entityId: issue.entityId, field: issue.field!, path: "" }))];
   const needsReview = pending && (!preview || !reviewed);
-  const exportValid = mode !== "backup" || (Array.from(password).length >= 12 && password === confirmation);
+  const exportValid = mode !== "backup" || (Array.from(password).length >= 8 && password === confirmation);
   const mappingValid = Boolean(from) === Boolean(to) && overrides.every((path) => path.path.trim().length > 0);
   const dialog = <Dialog open={pending !== null || exportTarget !== null} onOpenChange={(open) => { if (!open && !busy) close(); }}>
     <DialogContent onCloseAutoFocus={(event) => {

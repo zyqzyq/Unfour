@@ -82,7 +82,7 @@ pub fn is_encrypted(content: &str) -> bool {
         .is_some_and(|value| value["format"] == FORMAT)
 }
 pub fn encrypt(plaintext: &[u8], password: &str) -> AppResult<String> {
-    if password.chars().count() < 12 || password.len() > 1024 {
+    if password.chars().count() < 8 || password.len() > 1024 {
         return Err(AppError::Validation(
             "WORKSPACE_BUNDLE_PASSWORD_LENGTH".into(),
         ));
@@ -145,7 +145,7 @@ mod tests {
     use super::*;
     #[test]
     fn round_trip_password_tamper_and_randomization() {
-        let password = "disposable-backup-password";
+        let password = "backup🔑8";
         let archive = encrypt(b"secret-canary", password).unwrap();
         assert!(!archive.contains("secret-canary"));
         assert_ne!(archive, encrypt(b"secret-canary", password).unwrap());
@@ -156,6 +156,6 @@ mod tests {
         bytes[0] ^= 1;
         envelope.ciphertext = STANDARD.encode(bytes);
         assert!(decrypt(&serde_json::to_string(&envelope).unwrap(), password).is_err());
-        assert!(encrypt(b"x", "short").is_err());
+        assert!(encrypt(b"x", "backup🔑").is_err());
     }
 }

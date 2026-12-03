@@ -67,7 +67,7 @@ SSH/Database connection settings, SSH tasks, Saved SQL, and Flow definitions.
   omitted by default. Review scripts, SQL, and free text for hardcoded credentials
   before sharing. Fill missing credentials and local paths before using the copy.
 - **Encrypted backup:** the entire export file is password-encrypted. Use at
-  least 12 characters and keep the password separately; it cannot be recovered.
+  least 8 characters and keep the password separately; it cannot be recovered.
   You can include saved SSH/Database passwords, SSH key passphrases, secret
   variables, and API authentication values. Paths are included by default and can
   be omitted independently. Literal secrets in bodies, scripts, SQL, and Flow

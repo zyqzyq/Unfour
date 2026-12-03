@@ -184,7 +184,7 @@ wrapped with a key derived from the user password using PBKDF2-HMAC-SHA256,
 600,000 iterations and a random 128-bit salt. Both operations use independent
 random 96-bit nonces and version-bound AAD. Fixed versioned parameters, strict
 field/length validation and authenticated decryption reject unsupported, damaged
-or wrong-password input before any persistence. Passwords require at least 12
+or wrong-password input before any persistence. Passwords require at least 8
 characters. There is no recovery key or server-side decryption.
 
 Optional secrets include SSH/database passwords, SSH key passphrases, Workspace

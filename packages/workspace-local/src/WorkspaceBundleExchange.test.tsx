@@ -234,14 +234,19 @@ describe("Workspace bundle exchange", () => {
     fireEvent.change(screen.getByLabelText("Export mode"), { target: { value: "backup" } });
     const save = screen.getByRole("button", { name: "Choose Save Location…" });
     expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Backup password"), { target: { value: "test-backup-password" } });
-    fireEvent.change(screen.getByLabelText("Confirm backup password"), { target: { value: "mismatch" } });
+    const password = screen.getByLabelText("Backup password");
+    const confirmation = screen.getByLabelText("Confirm backup password");
+    fireEvent.change(password, { target: { value: "backup🔑" } });
+    fireEvent.change(confirmation, { target: { value: "backup🔑" } });
     expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Confirm backup password"), { target: { value: "test-backup-password" } });
+    fireEvent.change(password, { target: { value: "backup🔑8" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(confirmation, { target: { value: "backup🔑8" } });
+    expect(save).toBeEnabled();
     fireEvent.click(save);
-    await waitFor(() => expect(exportWorkspaceBundle).toHaveBeenCalledWith("current", { password: "test-backup-password", keepLocalPaths: true, includeSecrets: true }));
+    await waitFor(() => expect(exportWorkspaceBundle).toHaveBeenCalledWith("current", { password: "backup🔑8", keepLocalPaths: true, includeSecrets: true }));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Backup password")).toHaveValue("test-backup-password");
+    expect(password).toHaveValue("backup🔑8");
   });
   it("unlocks before import, retains errors and invalidates review when the password changes", async () => {
     mount();

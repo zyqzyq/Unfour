@@ -244,7 +244,7 @@
     "includeSecrets": "包含已保存的凭据和敏感变量",
     "password": "备份密码",
     "confirmPassword": "确认备份密码",
-    "passwordHelp": "至少 12 个字符。请单独保管密码，遗失后无法找回。",
+    "passwordHelp": "至少 8 个字符。请单独保管密码，遗失后无法找回。",
     "unlockHelp": "输入备份密码以预览内容。敏感值仅在本机后端解密处理。",
     "backupHelp": "加密整个文件。勾选后包含连接密码、私钥口令、敏感变量和 API 认证值。请求体、脚本、SQL 和 Flow 默认值中的硬编码敏感值仍会脱敏，不打包本地文件内容。",
     "unlockReview": "预览导入内容",
@@ -276,7 +276,7 @@
     },
     "errors": {
       "UNLOCK_FAILED": "无法解锁备份。请检查密码，文件也可能已损坏或版本不受支持。",
-      "PASSWORD_LENGTH": "备份密码至少需要 12 个字符。",
+      "PASSWORD_LENGTH": "备份密码至少需要 8 个字符。",
       "CREDENTIAL_UNAVAILABLE": "有已保存的凭据无法读取。请在原 Workspace 中修复，或取消包含凭据后导出。",
       "CLEANUP_PENDING": "导入失败，凭据清理尚未完成。未创建新 Workspace。",
       "TOO_LARGE": "工作区文件过大，超出支持的大小。"
