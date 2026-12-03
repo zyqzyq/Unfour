@@ -1,9 +1,10 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, StatusBadge, Toolbar, useI18n } from "@unfour/ui";
+import { Button, ConfirmDialog, EmptyState, ErrorState, Input, LoadingState, Toolbar, useI18n } from "@unfour/ui";
 import { MAX_HISTORY_ENTRIES, useClearQueryHistory, useQueryHistoryEntries } from "../hooks/useQueryHistory";
 import type { SqlHistoryEntry } from "../model/types";
 import { formatDatabaseError } from "../result-utils";
+import { QueryHistoryRow } from "./QueryHistoryRow";
 
 export function QueryHistoryPanel({ active, hasHistory, onSearch, onSelect, search, workspaceId, workspaceName }: {
   active: boolean;
@@ -14,7 +15,7 @@ export function QueryHistoryPanel({ active, hasHistory, onSearch, onSelect, sear
   workspaceId: string;
   workspaceName: string;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const term = search.trim();
   const [debounced, setDebounced] = useState(term);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -53,33 +54,11 @@ export function QueryHistoryPanel({ active, hasHistory, onSearch, onSelect, sear
       ) : entries.length === 0 ? (
         <EmptyState className="m-2 min-h-0 flex-1">{t(term ? "database.history.noMatches" : "database.history.empty")}</EmptyState>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto text-[12px]">
+        <ul className="min-h-0 flex-1 overflow-auto text-[12px]">
           {entries.map((entry) => (
-            <button
-              className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_minmax(60px,auto)] items-center gap-x-3 gap-y-1 border-b border-[var(--u-color-border)] px-3 py-2 text-left hover:bg-[var(--u-color-surface-hover)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--u-color-focus)]"
-              key={entry.id}
-              onClick={() => onSelect(entry)}
-              title={entry.sql}
-              type="button"
-            >
-              <span className="truncate font-mono">{entry.sql}</span>
-              <span className="justify-self-end">
-                <StatusBadge tone={entry.status === "success" ? "success" : "danger"}>
-                  {t(entry.status === "success" ? "database.history.statusSuccess" : "database.history.statusFailed")}
-                </StatusBadge>
-              </span>
-              <span className="flex min-w-0 items-center gap-2 text-[var(--u-color-text-muted)]">
-                <span className="truncate" title={entry.connectionName}>{entry.connectionName}</span>
-                <time className="shrink-0 tabular-nums" dateTime={entry.executedAt}>{formatHistoryTime(entry.executedAt, locale)}</time>
-              </span>
-              <span className="max-w-32 truncate text-right text-[var(--u-color-text-soft)]" title={entry.error}>
-                {entry.status === "success"
-                  ? t("database.history.rows", { count: entry.rowCount ?? entry.affectedRows ?? 0 })
-                  : entry.error ?? t("database.history.failedFallback")}
-              </span>
-            </button>
+            <QueryHistoryRow key={entry.id} entry={entry} onOpen={onSelect} />
           ))}
-        </div>
+        </ul>
       )}
       <ConfirmDialog
         confirmLabel={t(clear.isError ? "common.actions.retry" : "database.actions.clearHistory")}
@@ -97,11 +76,4 @@ export function QueryHistoryPanel({ active, hasHistory, onSearch, onSelect, sear
       />
     </>
   );
-}
-
-function formatHistoryTime(value: string, locale: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const today = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString(locale, { timeStyle: "medium", ...(today ? {} : { dateStyle: "short" }) });
 }
