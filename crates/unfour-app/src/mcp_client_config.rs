@@ -388,55 +388,58 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
+fn wide_path(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
+    path.as_os_str().encode_wide().chain(Some(0)).collect()
+}
 
-    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
-    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn MoveFileExW(
-            existing_file_name: *const u16,
-            new_file_name: *const u16,
-            flags: u32,
-        ) -> i32;
-        fn ReplaceFileW(
-            replaced_file_name: *const u16,
-            replacement_file_name: *const u16,
-            backup_file_name: *const u16,
-            replace_flags: u32,
-            exclude: *mut std::ffi::c_void,
-            reserved: *mut std::ffi::c_void,
-        ) -> i32;
-    }
-
-    let source_wide: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination_wide: Vec<u16> = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect();
+#[cfg(windows)]
+fn replace_existing(source: &Path, destination: &Path, backup: Option<&Path>) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::ReplaceFileW;
+    let destination = wide_path(destination);
+    let source = wide_path(source);
+    let backup = backup.map(wide_path);
     let result = unsafe {
-        if destination.exists() {
-            ReplaceFileW(
-                destination_wide.as_ptr(),
-                source_wide.as_ptr(),
-                std::ptr::null(),
-                0,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        } else {
+        ReplaceFileW(
+            destination.as_ptr(),
+            source.as_ptr(),
+            backup.as_ref().map_or(std::ptr::null(), |b| b.as_ptr()),
+            0,
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    if result == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+    let replacement = if destination.exists() {
+        replace_existing(source, destination, None)
+    } else {
+        let source = wide_path(source);
+        let destination = wide_path(destination);
+        let moved = unsafe {
             MoveFileExW(
-                source_wide.as_ptr(),
-                destination_wide.as_ptr(),
+                source.as_ptr(),
+                destination.as_ptr(),
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )
+        };
+        if moved != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
         }
     };
-    if result != 0 {
-        return Ok(());
+    if replacement.is_ok() || !destination.exists() {
+        return replacement;
     }
 
     // Some packaged or policy-restricted Windows environments reject the
@@ -444,9 +447,6 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
     // `.bak` has already been synced before this point, so fall back to a
     // remove-and-rename replacement and restore that backup if the rename
     // itself fails.
-    if !destination.exists() {
-        return Err(io::Error::last_os_error());
-    }
     fs::remove_file(destination)?;
     if let Err(error) = fs::rename(source, destination) {
         let backup = backup_path(destination);

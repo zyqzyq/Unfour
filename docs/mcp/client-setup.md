@@ -50,8 +50,11 @@ for manual setup.
 Configuration creates or extends `profiles/<name>/cordis.patch.yml`.
 When updating an existing patch, Unfour saves its prior contents in
 `cordis.patch.yml.bak`. Applying the same configuration again leaves the file
-alone. If Settings reports a conflict or an unreadable patch, review the
-reported path. If another process edited the patch, refresh before retrying.
+alone. If Settings reports a conflict, check the existing entry with ID
+`unfour-mcp` or server name `unfour` at the reported path. For YAML errors,
+review the indicated line and column when available. DSH expressions can use
+the `!!js` scalar tag. If another process edited the patch, refresh before
+retrying.
 
 **Configured** means the selected profile contains the entry. Restart its DSH
 host, wait for tool discovery, and ask it to run Unfour's read-only

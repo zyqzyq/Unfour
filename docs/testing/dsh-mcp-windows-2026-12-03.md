@@ -21,6 +21,12 @@ inspected the selected profile in an isolated `DSH_HOME`. Each host restarted
 without a `--patch` override. Desktop used a separate Electron data directory
 and the ephemeral Unfour storage mode. Web used local SQLite.
 
+During review, Web rc.5 was run again with ephemeral storage on both Windows
+distributions. The Standard fixture included Chinese comments, an explicit
+`!!str` value and a `!!js` expression. The writer preserved the original
+bytes in the backup and a second configuration left both files unchanged.
+Both profiles again exposed 88 tools and passed the health check after restart.
+
 The Unfour Settings interaction was exercised in React tests. Automated
 fixtures also cover custom and multiple profiles, missing profiles and files,
 tagged YAML, backups, repeat writes, conflicts, malformed documents, and

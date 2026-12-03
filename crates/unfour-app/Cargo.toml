@@ -16,6 +16,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Inspect DSH patch structure without reserializing users' comments and custom tags.
 serde_yaml_ng = "0.10"
+# Validate the DSH tag dialect before serde's value decoder discards unknown URI tags.
+saphyr-parser = "0.4.1"
 tempfile = "3"
 toml_edit = "0.25"
 unfour-command-bus = { path = "../unfour-command-bus" }
@@ -31,5 +33,5 @@ deep-link = ["tauri-plugin-single-instance/deep-link"]
 ssh-native = ["unfour-command-bus/ssh-native"]
 
 [target.'cfg(windows)'.dependencies]
-# Report rejected launches before Tauri/WebView2 starts, including offline failures.
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+# Native startup dialogs and ACL-preserving replacement of client configurations.
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }

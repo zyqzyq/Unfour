@@ -36,7 +36,8 @@ pub(crate) fn resolve_home(
         .to_str()
         .and_then(|s| s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")))
     {
-        return Ok(user_home()?.join(suffix));
+        // Node's path.join keeps the home directory for "~//data".
+        return Ok(user_home()?.join(suffix.trim_start_matches(std::path::is_separator)));
     }
     Ok(std::path::absolute(dir)?)
 }
@@ -45,7 +46,7 @@ fn read_error(path: &Path, error: io::Error) -> AppError {
     AppError::Config(format!("Could not inspect {}: {error}", path.display()))
 }
 
-fn initialized_profiles(dsh_home: &Path) -> AppResult<Vec<(String, PathBuf)>> {
+fn profile_entries(dsh_home: &Path) -> AppResult<Vec<(String, fs::DirEntry)>> {
     let root = dsh_home.join("profiles");
     let entries = match fs::read_dir(&root) {
         Ok(entries) => entries,
@@ -55,46 +56,60 @@ fn initialized_profiles(dsh_home: &Path) -> AppResult<Vec<(String, PathBuf)>> {
     let mut profiles = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| read_error(&root, e))?;
-        let dir = entry.path();
-        if !entry.file_type().map_err(|e| read_error(&dir, e))?.is_dir() {
-            continue;
-        }
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
         if name == "node_modules" || name.contains('\\') {
             continue;
         }
-        // DSH loadProfile uses the package manifest as its initialization
-        // marker. The effective cordis.yml is generated later, during launch.
-        let base = dir.join("package.json");
-        match fs::metadata(&base) {
-            Ok(meta) if meta.is_file() => profiles.push((name, dir.join("cordis.patch.yml"))),
-            Ok(_) => (),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Err(e) => return Err(read_error(&base, e)),
-        }
+        profiles.push((name, entry));
     }
     profiles.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(profiles)
 }
 
+fn initialized(entry: &fs::DirEntry) -> AppResult<bool> {
+    let dir = entry.path();
+    if !entry.file_type().map_err(|e| read_error(&dir, e))?.is_dir() {
+        return Ok(false);
+    }
+    // DSH opens the package manifest at startup. The effective cordis.yml
+    // can be absent until the first launch.
+    let manifest = dir.join("package.json");
+    match fs::metadata(&manifest) {
+        Ok(meta) if meta.is_file() => {
+            fs::File::open(&manifest).map_err(|e| read_error(&manifest, e))?;
+            Ok(true)
+        }
+        Ok(_) => Err(AppError::Config(format!(
+            "The DSH manifest {} must be a file.",
+            manifest.display()
+        ))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(read_error(&manifest, e)),
+    }
+}
+
 pub(crate) fn list(dsh_home: &Path, command: &str) -> AppResult<DshMcpProfiles> {
-    let profiles = initialized_profiles(dsh_home)?
-        .into_iter()
-        .map(|(name, config_path)| {
-            let (status, detail) = match dsh_patch::inspect(&config_path, command) {
-                Ok(status) => (status, None),
-                Err(error) => (McpClientStatus::Error, Some(error.to_string())),
-            };
-            DshMcpProfile {
-                name,
-                config_path,
-                status,
-                detail,
-            }
-        })
-        .collect();
+    let mut profiles = Vec::new();
+    for (name, entry) in profile_entries(dsh_home)? {
+        let config_path = entry.path().join("cordis.patch.yml");
+        let inspected = match initialized(&entry) {
+            Ok(true) => dsh_patch::inspect(&config_path, command),
+            Ok(false) => continue,
+            Err(error) => Err(error),
+        };
+        let (status, detail) = match inspected {
+            Ok(status) => (status, None),
+            Err(error) => (McpClientStatus::Error, Some(error.to_string())),
+        };
+        profiles.push(DshMcpProfile {
+            name,
+            config_path,
+            status,
+            detail,
+        });
+    }
     Ok(DshMcpProfiles {
         profiles,
         config_snippet: dsh_patch::snippet(command),
@@ -109,15 +124,20 @@ pub(crate) fn configure(
 ) -> AppResult<DshMcpProfile> {
     // Resolve the submitted name against current directory entries, including on
     // repeat calls. Only the discovered path ever reaches the writer.
-    let (name, config_path) = initialized_profiles(dsh_home)?
+    let missing = || {
+        AppError::Config(format!(
+            "DSH profile {profile:?} is not initialized in {}.",
+            dsh_home.join("profiles").display()
+        ))
+    };
+    let (name, entry) = profile_entries(dsh_home)?
         .into_iter()
         .find(|(name, _)| name == profile)
-        .ok_or_else(|| {
-            AppError::Config(format!(
-                "DSH profile {profile:?} is not initialized in {}.",
-                dsh_home.join("profiles").display()
-            ))
-        })?;
+        .ok_or_else(missing)?;
+    if !initialized(&entry)? {
+        return Err(missing());
+    }
+    let config_path = entry.path().join("cordis.patch.yml");
     if !binary_found {
         return Err(AppError::Config(format!(
             "The Unfour MCP binary is unavailable. Could not configure {}.",
@@ -169,6 +189,10 @@ mod tests {
         );
         assert_eq!(
             resolve_home(Some("~/DSH Data".into()), || Ok(temp.path().to_owned())).unwrap(),
+            custom
+        );
+        assert_eq!(
+            resolve_home(Some("~//DSH Data".into()), || Ok(temp.path().to_owned())).unwrap(),
             custom
         );
         assert_eq!(list(&from_env, ALIAS).unwrap().profiles[0].name, "web");
@@ -231,5 +255,41 @@ mod tests {
         assert_eq!(profiles[1].status, McpClientStatus::NotConfigured);
         configure(root.path(), "web", ALIAS, true).unwrap();
         assert_eq!(fs::read_to_string(broken).unwrap(), "- insert: [");
+    }
+
+    #[test]
+    fn a_manifest_read_error_only_blocks_its_own_profile() {
+        let root = tempdir().unwrap();
+        let patch = init(root.path(), "desktop");
+        let manifest = patch.with_file_name("package.json");
+        init(root.path(), "web");
+        #[cfg(windows)]
+        let _locked_manifest = {
+            use std::os::windows::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&manifest)
+                .unwrap()
+        };
+        #[cfg(unix)]
+        {
+            fs::remove_file(&manifest).unwrap();
+            std::os::unix::fs::symlink("package.json", &manifest).unwrap();
+        }
+
+        let profiles = list(root.path(), ALIAS).unwrap().profiles;
+        assert_eq!(profiles[0].name, "desktop");
+        assert_eq!(profiles[0].status, McpClientStatus::Error);
+        assert!(profiles[0]
+            .detail
+            .as_deref()
+            .unwrap()
+            .contains(manifest.to_str().unwrap()));
+        assert!(configure(root.path(), "desktop", ALIAS, true).is_err());
+        assert!(!patch.exists());
+        assert_eq!(profiles[1].name, "web");
+        assert_eq!(profiles[1].status, McpClientStatus::NotConfigured);
+        configure(root.path(), "web", ALIAS, true).unwrap();
     }
 }

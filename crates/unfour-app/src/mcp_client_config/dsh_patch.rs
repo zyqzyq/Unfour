@@ -1,3 +1,7 @@
+#[cfg(windows)]
+mod windows;
+mod yaml;
+
 use super::{backup_path, sync_parent_directory, McpClientStatus};
 use serde_yaml_ng::{Mapping, Value};
 use std::fs;
@@ -5,6 +9,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use tempfile::NamedTempFile;
 use unfour_core::{AppError, AppResult};
+use yaml::parse;
 
 const PLUGIN: &str = "@deepseek-ai/dsh-mcp-client";
 const ENTRY: &str = "unfour-mcp";
@@ -46,41 +51,6 @@ fn marker(line: &str, token: &str) -> bool {
         rest.is_empty()
             || (rest.starts_with(char::is_whitespace) && rest.trim_start().starts_with('#'))
     })
-}
-
-fn parse(path: &Path, text: &str) -> AppResult<Vec<Value>> {
-    let text = text.trim_start_matches('\u{feff}');
-    let first = text.lines().find(|line| meaningful_line(line));
-    if first.is_none() {
-        return Ok(Vec::new());
-    }
-    // Keep DSH's !!js and !!env expressions as opaque tagged nodes. libyaml
-    // otherwise expands the !! handle to its standard URI, which serde treats
-    // as plain text for unknown tags.
-    let has_header = first.is_some_and(|line| line.starts_with('%') || marker(line, "---"));
-    let input = format!(
-        "%TAG !! !dsh-\n{}{text}",
-        if has_header { "" } else { "---\n" }
-    );
-    match serde_yaml_ng::from_str(&input) {
-        Ok(Value::Sequence(rows)) => Ok(rows),
-        Ok(_) => Err(problem(path, "expected a YAML sequence of Cordis patches")),
-        // Parser messages can echo private values from profile configuration.
-        Err(error) => {
-            let reason = "invalid or unsupported YAML patch document";
-            match error.location() {
-                Some(mark) => {
-                    let extra_lines = if has_header { 1 } else { 2 };
-                    let line = mark.line().saturating_sub(extra_lines).max(1);
-                    Err(problem(
-                        path,
-                        format!("{reason} at line {line}, column {}", mark.column()),
-                    ))
-                }
-                None => Err(problem(path, reason)),
-            }
-        }
-    }
 }
 
 fn static_string<'a>(path: &Path, map: &'a Mapping, key: &str) -> AppResult<Option<&'a str>> {
@@ -265,7 +235,10 @@ fn append(path: &Path, text: &str, mut rows: Vec<Value>, command: &str) -> AppRe
 
     // Other flow-style root sequences need an inline
     // item before their closing bracket. Reparse to verify its exact position.
-    if first.is_some_and(|l| l.trim_start().starts_with('[')) {
+    if first.is_some_and(|line| {
+        let root = line.strip_prefix("---").unwrap_or(line);
+        root.trim_start().starts_with('[')
+    }) {
         let flow = serde_json::to_string(&new_row).expect("generated row is JSON-compatible");
         let mut line_end = head.len();
         for line in head.split_inclusive('\n').rev() {
@@ -278,6 +251,8 @@ fn append(path: &Path, text: &str, mut rows: Vec<Value>, command: &str) -> AppRe
                 if !rest.is_empty() && !rest.starts_with('#') {
                     continue;
                 }
+                // A closing bracket can also occur in a quoted scalar or comment.
+                // Accept the insertion only at the verified end of the root array.
                 for separator in [", ", ""] {
                     let mut merged = text.to_owned();
                     merged.insert_str(line_end + col, &format!("{separator}{flow}"));
@@ -285,7 +260,6 @@ fn append(path: &Path, text: &str, mut rows: Vec<Value>, command: &str) -> AppRe
                         return Ok(merged);
                     }
                 }
-                break;
             }
             break;
         }
@@ -303,28 +277,38 @@ fn staged(path: &Path, bytes: &[u8]) -> io::Result<NamedTempFile> {
     Ok(file)
 }
 
-fn write_checked(path: &Path, before: Option<&str>, after: &str) -> AppResult<()> {
+fn check_snapshot(path: &Path, expected: &str) -> AppResult<()> {
+    if snapshot(path)?.as_deref() == Some(expected) {
+        return Ok(());
+    }
+    Err(problem(
+        path,
+        "the file changed during configuration; refresh and retry",
+    ))
+}
+
+#[cfg(not(windows))]
+fn replace_with_backup(path: &Path, original: &str, after: &str) -> AppResult<()> {
     let new = staged(path, after.as_bytes()).map_err(|e| problem(path, e))?;
+    check_snapshot(path, original)?;
+    let backup = backup_path(path);
+    staged(&backup, original.as_bytes())
+        .and_then(|f| f.persist(&backup).map_err(|e| e.error))
+        .map_err(|e| problem(&backup, e))?;
+    check_snapshot(path, original)?;
+    new.persist(path).map_err(|e| problem(path, e.error))?;
+    Ok(())
+}
+
+fn write_checked(path: &Path, before: Option<&str>, after: &str) -> AppResult<()> {
+    #[cfg(windows)]
+    use windows::replace_with_backup;
     if let Some(original) = before {
-        let unchanged = || {
-            if snapshot(path)?.as_deref() == before {
-                Ok(())
-            } else {
-                Err(problem(
-                    path,
-                    "the file changed during configuration; refresh and retry",
-                ))
-            }
-        };
-        unchanged()?;
-        let backup = backup_path(path);
-        staged(&backup, original.as_bytes())
-            .and_then(|f| f.persist(&backup).map_err(|e| e.error))
-            .map_err(|e| problem(&backup, e))?;
-        unchanged()?;
-        new.persist(path).map_err(|e| problem(path, e.error))?;
+        replace_with_backup(path, original, after)?;
     } else {
-        new.persist_noclobber(path)
+        staged(path, after.as_bytes())
+            .map_err(|e| problem(path, e))?
+            .persist_noclobber(path)
             .map_err(|e| problem(path, e.error))?;
     }
     sync_parent_directory(path.parent().expect("patch has profile directory"));
@@ -348,6 +332,49 @@ mod tests {
     use tempfile::tempdir;
 
     const ALIAS: &str = "unfour-mcp.exe";
+
+    #[test]
+    fn enforces_the_published_dsh_tag_schema_before_writing() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("cordis.patch.yml");
+        for bad in [
+            "!typo dark",
+            "!!env HOME",
+            "!!timestamp 2025-01-01",
+            "!!js {value: expression}",
+            "!<tag:example.org,2026:test> nope",
+            "!!seq {invalid: true}",
+            "!!int nonsense",
+        ] {
+            let text = format!("- id: ui-settings\n  config: {{theme: {bad}}}\n");
+            fs::write(&path, &text).unwrap();
+            assert!(inspect(&path, ALIAS).is_err(), "{bad}");
+            assert!(configure(&path, ALIAS).is_err(), "{bad}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+            assert!(!backup_path(&path).exists());
+        }
+    }
+
+    #[test]
+    fn preserves_explicit_core_types_and_dsh_expressions() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("cordis.patch.yml");
+        let text = "# 中文 !ignored\n%TAG !core! tag:yaml.org,2002:\n---\n- id: !!str settings\n  config:\n    label: '中文 !ignored'\n    path: &base !!js process.cwd()\n    alias: *base\n    home: !<tag:yaml.org,2002:js> process.env.HOME\n    jobs: !core!js '[]'\n";
+        fs::write(&path, &text).unwrap();
+        configure(&path, ALIAS).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            format!("{text}{}", snippet(ALIAS))
+        );
+
+        let configured = snippet(ALIAS).replace("id: unfour-mcp", "id: !!str unfour-mcp");
+        fs::write(&path, &configured).unwrap();
+        assert_eq!(inspect(&path, ALIAS).unwrap(), McpClientStatus::Configured);
+        for tag in ["!!js", "!<tag:yaml.org,2002:js>"] {
+            fs::write(&path, configured.replace("!!str", tag)).unwrap();
+            assert!(inspect(&path, ALIAS).is_err());
+        }
+    }
 
     #[test]
     fn standard_path_and_store_alias_are_single_stdio_commands() {
@@ -401,6 +428,8 @@ mod tests {
             "# dsh\n",
             "[] # original\n",
             "[{id: x, config: {}},] # original\n",
+            "--- []\n",
+            "[{id: x, config: 'text] # inside a quoted scalar'}] # footer\n",
             "---\n- id: other\n...\n# footer\n",
         ] {
             fs::write(&path, before).unwrap();
