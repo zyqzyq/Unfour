@@ -23,6 +23,10 @@ verification evidence.
   status, timing, attempts, latest error and Wait Until next-check data. For an
   incompatible definition, a recorded-node selector also exposes nodes removed
   from the current Canvas. Returning to editing retains the definition draft.
+- Run detail and Latest run show “Checking…” for the probe awaiting a response.
+  A completed check shows its recorded duration (including 0 ms) and outcome
+  while the step waits for the next check. Older attempts with missing results
+  retain the missing-value indicator.
 - The permanent bottom Run inputs & history panel, history Select and full
   bottom RunView are removed. No bottom Console is introduced.
 - Existing RunInputs, JsonField, model validation/masking, StepEditor,

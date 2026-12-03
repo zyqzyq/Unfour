@@ -2370,6 +2370,7 @@
     "historyWriteFailedHint": "Flow stopped because its history could not be saved. Completed steps keep their recorded results. Check the remote state before running it again.",
     "resultLimitHint": "Flow stopped because its result exceeded the history size limit. Completed operations may already have taken effect. Check the remote state before running it again.",
     "attemptHistory": "Attempt history",
+    "checkingProbe": "Checking…",
     "inspector": "Inspector",
     "configureStep": "Configuration",
     "recentRun": "Latest run",

@@ -273,6 +273,8 @@ async fn flow_wait_until_real_http_transient_statuses_and_permanent_failure() {
         listener.set_nonblocking(true).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let expected_attempts = statuses.len();
+        let (received, mut pending_response) = tokio::sync::mpsc::channel(1);
+        let (respond, release_response) = std::sync::mpsc::channel();
         let server = std::thread::spawn(move || {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             let mut paths = vec![];
@@ -305,6 +307,13 @@ async fn flow_wait_until_real_http_transient_statuses_and_permanent_failure() {
                         break;
                     }
                 }
+                if paths.len() == expected_attempts + 1 {
+                    // Hold the last probe open while the inspector reads its persisted attempt.
+                    received.blocking_send(()).unwrap();
+                    release_response
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap();
+                }
                 let body = r#"{"state":"success","job":42}"#;
                 write!(socket,"HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
             }
@@ -332,9 +341,30 @@ async fn flow_wait_until_real_http_transient_statuses_and_permanent_failure() {
             .await
             .unwrap();
         let run = bus.run_flow(request(&workspace, &flow.id)).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), pending_response.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let checking = bus
+            .get_flow_run(workspace.clone(), run.id.clone())
+            .await
+            .unwrap();
+        assert_eq!(checking.status, FlowRunStatus::Running);
+        let checking_step = &checking.steps[1];
+        assert_eq!(checking_step.status, FlowStepRunStatus::Running);
+        assert!(checking_step.next_check_at.is_none());
+        assert_eq!(checking_step.attempts.len(), expected_attempts);
+        let placeholder = checking_step.attempts.last().unwrap();
+        assert_eq!(placeholder.duration_ms, 0);
+        assert!(placeholder.output.is_none() && placeholder.error.is_none());
+        respond.send(()).unwrap();
         let result = finished(&bus, &run).await;
         assert_eq!(result.status, expected, "{:?}", result.error);
         assert_eq!(result.steps[1].attempts.len(), expected_attempts);
+        if expected == FlowRunStatus::Succeeded {
+            let last = result.steps[1].attempts.last().unwrap();
+            assert_eq!(last.output.as_ref().unwrap()["body"]["state"], "success");
+        }
         assert_eq!(
             result.steps[1].attempts[0].error.as_deref(),
             Some(if expected == FlowRunStatus::Succeeded {

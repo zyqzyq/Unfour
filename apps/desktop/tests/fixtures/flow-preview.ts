@@ -3,7 +3,7 @@
 import type { ApiSavedRequest, FlowRun } from "@unfour/command-client";
 import { seedFlowDefinition, seedFlowRecording } from "../../../../packages/command-client/src/tauri/browser-mocks/flow";
 import { firstOrCreateMockCollectionId, getMockLayout, mockStore, mockWorkspace } from "../../../../packages/command-client/src/tauri/browser-mocks/state";
-import { readinessCheckRecording } from "./wait-attempts";
+import { readinessCheckRecording, recordSlowCheck } from "./wait-attempts";
 
 const workspaceId = mockWorkspace.id;
 const flowId = "deployment-readiness";
@@ -81,7 +81,8 @@ if (historyFixture === "pending-ready" || historyFixture === "retry-ready") {
   seedFlowRecording(recorded);
 } else {
   seedFlowDefinition(run.definition);
-  if (historyFixture !== "empty") recordReadinessRun(false);
+  if (historyFixture === "slow") void recordSlowCheck(run);
+  else if (historyFixture !== "empty") recordReadinessRun(false);
 }
 seedFlowDefinition({
   id: "shared-successor", workspaceId, name: "共享后继分支", revision: 1,

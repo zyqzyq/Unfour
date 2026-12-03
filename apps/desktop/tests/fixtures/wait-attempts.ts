@@ -1,4 +1,32 @@
 import type { FlowAttempt, FlowRun } from "@unfour/command-client";
+import { seedFlowRecording } from "../../../../packages/command-client/src/tauri/browser-mocks/flow";
+
+// Mirror the engine's two journal writes around a test-controlled HTTP response.
+export async function recordSlowCheck(base: FlowRun) {
+  const run = structuredClone(base);
+  const step = run.steps.find((candidate) => candidate.stepId === "verify")!;
+  const attempt = step.attempts[0];
+  const started = Date.now();
+  run.startedAt = new Date(started).toISOString();
+  run.finishedAt = null;
+  run.status = step.status = "running";
+  run.error = step.error = null;
+  step.startedAt = run.startedAt;
+  step.output = attempt.output = null;
+  step.durationMs = attempt.durationMs = 0;
+  step.attempts = [attempt];
+  seedFlowRecording(run);
+
+  const response = await fetch("/test-probe/readiness");
+  attempt.output = { status: response.status, body: await response.json() };
+  attempt.durationMs = step.durationMs = Date.now() - started;
+  step.output = { result: attempt.output, attempts: 1, elapsedMs: step.durationMs };
+  step.status = "succeeded";
+  const join = run.steps.find((candidate) => candidate.stepId === "join")!;
+  join.status = "running";
+  join.startedAt = new Date().toISOString();
+  seedFlowRecording(run);
+}
 
 export function readinessCheckRecording(base: FlowRun, retry: boolean): FlowRun {
   const definition = structuredClone(base.definition);

@@ -2368,6 +2368,7 @@
     "historyWriteFailedHint": "Flow 因历史记录保存失败而停止。已完成步骤保留已确认的结果。请核对远端状态后再决定是否重新运行。",
     "resultLimitHint": "Flow 因结果超出历史记录大小限制而停止。已完成的操作可能已经生效。请核对远端状态后再决定是否重新运行。",
     "attemptHistory": "尝试记录",
+    "checkingProbe": "检查中",
     "inspector": "节点配置",
     "configureStep": "配置",
     "recentRun": "最近运行",

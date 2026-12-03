@@ -56,7 +56,7 @@ export function RunView({ active = true, run, cancel, selectedStep, onSelectStep
           : <p className="text-xs text-[var(--u-color-text-muted)]">{t("flow.stepRemoved")}</p>)}
         {step.error && <p role="alert" className="text-[var(--u-color-danger)]">{formatFlowRunError(step.error, t)}</p>}
         {step.startedAt && <p className="text-xs">{t("flow.startedAt")}: {step.startedAt}</p>}
-        <AttemptHistory run={run} definition={definition} attempts={step.attempts} />
+        <AttemptHistory run={run} definition={definition} step={step} />
         <p className="mt-2 text-xs text-[var(--u-color-text-muted)]">{t("flow.inputValues")}</p>
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(step.attempts[step.attempts.length - 1]?.input ?? null, null, 2)}</pre>
         {step.nextCheckAt && step.status === "running" && <p className="text-xs">{t("flow.nextCheck")}: {step.nextCheckAt}</p>}

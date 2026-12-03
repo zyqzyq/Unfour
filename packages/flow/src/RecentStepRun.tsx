@@ -82,7 +82,7 @@ export function RecentStepRun({ active, execution, saved, stepId }: {
         {formatFlowRunError(error, t)}
       </div>}
       {(recordedDefinition?.kind === "waitUntil" || recordedDefinition?.kind === "poll") &&
-        <AttemptHistory run={run} definition={recordedDefinition} attempts={step.attempts} />}
+        <AttemptHistory run={run} definition={recordedDefinition} step={step} />}
       <ValueSummary label={t("flow.stepOutput")} value={step.output ?? latestAttempt?.output ?? undefined} />
       <ValueSummary label={t("flow.stepInput")} value={latestAttempt?.input} />
     </>}

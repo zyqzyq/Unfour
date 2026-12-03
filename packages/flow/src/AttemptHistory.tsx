@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import type { FlowAttempt, FlowRun, FlowStep } from "@unfour/command-client";
+import type { FlowAttempt, FlowRun, FlowStep, FlowStepRun } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { compactValue, observedValue, recordedValueAt } from "./recordedValues";
 import { referencesIn, validPointer } from "./referenceGraph";
@@ -8,8 +8,8 @@ import { formatFlowRunError } from "./runStatus";
 
 type Field = { pointer: string; name: string; path: string[] };
 
-function AttemptRow({ attempt, number, fields, inputs, steps }: {
-  attempt: FlowAttempt; number: number; fields: Field[]; inputs: unknown; steps: Record<string, unknown>;
+function AttemptRow({ attempt, number, checking, fields, inputs, steps }: {
+  attempt: FlowAttempt; number: number; checking: boolean; fields: Field[]; inputs: unknown; steps: Record<string, unknown>;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
@@ -24,7 +24,9 @@ function AttemptRow({ attempt, number, fields, inputs, steps }: {
     </span>;
   });
   let summary;
-  if (attempt.error) {
+  if (checking) {
+    summary = t("flow.checkingProbe");
+  } else if (attempt.error) {
     summary = <span className="text-[var(--u-color-danger)]"><strong>{t("flow.runError")}</strong> · {compactValue(formatFlowRunError(attempt.error, t))}</span>;
   } else if (observations.length) {
     summary = observations;
@@ -36,7 +38,7 @@ function AttemptRow({ attempt, number, fields, inputs, steps }: {
     <summary className="grid grid-cols-[12px_auto_auto_minmax(0,1fr)] items-baseline gap-x-2 rounded-[var(--u-radius-sm)] hover:bg-[var(--u-color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--u-color-focus)]">
       <ChevronRight size={12} aria-hidden="true" className="self-start mt-0.5 group-open:rotate-90" />
       <span className="font-mono tabular-nums">#{number}</span>
-      <span className="whitespace-nowrap text-right tabular-nums">{attempt.durationMs != null && `${attempt.durationMs} ms`}</span>
+      <span className="whitespace-nowrap text-right tabular-nums">{!checking && attempt.durationMs != null && `${attempt.durationMs} ms`}</span>
       <span className="min-w-0 break-words font-mono text-[var(--u-color-text)]">
         {summary}
       </span>
@@ -45,11 +47,12 @@ function AttemptRow({ attempt, number, fields, inputs, steps }: {
   </details>;
 }
 
-export function AttemptHistory({ run, definition, attempts }: {
-  run: FlowRun; definition: FlowStep | undefined; attempts: FlowAttempt[];
+export function AttemptHistory({ run, definition, step }: {
+  run: FlowRun; definition: FlowStep | undefined; step: FlowStepRun;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  const { attempts } = step;
   if (definition?.kind !== "waitUntil" && definition?.kind !== "poll") {
     return <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>{t("flow.attemptHistory")}</summary>
@@ -57,6 +60,11 @@ export function AttemptHistory({ run, definition, attempts }: {
     </details>;
   }
   if (!attempts.length) return null;
+  // The engine journals a zero-duration placeholder before dispatch and clears
+  // nextCheckAt when the next probe actually starts.
+  const last = attempts[attempts.length - 1];
+  const checking = run.status === "running" && step.status === "running" && !step.nextCheckAt
+    && last.output === null && last.error === null && last.durationMs === 0;
   const predicates = definition.kind === "waitUntil" ? [definition.successWhen, definition.failureWhen] : definition.predicate;
   const fields = [...new Set(referencesIn(predicates).filter(validPointer))].map((pointer) => {
     const path = pointer.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
@@ -71,7 +79,7 @@ export function AttemptHistory({ run, definition, attempts }: {
     <h3 className="mb-1.5 text-xs font-semibold">{t("flow.attemptHistory")}</h3>
     <div className="rounded-[var(--u-radius-sm)] bg-[var(--u-color-surface-subtle)] px-2">
       {attempts.map((attempt, index) => <AttemptRow key={attempt.number ?? index + 1} number={attempt.number ?? index + 1}
-        attempt={attempt} fields={fields} inputs={run.context.inputs} steps={steps} />)}
+        attempt={attempt} checking={checking && index === attempts.length - 1} fields={fields} inputs={run.context.inputs} steps={steps} />)}
     </div>
   </section>;
 }

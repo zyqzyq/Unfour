@@ -1,5 +1,37 @@
 import { expect, test } from "@playwright/test";
 
+for (const panel of ["运行详情", "最近运行"]) {
+  test(`updates a slow probe in ${panel} after the response arrives`, async ({ page }) => {
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/test-probe/readiness", async (route) => {
+      await response;
+      await route.fulfill({ json: { status: "ready" } });
+    });
+    await page.goto("/flow-preview.html?history=slow", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
+    if (panel === "运行详情") {
+      await page.getByRole("button", { name: "运行历史", exact: true }).click();
+      await page.getByRole("dialog", { name: "运行历史" }).getByRole("button", { name: /\d{4}-\d{2}-\d{2}T/ }).click();
+      await page.getByLabel("历史运行节点").selectOption("verify");
+    } else {
+      await page.getByRole("button", { name: "适应画布" }).click();
+      await page.getByTestId("rf__node-verify").click();
+      await page.getByRole("radio", { name: "最近运行" }).click();
+    }
+    const row = page.getByRole("region", { name: "尝试记录" }).locator("summary");
+    try {
+      await expect(row).toContainText("检查中");
+      await expect(row).not.toContainText(/ms|未记录/);
+    } finally {
+      release();
+    }
+    await expect(row).toContainText("body.status = ready");
+    await expect(row).toContainText(/[1-9]\d* ms/);
+    await expect(row).not.toContainText("检查中");
+  });
+}
+
 for (const retry of [false, true]) {
   test(`reads ${retry ? "a failed request followed by fresh checks" : "pending → pending → ready"} in recorded attempts`, async ({ page }, testInfo) => {
     const locale = retry ? "en" : "zh-CN";

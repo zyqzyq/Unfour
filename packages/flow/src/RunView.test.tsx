@@ -4,15 +4,23 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "@unfour/ui";
 import { RunView } from "./RunView";
-import type { FlowAttempt, FlowRun } from "@unfour/command-client";
+import type { FlowAttempt, FlowRun, FlowStep } from "@unfour/command-client";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const probe: FlowStep = {
+  id: "s", name: "Readiness", kind: "waitUntil", timeoutMs: 60000, intervalMs: 1000, next: null,
+  probe: { capability: "api", resourceId: "ready", connectionId: null, arguments: {} },
+  successWhen: { left: { $ref: "/probe/state" }, op: "eq", right: "ready" },
+  intervalStrategy: "fixed", probeErrorPolicy: "retryTransientErrors",
+};
+
 it("retains the last result and error while a new check is in flight, with live elapsed time", () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-20T00:00:02Z"));
   const run: FlowRun = {
     id: "r", workspaceId: "w", flowId: "f", status: "running", startedAt: "2026-09-20T00:00:00Z", finishedAt: null, error: null, resources: {},
     context: { workspaceId: "w", flowId: "f", environmentId: null, inputs: {}, initiator: "human", confirmEffects: true },
-    definition: { id: "f", name: "Flow", workspaceId: "w", revision: 1, inputs: [], steps: [] },
+    definition: { id: "f", name: "Flow", workspaceId: "w", revision: 1, inputs: [], steps: [probe] },
     steps: [{ stepId: "s", status: "running", startedAt: "2026-09-20T00:00:00Z", durationMs: 0, error: null, attempts: [
       { number: 1, input: {}, output: { state: "pending" }, error: null, durationMs: 5 },
       { number: 2, input: {}, output: null, error: "Temporary failure", durationMs: 5 },
@@ -21,6 +29,10 @@ it("retains the last result and error while a new check is in flight, with live 
   };
   const stringify = vi.spyOn(JSON, "stringify");
   render(<I18nProvider initialLocale="en"><RunView run={run} cancel={() => {}} /></I18nProvider>);
+  const attemptRows = screen.getByRole("region", { name: "Attempt history" }).querySelectorAll("summary");
+  expect(attemptRows[0]).toHaveTextContent("state = pending");
+  expect(attemptRows[1]).toHaveTextContent("Execution error · Temporary failure");
+  expect(attemptRows[2]).toHaveTextContent("Checking…");
   expect(screen.getByText("Latest result").nextElementSibling).toHaveTextContent('"state": "pending"');
   expect(screen.getByText(/Latest error/)).toHaveTextContent("2");
   expect(screen.getByText(/Elapsed: 2000 ms/)).toBeInTheDocument();
@@ -39,6 +51,41 @@ it("retains the last result and error while a new check is in flight, with live 
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(screen.getByText(/Elapsed: 4000 ms/)).toBeInTheDocument();
   } finally { visibility.mockRestore(); }
+});
+
+it("distinguishes the dispatched check from earlier attempts, a retry interval and incomplete history", () => {
+  const empty: FlowAttempt = { number: 1, input: {}, output: null, error: null, durationMs: 0 };
+  const run: FlowRun = {
+    id: "r", workspaceId: "w", flowId: "f", status: "running", startedAt: "", finishedAt: null, error: null, resources: {},
+    context: { workspaceId: "w", flowId: "f", environmentId: null, inputs: {}, initiator: "human", confirmEffects: true },
+    definition: { id: "f", workspaceId: "w", name: "Flow", revision: 1, inputs: [], steps: [probe] },
+    steps: [{ stepId: "s", status: "running", durationMs: 0, error: null, attempts: [empty, { ...empty, number: 2 }] }],
+  };
+  const view = () => <I18nProvider initialLocale="en"><RunView run={run} selectedStep="s" /></I18nProvider>;
+  const { rerender } = render(view());
+  const rows = screen.getByRole("region", { name: "Attempt history" }).querySelectorAll("summary");
+  const step = run.steps[0];
+  expect(rows[0]).toHaveTextContent("No value recorded");
+  expect(rows[1]).toHaveTextContent("Checking…");
+  expect(rows[1]).not.toHaveTextContent("ms");
+
+  step.attempts[1].output = { state: "pending" };
+  rerender(view());
+  expect(rows[1]).toHaveTextContent("0 ms");
+  expect(rows[1]).toHaveTextContent("state = pending");
+
+  step.attempts[1].output = null;
+  step.nextCheckAt = "2026-09-20T00:00:02Z";
+  rerender(view());
+  expect(rows[1]).toHaveTextContent("No value recorded");
+  step.nextCheckAt = null;
+  step.status = "succeeded";
+  rerender(view());
+  expect(rows[1]).toHaveTextContent("No value recorded");
+  step.status = "running";
+  run.status = "interrupted";
+  rerender(view());
+  expect(rows[1]).toHaveTextContent("No value recorded");
 });
 
 it("explains history failure without presenting a completed action as failed", () => {
