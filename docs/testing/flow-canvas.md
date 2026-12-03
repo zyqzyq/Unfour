@@ -13,9 +13,12 @@ Updated 2026-09-21. The former opt-in PoC is now the default authoring surface.
 - API URL/body and key/value header/query rows, DB parameters, SSH task inputs,
   and predicate operands use structured controls. Advanced JSON remains available
   for existing/custom values. Switching nodes retains incomplete editor drafts.
-- Variable Picker offers declared inputs, earlier step outputs and predicate-only
-  probe results. It emits the existing JSON Pointer $ref object, escapes pointer
-  segments, and distinguishes legacy Poll output from Wait Until result wrappers.
+- Variable Picker offers declared inputs, outputs guaranteed on every path to
+  the current step, and probe results in predicates. Search shows the step and
+  nested field path. View source and Back navigate between the canvas node and
+  the invoking field. See [variable authoring](flow-control-authoring.md).
+  The picker preserves JSON Pointer escaping and distinguishes legacy Poll
+  output from Wait Until result wrappers.
 - Start/End remain virtual. Array order and forward-only connections remain the
   execution contract. Visual positions never change step order or dirty a Flow.
   Manually placed cards retain their coordinates per workspace and Flow.
@@ -89,7 +92,7 @@ were used because this machine's pnpm launcher attempted an inaccessible store D
 ## Remaining UX limits
 
 Large graphs can still require zooming and panning to follow longer connections.
-Picker candidates are earlier steps, not a proof of branch reachability. Dynamic
-response schemas are not inferred; nested paths use dot-separated fields, with
-Advanced JSON for literal dots/complex values. There is no undo/redo or automatic
-reference rewriting when renaming inputs. These do not change engine semantics.
+Search can suggest nested field names from a recorded response. For an unseen
+field, enter its dot-separated path or use Advanced JSON for literal dots and
+complex values. Renaming an input requires updating its references manually.
+Undo and redo remain unavailable.
