@@ -35,6 +35,7 @@ it("keeps the temporary target password separate from the saved Redis password",
   fireEvent.change(screen.getByLabelText("Redis password for this session"), { target: { value: "runtime-only" } });
   fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
   await waitFor(() => expect(testRedisConnectionInput).toHaveBeenCalledWith(expect.objectContaining({ sshConnectionId: "deleted-jump" }), "runtime-only", "session-12345678"));
+  await screen.findByText("Connection succeeded");
   fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   await waitFor(() => expect(bindRedisSession).toHaveBeenCalledWith("w", cache.id, cache.revision, "session-12345678", "runtime-only"));
   expect(saveRedisConnection).not.toHaveBeenCalled();
@@ -55,6 +56,7 @@ it("tests and saves the selected SSH route, requiring a new password after retar
   await waitFor(() => expect(testRedisConnectionInput).toHaveBeenCalledWith(expect.objectContaining({
     sshConnectionId: "jump", expectedSshRevision: 1, host: "cache.internal", tls: true, dbIndex: 2, allowWrites: false,
   }), "new-password"));
+  await screen.findByText("Connection succeeded");
   fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
   await waitFor(() => expect(saveRedisConnection).toHaveBeenCalledWith(expect.objectContaining({ sshConnectionId: "jump", expectedSshRevision: 1 }), "new-password"));
 });
