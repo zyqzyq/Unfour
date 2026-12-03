@@ -37,6 +37,12 @@ export interface DshMcpProfile {
   status: McpClientStatus;
   configPath: string;
   detail?: string | null;
+  source?: {
+    layer: "profile" | "global";
+    kind: "manager" | "client";
+    path: string;
+    issue?: "conflict" | "disabled" | null;
+  } | null;
 }
 
 export interface DshMcpProfiles {

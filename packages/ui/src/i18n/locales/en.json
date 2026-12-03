@@ -455,6 +455,13 @@
         "dshNoProfiles": "Start DSH once to initialize a profile, then refresh its status here.",
         "dshCopyConfig": "Copy configuration",
         "dshConfigured": "Configured for {profile}. Restart this DSH profile to load Unfour MCP and verify the connection.",
+        "dshSource": {
+          "global": "{plugin} in the global configuration",
+          "profile": "{plugin} in the profile configuration"
+        },
+        "dshDisabledGlobally": "Unfour MCP is disabled by the global configuration.",
+        "dshConflict": "The Unfour MCP entry conflicts with {source}.",
+        "dshProvided": "This profile uses the Unfour MCP server from {source}.",
         "configureClient": "Configure {client}",
         "configuringClient": "Configuring {client}…",
         "updateClient": "Update {client} configuration",

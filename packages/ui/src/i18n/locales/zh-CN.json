@@ -455,6 +455,13 @@
         "dshNoProfiles": "请先启动一次 DSH 以初始化 profile，然后在此刷新状态。",
         "dshCopyConfig": "复制配置",
         "dshConfigured": "已配置到 {profile}。使用此 profile 重启 DSH 后即可验证连接。",
+        "dshSource": {
+          "global": "全局配置中的 {plugin}",
+          "profile": "当前 profile 中的 {plugin}"
+        },
+        "dshDisabledGlobally": "Unfour MCP 已被全局配置禁用。",
+        "dshConflict": "Unfour MCP 条目冲突。来源为{source}。",
+        "dshProvided": "此 profile 的 Unfour MCP 服务器来自{source}。",
         "configureClient": "配置 {client}",
         "configuringClient": "正在配置 {client}…",
         "updateClient": "更新 {client} 配置",

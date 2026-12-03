@@ -1,9 +1,13 @@
+mod effective;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod windows;
 mod yaml;
+pub(super) use effective::{Inspection, Source};
 
 use super::{backup_path, sync_parent_directory, McpClientStatus};
-use serde_yaml_ng::{Mapping, Value};
+use serde_yaml_ng::Value;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -51,145 +55,6 @@ fn marker(line: &str, token: &str) -> bool {
         rest.is_empty()
             || (rest.starts_with(char::is_whitespace) && rest.trim_start().starts_with('#'))
     })
-}
-
-fn static_string<'a>(path: &Path, map: &'a Mapping, key: &str) -> AppResult<Option<&'a str>> {
-    match map.get(key) {
-        None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.as_str())),
-        Some(_) => Err(problem(path, format!("cannot safely determine {key}"))),
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Position {
-    Patch,
-    RootEntry,
-    NestedEntry,
-}
-
-// An id-targeted patch can replace an existing group's child list without
-// repeating its group flag. Such lists can also be ordinary plugin data.
-fn possible_group_conflict(child: &Value) -> bool {
-    child.get("id") == Some(&Value::from(ENTRY))
-        || child.get("name") == Some(&Value::from(PLUGIN))
-        || (child.get("name").is_some() && matches!(child.get("id"), Some(Value::Tagged(_))))
-        || child.get("config").is_some_and(|config| {
-            config.get("serverName") == Some(&Value::from(SERVER))
-                || (child.get("group").is_some()
-                    && matches!(config, Value::Sequence(_) | Value::Tagged(_)))
-        })
-        || child.get("<<").is_some()
-}
-
-fn inspect_entry(
-    path: &Path,
-    row: &Value,
-    command: &str,
-    position: Position,
-    configured: &mut bool,
-) -> AppResult<()> {
-    let Value::Mapping(entry) = row else {
-        return Err(problem(path, "a Cordis entry must be a mapping"));
-    };
-    if entry.contains_key("<<") {
-        return Err(problem(
-            path,
-            "cannot safely resolve a YAML merge key in a Cordis entry",
-        ));
-    }
-    let id = static_string(path, entry, "id")?;
-    let name = static_string(path, entry, "name")?;
-    let config = entry.get("config");
-    if let Some(Value::Mapping(map)) = config {
-        if map.contains_key("<<") && (name.is_none() || name == Some(PLUGIN)) {
-            return Err(problem(
-                path,
-                "cannot safely resolve a YAML merge key in MCP config",
-            ));
-        }
-    }
-    let server = match config {
-        Some(Value::Mapping(map)) => static_string(path, map, "serverName")?,
-        Some(Value::Tagged(_)) if name.is_none() || name == Some(PLUGIN) => {
-            return Err(problem(path, "cannot safely resolve a tagged MCP config"))
-        }
-        _ => None,
-    };
-    if id == Some(ENTRY) || server == Some(SERVER) {
-        let matches = position == Position::RootEntry
-            && !*configured
-            && id == Some(ENTRY)
-            && name == Some(PLUGIN)
-            && server == Some(SERVER)
-            && config.is_some_and(|c| {
-                c.get("transport") == Some(&Value::from("stdio"))
-                    && c.get("command") == Some(&Value::from(command))
-                    && matches!(c.get("args"), Some(Value::Sequence(a)) if a.is_empty())
-            })
-            && matches!(
-                entry.get("disabled"),
-                None | Some(Value::Bool(false)) | Some(Value::Null)
-            );
-        if !matches {
-            return Err(problem(path, "entry id 'unfour-mcp' or serverName 'unfour' conflicts with the requested configuration"));
-        }
-        *configured = true;
-    }
-    if let (Position::Patch, Some(insert)) = (position, entry.get("insert")) {
-        let Value::Sequence(entries) = insert else {
-            return Err(problem(path, "insert must be a sequence of Cordis entries"));
-        };
-        let position = if id.is_none() {
-            Position::RootEntry
-        } else {
-            Position::NestedEntry
-        };
-        for child in entries {
-            inspect_entry(path, child, command, position, configured)?;
-        }
-    } else if position == Position::Patch && id.is_none() {
-        return Err(problem(path, "expected a Cordis patch with id or insert"));
-    } else {
-        let group = entry.get("group");
-        let known_group = group == Some(&Value::Bool(true));
-        if position != Position::Patch && name.is_none() && !known_group {
-            return Err(problem(
-                path,
-                "an inserted Cordis entry requires a plugin name",
-            ));
-        }
-        if let Some(Value::Sequence(children)) = config {
-            let possible_group = matches!(group, Some(Value::Tagged(_)))
-                || (position == Position::Patch && group.is_none());
-            for child in children {
-                if known_group || (possible_group && possible_group_conflict(child)) {
-                    inspect_entry(path, child, command, Position::NestedEntry, configured)?;
-                }
-            }
-        } else if known_group && matches!(config, Some(Value::Tagged(_))) {
-            return Err(problem(path, "cannot safely resolve a tagged group config"));
-        }
-    }
-    Ok(())
-}
-
-fn status(path: &Path, rows: &[Value], command: &str) -> AppResult<McpClientStatus> {
-    let mut configured = false;
-    for row in rows {
-        inspect_entry(path, row, command, Position::Patch, &mut configured)?;
-    }
-    Ok(if configured {
-        McpClientStatus::Configured
-    } else {
-        McpClientStatus::NotConfigured
-    })
-}
-
-pub(crate) fn inspect(path: &Path, command: &str) -> AppResult<McpClientStatus> {
-    let text = snapshot(path)?.unwrap_or_default();
-    let rows = parse(path, &text)?;
-    status(path, &rows, command)
 }
 
 fn append(path: &Path, text: &str, mut rows: Vec<Value>, command: &str) -> AppResult<String> {
@@ -287,20 +152,9 @@ fn check_snapshot(path: &Path, expected: &str) -> AppResult<()> {
     ))
 }
 
-#[cfg(not(windows))]
-fn replace_with_backup(path: &Path, original: &str, after: &str) -> AppResult<()> {
-    let new = staged(path, after.as_bytes()).map_err(|e| problem(path, e))?;
-    check_snapshot(path, original)?;
-    let backup = backup_path(path);
-    staged(&backup, original.as_bytes())
-        .and_then(|f| f.persist(&backup).map_err(|e| e.error))
-        .map_err(|e| problem(&backup, e))?;
-    check_snapshot(path, original)?;
-    new.persist(path).map_err(|e| problem(path, e.error))?;
-    Ok(())
-}
-
 fn write_checked(path: &Path, before: Option<&str>, after: &str) -> AppResult<()> {
+    #[cfg(unix)]
+    use unix::replace_with_backup;
     #[cfg(windows)]
     use windows::replace_with_backup;
     if let Some(original) = before {
@@ -315,21 +169,52 @@ fn write_checked(path: &Path, before: Option<&str>, after: &str) -> AppResult<()
     Ok(())
 }
 
-pub(crate) fn configure(path: &Path, command: &str) -> AppResult<()> {
+pub(super) fn inspect_layers(
+    profile: &Path,
+    global: &Path,
+    command: &str,
+) -> AppResult<Inspection> {
+    let text = snapshot(profile)?.unwrap_or_default();
+    let rows = parse(profile, &text)?;
+    effective::inspect(profile, &rows, Some(global), command)
+}
+
+pub(super) fn configure_layers(
+    path: &Path,
+    global: Option<&Path>,
+    command: &str,
+) -> AppResult<Inspection> {
     let before = snapshot(path)?;
     let text = before.as_deref().unwrap_or_default();
     let rows = parse(path, text)?;
-    if status(path, &rows, command)? == McpClientStatus::Configured {
-        return Ok(());
+    let inspected = effective::inspect(path, &rows, global, command)?;
+    if inspected.status != McpClientStatus::NotConfigured {
+        return Ok(inspected);
     }
     let merged = append(path, text, rows, command)?;
-    write_checked(path, before.as_deref(), &merged)
+    write_checked(path, before.as_deref(), &merged)?;
+    Ok(Inspection::written(path))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    fn inspect(path: &Path, command: &str) -> AppResult<McpClientStatus> {
+        let rows = parse(path, &snapshot(path)?.unwrap_or_default())?;
+        checked(path, effective::inspect(path, &rows, None, command)?)
+    }
+
+    fn configure(path: &Path, command: &str) -> AppResult<()> {
+        checked(path, configure_layers(path, None, command)?).map(|_| ())
+    }
+
+    fn checked(path: &Path, result: Inspection) -> AppResult<McpClientStatus> {
+        if result.status == McpClientStatus::Error {
+            return Err(problem(path, "conflicting MCP configuration"));
+        }
+        Ok(result.status)
+    }
 
     const ALIAS: &str = "unfour-mcp.exe";
 
@@ -459,7 +344,7 @@ mod tests {
         let valid = snippet(ALIAS);
         for input in [
             valid.replace(ALIAS, "other-mcp.exe"),
-            valid.replace("id: unfour-mcp", "id: unrelated"),
+            valid.replace("id: unfour-mcp", "id: unrelated").replace(ALIAS, "other-mcp.exe"),
             valid.replace("serverName: unfour", "serverName: other"),
             valid.replace("serverName: unfour", "serverName: !!js unfour"),
             valid.replace("args: []", "args: [test]"),

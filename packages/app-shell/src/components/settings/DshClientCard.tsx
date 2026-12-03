@@ -35,10 +35,20 @@ export function DshClientCard({ data, disabled, configuring, loadError, onConfig
   }
 
   let message: ClientMessage = null;
+  const source = profile?.source;
+  const sourceLabel = source && t(`app.settings.mcp.dshSource.${source.layer}`, {
+    plugin: source.kind === "manager" ? "MCP Manager" : "MCP Client",
+  });
   if (loadError !== null) {
     message = { tone: "error", text: [t("app.settings.mcp.checkFailedHelp"), loadError].filter(Boolean).join(" ") };
+  } else if (source?.issue === "disabled") {
+    message = { tone: "error", text: t("app.settings.mcp.dshDisabledGlobally") };
+  } else if (source?.issue === "conflict" && sourceLabel) {
+    message = { tone: "error", text: t("app.settings.mcp.dshConflict", { source: sourceLabel }) };
   } else if (profile?.status === "error") {
     message = { tone: "error", text: profile.detail || t("app.settings.mcp.checkFailedHelp") };
+  } else if (profile?.status === "configured" && sourceLabel && (source?.layer === "global" || source?.kind === "manager")) {
+    message = { tone: "success", text: t("app.settings.mcp.dshProvided", { source: sourceLabel }) };
   } else if (profile?.status === "configured") {
     message = { tone: "success", text: t("app.settings.mcp.dshConfigured", { profile: profile.name }) };
   }
@@ -49,7 +59,7 @@ export function DshClientCard({ data, disabled, configuring, loadError, onConfig
       clientName="DSH"
       title="DeepSeek Harness (DSH)"
       icon={Blocks}
-      status={profile ?? null}
+      status={profile && source ? { ...profile, configPath: source.path } : profile ?? null}
       showStatus={Boolean(profile) || !data}
       configuring={configuring}
       disabled={disabled}

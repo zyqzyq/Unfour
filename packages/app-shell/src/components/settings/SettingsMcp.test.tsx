@@ -83,7 +83,7 @@ describe("SettingsMcp", () => {
 
   it("requires a selection among multiple DSH profiles and isolates their errors", async () => {
     const custom = dshProfile("My Profile");
-    const web = { ...dshProfile("web"), status: "error", detail: "Conflicting serverName" };
+    const web = { ...dshProfile("web"), status: "error", detail: "Invalid DSH manifest D:\\DSH Home\\profiles\\web\\package.json" };
     mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [web, custom], configSnippet: "" });
     mocks.configureDshMcpProfile.mockRejectedValueOnce(new Error("File changed during write"));
     renderSettings();
@@ -103,6 +103,27 @@ describe("SettingsMcp", () => {
     expect(mocks.configureDshMcpProfile).toHaveBeenCalledExactlyOnceWith(custom.name);
     fireEvent.change(select, { target: { value: web.name } });
     expect(screen.getByRole("alert")).toHaveTextContent(web.detail);
+  });
+
+  it.each([
+    { layer: "profile", kind: "manager", issue: "conflict", status: "error", feedback: "Unfour MCP 条目冲突。来源为当前 profile 中的 MCP Manager。" },
+    { layer: "global", kind: "client", issue: "disabled", status: "error", feedback: "Unfour MCP 已被全局配置禁用。" },
+    { layer: "global", kind: "manager", status: "configured", feedback: "此 profile 的 Unfour MCP 服务器来自全局配置中的 MCP Manager。" },
+  ])("shows the effective $layer $kind configuration and prevents duplicate writes ($status)", async ({ layer, kind, issue, status, feedback }) => {
+    const profile = dshProfile("web");
+    const path = layer === "global" ? "D:\\DSH Home\\cordis.patch.yml" : profile.configPath;
+    mocks.getDshMcpProfiles.mockResolvedValue({
+      profiles: [{ ...profile, status, source: { layer, kind, path, issue } }],
+      configSnippet: "",
+    });
+    renderSettings("zh-CN");
+
+    expect(await screen.findByText(feedback)).toBeVisible();
+    expect(screen.getByText(path)).toBeVisible();
+    const button = screen.getByRole("button", { name: status === "error" ? "配置 DSH" : "DSH 已配置" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(mocks.configureDshMcpProfile).not.toHaveBeenCalled();
   });
 
   it("copies the runtime patch when DSH has no initialized profiles", async () => {

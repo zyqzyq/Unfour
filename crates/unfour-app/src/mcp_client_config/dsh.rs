@@ -20,6 +20,8 @@ pub struct DshMcpProfile {
     pub config_path: PathBuf,
     pub status: McpClientStatus,
     pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source: Option<dsh_patch::Source>,
 }
 
 pub(crate) fn resolve_home(
@@ -98,18 +100,21 @@ pub(crate) fn list(dsh_home: &Path, command: &str) -> AppResult<DshMcpProfiles> 
     for (name, entry) in profile_entries(dsh_home)? {
         let config_path = entry.path().join("cordis.patch.yml");
         let inspected = match initialized(&entry) {
-            Ok(true) => dsh_patch::inspect(&config_path, command),
+            Ok(true) => {
+                dsh_patch::inspect_layers(&config_path, &dsh_home.join("cordis.patch.yml"), command)
+            }
             Ok(false) => continue,
             Err(error) => Err(error),
         };
-        let (status, detail) = match inspected {
-            Ok(status) => (status, None),
-            Err(error) => (McpClientStatus::Error, Some(error.to_string())),
+        let (status, source, detail) = match inspected {
+            Ok(result) => (result.status, result.source, None),
+            Err(error) => (McpClientStatus::Error, None, Some(error.to_string())),
         };
         profiles.push(DshMcpProfile {
             name,
             config_path,
             status,
+            source,
             detail,
         });
     }
@@ -147,17 +152,23 @@ pub(crate) fn configure(
             config_path.display()
         )));
     }
-    dsh_patch::configure(&config_path, command)?;
+    let inspected = dsh_patch::configure_layers(
+        &config_path,
+        Some(&dsh_home.join("cordis.patch.yml")),
+        command,
+    )?;
     Ok(DshMcpProfile {
         name,
         config_path,
-        status: McpClientStatus::Configured,
+        status: inspected.status,
+        source: inspected.source,
         detail: None,
     })
 }
 
 #[cfg(test)]
 mod tests {
+    mod layers;
     use super::*;
     use tempfile::tempdir;
 
