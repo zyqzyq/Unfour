@@ -13,12 +13,23 @@ function expressions(step: FlowStep) {
   }
 }
 
+function succeededOutput(step?: FlowStepRun) {
+  // A failed step can retain a diagnostic payload. An oversized result has only a history marker.
+  if (step?.status !== "succeeded") return;
+  const output = step.output;
+  if (output && typeof output === "object" && "outputOmitted" in output && output.outputOmitted === true) return;
+  return output;
+}
+
 function recordedSample(root: Variable, outputs: Map<string, FlowStepRun>, stepId: string) {
   const [scope, id] = root.path;
-  if (scope === "steps" && root.path.length === 2) return outputs.get(id)?.output;
+  if (scope === "steps" && root.path.length === 2) return succeededOutput(outputs.get(id));
   if (scope === "probe" && root.path.length === 1) {
-    const attempts = outputs.get(stepId)?.attempts;
-    return attempts?.[attempts.length - 1]?.output;
+    const attempts = outputs.get(stepId)?.attempts ?? [];
+    for (let i = attempts.length - 1; i >= 0; i--) {
+      const attempt = attempts[i];
+      if (!attempt.error && attempt.output != null) return attempt.output;
+    }
   }
 }
 
@@ -44,6 +55,32 @@ function matchingRecording(definition: FlowDefinition, run?: FlowRun) {
   return run?.flowId === definition.id && run.workspaceId === definition.workspaceId && run.definition.revision === definition.revision ? run : undefined;
 }
 
+function executionConfig({ name: _name, next: _next, ...step }: FlowStep) {
+  if (step.kind === "condition") return { kind: step.kind, predicate: step.predicate, timeoutMs: step.timeoutMs };
+  return step;
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" || Array.isArray(left) !== Array.isArray(right)) return false;
+  const entries = Object.entries(left);
+  return entries.length === Object.keys(right).length && entries.every(([key, value]) =>
+    Object.prototype.hasOwnProperty.call(right, key) && sameJson(value, (right as Record<string, unknown>)[key]));
+}
+
+function matchingStepOutputs(definition: FlowDefinition, run?: FlowRun) {
+  const outputs = new Map<string, FlowStepRun>();
+  if (!run) return outputs;
+  const snapshot = new Map(run.definition.steps.map((step) => [step.id, step]));
+  const records = new Map(run.steps.map((step) => [step.stepId, step]));
+  for (const step of definition.steps) {
+    const saved = snapshot.get(step.id);
+    const record = records.get(step.id);
+    if (record && saved && sameJson(executionConfig(step), executionConfig(saved))) outputs.set(step.id, record);
+  }
+  return outputs;
+}
+
 function configuredFields(variables: Variable[], definition: FlowDefinition, stepId: string, masked: (key: string) => boolean) {
   const visible = (item: Variable) => !item.path.slice(item.path[0] === "steps" ? 2 : 1, -1).some(masked);
   const byPointer = new Map(variables.filter(visible).map((item) => [variableReference(item.path).$ref, item]));
@@ -62,7 +99,7 @@ export function searchableVariables(variables: Variable[], definition: FlowDefin
   const secretKeys = new Set([...manualSecrets, ...definition.inputs.filter((input) => input.secret).map((input) => input.name), ...(recording?.context.secretInputNames ?? [])].map((name) => name.toLowerCase()));
   const masked = (key: string) => sensitiveKey(key) || secretKeys.has(key.toLowerCase());
   const byPointer = configuredFields(variables, definition, stepId, masked);
-  const outputs = new Map(recording?.steps.map((step) => [step.stepId, step]));
+  const outputs = matchingStepOutputs(definition, recording);
   const inputs = new Map(definition.inputs.map((input) => [input.name, input]));
   for (const root of variables) {
     const [scope, name] = root.path;

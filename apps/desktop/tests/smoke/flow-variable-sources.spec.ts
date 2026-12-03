@@ -1,12 +1,72 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function loadVariableFixture(page: Page) {
+async function loadVariableFixture(page: Page, search = "") {
   await page.route("**/tests/fixtures/flow-preview.ts*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: 'import "./flow-variable-sources.ts";\n' + await response.text() });
   });
-  await page.goto("/flow-preview.html");
+  await page.goto("/flow-preview.html" + search);
 }
+
+for (const sample of ["exhausted", "ready"]) {
+  test(`keeps probe fields in their own scope with Wait Until ${sample}`, async ({ page }) => {
+    await loadVariableFixture(page, "?waitSample=" + sample);
+    await page.getByRole("button", { name: "检查结果来源", exact: true }).click();
+    const fit = page.getByRole("button", { name: "适应画布" });
+    const panel = page.getByRole("complementary", { name: "节点配置" });
+    const query = page.getByRole("combobox", { name: "搜索步骤名或字段名" });
+    await fit.click();
+    await page.getByTestId("rf__node-wait").click();
+    await panel.getByRole("button", { name: "搜索变量 · 成功条件 · 值", exact: true }).click();
+    await query.fill("Wait checkId");
+    await expect(page.getByRole("option", { name: /Wait › body › checkId/ })).toBeVisible();
+    await query.press("Escape");
+    await fit.click();
+    await page.getByTestId("rf__node-verify").click();
+    await panel.getByRole("button", { name: "搜索变量 · 条件 · 值", exact: true }).click();
+    await query.fill("Wait state");
+    if (sample === "ready") {
+      await expect(page.getByRole("option", { name: /Wait › result › body › state/ })).toBeVisible();
+      await expect(page.getByRole("option", { name: /Wait › body › state/ })).toHaveCount(0);
+    } else {
+      await expect(page.getByText("没有匹配的变量", { exact: true })).toBeVisible();
+    }
+  });
+}
+
+test("drops a saved API sample when the upstream draft becomes a database query", async ({ page }) => {
+  await loadVariableFixture(page);
+  await page.getByRole("button", { name: "任务来源", exact: true }).click();
+  const fit = page.getByRole("button", { name: "适应画布" });
+  const panel = page.getByRole("complementary", { name: "节点配置" });
+  const query = page.getByRole("combobox", { name: "搜索步骤名或字段名" });
+  const downstream = page.getByTestId("rf__node-verify");
+  const search = panel.getByRole("button", { name: "搜索变量 · 条件 · 值" });
+  await fit.click();
+  await downstream.click();
+  await search.click();
+  await query.fill("查询任务 jobId");
+  await expect(page.getByRole("option", { name: /查询任务 › body › data › jobId/ })).toBeVisible();
+  await query.press("Escape");
+  await panel.getByRole("combobox", { name: "条件 · 值 · 变量" }).selectOption("/steps/fetch/body");
+  const path = panel.getByRole("textbox", { name: "嵌套字段（可选，用点分隔）" });
+  await path.fill("manual.path");
+  await fit.click();
+  await page.getByTestId("rf__node-fetch").click();
+  await panel.getByRole("combobox", { name: "能力", exact: true }).selectOption("database");
+  await expect(panel.getByRole("textbox", { name: "SQL", exact: true })).toHaveValue("SELECT 1");
+  await fit.click();
+  await downstream.click();
+  await expect(panel.getByRole("button", { name: "查看来源 · 查询任务 › body › manual › path" })).toBeVisible();
+  await search.click();
+  await query.fill("查询任务 jobId");
+  await expect(page.getByText("没有匹配的变量", { exact: true })).toBeVisible();
+  await query.fill("提交任务 phase");
+  await expect(page.getByRole("option", { name: /提交任务 › body › data › phase/ })).toBeVisible();
+  await query.fill("查询任务 rows");
+  await page.getByRole("option", { name: /查询任务 › rows/ }).click();
+  await expect(panel.getByRole("combobox", { name: "条件 · 值 · 变量" })).toHaveValue("/steps/fetch/rows");
+});
 
 for (const [theme, width] of [["light", 1500], ["dark", 900]] as const) {
   test(`search and return to the exact variable field in ${theme} at ${width}px`, async ({ page }) => {

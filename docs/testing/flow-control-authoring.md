@@ -13,7 +13,12 @@ Verification date: 2026-09-27.
 - Search matches step and field names and shows the source breadcrumb. Along
   with the declared output fields it offers in-scope paths already used in
   the draft, fields from JSON input defaults, and sampled field names from
-  the latest run at the same revision. Same-name steps show their IDs.
+  the latest run at the same revision. A step contributes samples while its
+  execution settings match the recorded step. Renaming the step keeps its samples.
+  Downstream fields come from successful step outputs, such as
+  `/steps/wait/result/body/state`. A Wait Until predicate can use
+  `/probe/body/state` from a completed probe even when the step exhausted its attempts.
+  Same-name steps show their IDs.
   Recorded values are never listed, and masked fields are not expanded.
   Search is optional: a new nested JSON path can still be entered directly.
 - View source selects the upstream node. Back restores focus to the invoking
