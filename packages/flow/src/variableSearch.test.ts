@@ -54,6 +54,25 @@ it("uses the latest valid probe response across failed or unfinished checks, unt
   expect(fields(run, [draft], draft)).not.toContain("/probe/latest");
 });
 
+it("keeps recorded probe fields after a Wait Until condition edit until the request changes", () => {
+  const source: FlowStep = { ...wait, successWhen: { left: { $ref: "/probe/status" }, op: "eq", right: 200 } };
+  const response = { status: 200, body: { data: { jobId: 7 } } };
+  const run = recording([source], [{
+    stepId: source.id, status: "succeeded", error: null, durationMs: 1,
+    attempts: [{ number: 1, input: {}, output: response, error: null, durationMs: 1 }],
+    output: { result: response, attempts: 1, elapsedMs: 1 },
+  }]);
+  const sample = "/probe/body/data/jobId";
+  expect(fields(run, [source], source)).toContain(sample);
+
+  const edited = { ...source, successWhen: { ...source.successWhen, right: 202 } };
+  expect(fields(run, [edited], edited)).toContain(sample);
+  expect(fields(run, [edited])).not.toContain("/steps/wait/result/body/data/jobId");
+
+  const changedRequest = { ...edited, probe: { ...edited.probe, resourceId: "another-request" } };
+  expect(fields(run, [changedRequest], changedRequest)).not.toContain(sample);
+});
+
 it("reuses individual samples only for matching execution configs, including resource, connection and arguments", () => {
   const source = { id: "api", kind: "action" as const, name: "Fetch", next: null, timeoutMs: 1000,
     action: { ...api, arguments: { url: "/job", headers: [{ name: "X-Mode", value: "one" }] } } };

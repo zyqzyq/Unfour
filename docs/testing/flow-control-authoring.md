@@ -13,8 +13,10 @@ Verification date: 2026-09-27.
 - Search matches step and field names and shows the source breadcrumb. Along
   with the declared output fields it offers in-scope paths already used in
   the draft, fields from JSON input defaults, and sampled field names from
-  the latest run at the same revision. A step contributes samples while its
-  execution settings match the recorded step. When history masks a request
+  the latest run at the same revision. Downstream `/steps` samples require
+  matching step execution settings. The current node's `/probe` samples require
+  a matching probe action, so editing a predicate or polling interval keeps
+  the last response's fields available. When history masks a request
   parameter, the saved definition at that revision supplies the original
   configuration for comparison. Renaming a step keeps its samples. Changing
   a credential reference invalidates them.

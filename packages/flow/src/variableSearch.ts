@@ -21,11 +21,13 @@ function succeededOutput(step?: FlowStepRun) {
   return output;
 }
 
-function recordedSample(root: Variable, outputs: Map<string, FlowStepRun>, stepId: string) {
+type MatchingStepRuns = { steps: Map<string, FlowStepRun>; probe?: FlowStepRun };
+
+function recordedSample(root: Variable, matches: MatchingStepRuns) {
   const [scope, id] = root.path;
-  if (scope === "steps" && root.path.length === 2) return succeededOutput(outputs.get(id));
+  if (scope === "steps" && root.path.length === 2) return succeededOutput(matches.steps.get(id));
   if (scope === "probe" && root.path.length === 1) {
-    const attempts = outputs.get(stepId)?.attempts ?? [];
+    const attempts = matches.probe?.attempts ?? [];
     for (let i = attempts.length - 1; i >= 0; i--) {
       const attempt = attempts[i];
       if (!attempt.error && attempt.output != null) return attempt.output;
@@ -72,9 +74,9 @@ function sameJson(left: unknown, right: unknown): boolean {
     Object.prototype.hasOwnProperty.call(right, key) && sameJson(value, (right as Record<string, unknown>)[key]));
 }
 
-function matchingStepOutputs(definition: FlowDefinition, run?: FlowRun, savedDefinition?: FlowDefinition) {
-  const outputs = new Map<string, FlowStepRun>();
-  if (!run) return outputs;
+function matchingStepRuns(definition: FlowDefinition, stepId: string, run?: FlowRun, savedDefinition?: FlowDefinition) {
+  const matches: MatchingStepRuns = { steps: new Map() };
+  if (!run) return matches;
   const snapshot = new Map(run.definition.steps.map((step) => [step.id, step]));
   // History masks some configuration, including credential references and Redis
   // operands. The saved definition of that exact revision retains their identities.
@@ -87,9 +89,12 @@ function matchingStepOutputs(definition: FlowDefinition, run?: FlowRun, savedDef
     const record = records.get(step.id);
     if (!record || !recordedStep) continue;
     const source = savedSteps?.get(step.id) ?? recordedStep;
-    if (sameJson(executionConfig(step), executionConfig(source))) outputs.set(step.id, record);
+    if (sameJson(executionConfig(step), executionConfig(source))) matches.steps.set(step.id, record);
+    if (step.id === stepId && "probe" in step && "probe" in source && sameJson(step.probe, source.probe)) {
+      matches.probe = record;
+    }
   }
-  return outputs;
+  return matches;
 }
 
 function configuredFields(variables: Variable[], definition: FlowDefinition, stepId: string, masked: (key: string) => boolean) {
@@ -113,7 +118,7 @@ export function searchableVariables(
   const secretKeys = new Set([...manualSecrets, ...definition.inputs.filter((input) => input.secret).map((input) => input.name), ...(recording?.context.secretInputNames ?? [])].map((name) => name.toLowerCase()));
   const masked = (key: string) => sensitiveKey(key) || secretKeys.has(key.toLowerCase());
   const byPointer = configuredFields(variables, definition, stepId, masked);
-  const outputs = matchingStepOutputs(definition, recording, savedDefinition);
+  const matches = matchingStepRuns(definition, stepId, recording, savedDefinition);
   const inputs = new Map(definition.inputs.map((input) => [input.name, input]));
   for (const root of variables) {
     const [scope, name] = root.path;
@@ -121,7 +126,7 @@ export function searchableVariables(
       addRecordedFields(byPointer, root, inputs.get(name)?.default, masked);
       addRecordedFields(byPointer, root, recording?.context.inputs[name], masked);
     } else {
-      addRecordedFields(byPointer, root, recordedSample(root, outputs, stepId), masked);
+      addRecordedFields(byPointer, root, recordedSample(root, matches), masked);
     }
   }
   return [...byPointer.values()];
