@@ -12,12 +12,14 @@
 
 ## 复跑 Chromium 验收
 
-在仓库根目录运行。命令覆盖以上五项和既有 Flow 编辑器预览回归，共 12 个用例。
+在仓库根目录运行。命令覆盖以上五项、Flow 画布布局与编辑器预览，以及 SQL 查询结果回归，共 19 个用例。
 
 ```sh
-pnpm exec playwright test flow-variable-sources.spec.ts flow-relations.spec.ts flow-wait-attempts.spec.ts api-terminal-timing.spec.ts database-history-preview.spec.ts flow-editor-preview.spec.ts --workers 1
+pnpm exec playwright test flow-variable-sources.spec.ts flow-relations.spec.ts flow-wait-attempts.spec.ts api-terminal-timing.spec.ts database-history-preview.spec.ts flow-editor-preview.spec.ts flow-canvas-layout.spec.ts database-query-results.spec.ts --workers 1
 ```
 
-相关 Vitest 共 25 个文件、294 个用例通过。桌面 TypeScript 检查、生产构建、共享主题 token 和大文件检查通过。Vite 提示有压缩产物超过 500 kB。
+复核时额外验证了手动密钥的子字段遮蔽、含 `}` 的结构化引用、含字面点的键在重开后的编辑，以及轮询摘要中 `"true"` 与 `true` 的区别。三步嵌套分支和镜像流程中，直达结束节点的 SVG 连线均绕开了共享后继卡片。
+
+相关 Vitest 共 26 个文件、296 个用例通过。桌面 TypeScript 检查、生产构建、共享主题 token 和大文件检查通过。Vite 提示有压缩产物超过 500 kB。
 
 原生 Tauri WebView 的焦点与系统剪贴板、真实 SSH 转发的采样数值、真实数据库驱动返回的错误文本，仍需在安装版中确认。

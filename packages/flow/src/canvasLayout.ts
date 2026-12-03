@@ -31,8 +31,13 @@ function layoutBranches(outgoing: Map<string, number>[]) {
       if (onUpper === onLower) return;
       const arm = onUpper ? above : below;
       arm.push(node);
-      branchRoot[node] = source;
     });
+    // An outlet that goes straight to the join has no exclusive arm.
+    // The other arm may also be reached from an outer fork: keep its root
+    // independent so that outer fork does not move it across the shortcut.
+    if ([above, below].every((arm) => arm.length > 0)) {
+      for (const node of [...above, ...below]) branchRoot[node] = source;
+    }
     const up = 0.5 + Math.max(0, ...above.map((node) => rows[node]));
     const down = 0.5 - Math.min(0, ...below.map((node) => rows[node]));
     for (const node of above) rows[node] -= up;
