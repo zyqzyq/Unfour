@@ -1,4 +1,5 @@
 import { responseStateLabel } from "./response-tab-helpers";
+import { TerminalTimingBreakdown } from "./TerminalTimingBreakdown";
 import { useMemo, useState, type ReactNode } from "react";
 import Editor, { type EditorProps, type OnMount } from "@monaco-editor/react";
 import { AlertCircle, CheckCircle2, Loader2, WifiOff } from "lucide-react";
@@ -381,9 +382,9 @@ export function ResponseTiming({ bodyBytes, response }: { bodyBytes: number; res
     return <EmptyState className="m-3">{t("api.response.noTiming")}</EmptyState>;
   }
   const timing = response.terminalTiming;
-  const ms = (value: number | null) => value === null ? "—" : `${value} ms`;
   return (
     <div className="grid h-full content-start gap-3 overflow-auto p-4 text-[12px] sm:grid-cols-2">
+      {timing && <TerminalTimingBreakdown key={response.historyId} timing={timing} />}
       <Metric label={t("api.response.metrics.total")} value={`${response.durationMs}ms`} />
       <Metric
         label={t("api.response.metrics.status")}
@@ -397,29 +398,6 @@ export function ResponseTiming({ bodyBytes, response }: { bodyBytes: number; res
         label={t("api.response.metrics.headers")}
         value={String(response.headers.length)}
       />
-      {timing && (
-        <dl className="col-span-full divide-y divide-[var(--u-color-border)]">
-          {[
-            [t("api.response.metrics.prepare"), ms(timing.prepareMs)],
-            [t("api.response.metrics.input"), ms(timing.inputMs)],
-            ...(timing.inputWireBytes === undefined ? [] : [
-              [t("api.response.metrics.inputFrame"), `${timing.inputWireBytes} B`],
-              [t("api.response.metrics.inputMode"), t(timing.inputBurst ? "api.response.metrics.burst" : "api.response.metrics.confirmed")],
-            ]),
-            [t("api.response.metrics.acks"), String(timing.inputAckCount)],
-            [t("api.response.metrics.ackWait"), ms(timing.inputAckWaitMs)],
-            [t("api.response.metrics.executionAndOutput"), ms(timing.executionAndOutputMs)],
-            [t("api.response.metrics.curlTotal"), ms(timing.curlTotalMs)],
-            [t("api.response.metrics.curlFirstByte"), ms(timing.curlStartTransferMs)],
-            [t("api.response.metrics.restore"), ms(timing.restoreMs)],
-          ].map(([label, value]) => (
-            <div className="flex justify-between gap-3 py-1.5" key={label}>
-              <dt className="text-[var(--u-color-text-muted)]">{label}</dt>
-              <dd className="font-mono">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
     </div>
   );
 }

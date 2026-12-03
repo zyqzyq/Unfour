@@ -833,6 +833,8 @@
       "httpErrorTitle": "HTTP {status} · 错误响应",
       "longBody": "长响应：{size}",
       "metrics": {
+        "phases": "终端转发分段耗时",
+        "longestMeasured": "已记录最长",
         "prepare": "终端准备",
         "input": "输入传输（含确认）",
         "inputFrame": "请求帧大小",

@@ -833,6 +833,8 @@
       "httpErrorTitle": "HTTP {status} · Error response",
       "longBody": "Long response: {size}",
       "metrics": {
+        "phases": "Terminal forwarding phases",
+        "longestMeasured": "Longest recorded",
         "prepare": "Terminal preparation",
         "input": "Input transfer (including ACKs)",
         "inputFrame": "Request frame size",
