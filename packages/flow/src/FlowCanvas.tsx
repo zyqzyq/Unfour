@@ -1,11 +1,13 @@
 import { CanvasInsertEdge } from "./CanvasInsertEdge";
 import { CanvasInsertion } from "./canvasInsertion";
-import { useEffect, useState } from "react";
-import { ArrowRightLeft, CircleCheck, Database, GitBranch, Globe, Maximize2, Play, Terminal, Timer, Trash2, Unplug, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRightLeft, CircleCheck, Database, GitBranch, Globe, Maximize2, Play, Terminal, Timer, Trash2, Unplug, Workflow, ZoomIn, ZoomOut } from "lucide-react";
 import { applyNodeChanges, Background, Handle, MarkerType, Position, ReactFlow, type Connection, type Edge, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import { Button, Select, useI18n } from "@unfour/ui";
 import type { FlowDefinition, FlowRun } from "@unfour/command-client";
-import { definitionToGraph, graphToDefinition, isCanvasConnectionValid, insertCanvasStep, type CanvasLayout, type CanvasNode } from "./canvasGraph";
+import { definitionToGraph, graphToDefinition, isCanvasConnectionValid, insertCanvasStep, START, type CanvasNode } from "./canvasGraph";
+import { readPinnedLayout } from "./canvasLayout";
+import { useCanvasViewport } from "./useCanvasViewport";
 import { newStep, type Resources } from "./model";
 import { nodeSummary } from "./nodeSummary";
 import { flowDisplayStatus } from "./runStatus";
@@ -45,24 +47,48 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
   const { t } = useI18n();
   disabled = disabled || readOnly;
   const [presentation, setPresentation] = useState<CanvasNode[]>([]);
-  const [layout, setLayout] = useState<CanvasLayout>({});
+  const layoutKey = definition.id ? "unfour.flow.canvas." + JSON.stringify([definition.workspaceId, definition.id]) : null;
+  const [layout, setLayout] = useState(() => readPinnedLayout(layoutKey));
+  const [anchors, setAnchors] = useState(layout);
+  const [moving, setMoving] = useState(false);
   const setSelected = onSelect;
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [instance, setInstance] = useState<ReactFlowInstance<CanvasNode, Edge> | null>(null);
+  const { viewport, draggingRef } = useCanvasViewport(instance, selected === START && !readOnly ? null : selected);
   useEffect(() => {
-    if (readOnly && selected && instance?.getNode(selected)) {
-      void instance.fitView({ nodes: [{ id: selected }], maxZoom: 1, padding: 0.5, duration: 200 });
-    }
-  }, [instance, readOnly, selected]);
-  const graph = definitionToGraph(definition, layout);
+    if (moving || !layoutKey || !Object.keys(layout).length) return;
+    try { localStorage.setItem(layoutKey, JSON.stringify(layout)); }
+    catch { /* The current editor still retains its positions when storage is unavailable. */ }
+  }, [moving, layoutKey, layout]);
+  const graph = useMemo(() => definitionToGraph(definition, anchors), [definition, anchors]);
   const insertionEdge = graph.edges.find((edge) => edge.id === selectedEdge) ?? graph.edges[graph.edges.length - 1];
   const nodes = graph.nodes.map((node) => {
     const previous = presentation.find((item) => item.id === node.id);
     const recordedStep = run?.steps.find((step) => step.stepId === node.id);
-    return { ...node, data: { ...node.data, summary: node.data.step ? nodeSummary(node.data.step, definition.steps, resources, t) : undefined, status: recordedStep && flowDisplayStatus(recordedStep) }, measured: previous?.measured, selected: node.id === selected, ariaLabel: node.data.step?.name ?? t(`flow.canvas.${node.data.virtual}`) };
+    return {
+      ...node,
+      position: Object.prototype.hasOwnProperty.call(layout, node.id) ? layout[node.id] : node.position,
+      data: {
+        ...node.data,
+        summary: node.data.step ? nodeSummary(node.data.step, definition.steps, resources, t) : undefined,
+        status: recordedStep && flowDisplayStatus(recordedStep),
+      },
+      measured: previous?.measured,
+      selected: node.id === selected,
+      ariaLabel: node.data.step?.name ?? t(`flow.canvas.${node.data.virtual}`),
+    };
   });
   const selectedStep = definition.steps.find((step) => step.id === selected);
+  const nodeLabels = new Map(nodes.map((node) => [node.id, node.ariaLabel]));
+  const edges = graph.edges.map((edge) => {
+    const branch = edge.sourceHandle === "true" || edge.sourceHandle === "false"
+      ? t(`flow.canvas.${edge.sourceHandle}`) : undefined;
+    const description = [nodeLabels.get(edge.source), branch, "→", nodeLabels.get(edge.target) ?? edge.target]
+      .filter(Boolean).join(" ");
+    return { ...edge, type: readOnly ? "default" : "insert", label: branch, ariaLabel: description,
+      data: { description }, selected: edge.id === selectedEdge, markerEnd: { type: MarkerType.ArrowClosed } };
+  });
   function editGraph(action: () => FlowDefinition) {
     try {
       const next = action();
@@ -95,23 +121,29 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
         editGraph(() => graphToDefinition(definition, { ...graph, edges: graph.edges.filter((edge) => edge.id !== selectedEdge) }));
         setSelectedEdge(null);
       }}><Unplug aria-hidden="true" size={13} />{t("flow.canvas.disconnect")}</Button><span aria-hidden="true" className="mx-1 h-4 w-px bg-[var(--u-color-border)]" /></>}
-      <Button variant="ghost" size="sm" onClick={() => void instance?.zoomIn()}><ZoomIn aria-hidden="true" size={13} />{t("flow.canvas.zoomIn")}</Button>
-      <Button variant="ghost" size="sm" onClick={() => void instance?.zoomOut()}><ZoomOut aria-hidden="true" size={13} />{t("flow.canvas.zoomOut")}</Button>
+      {!readOnly && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => {
+        setAnchors(layout);
+        requestAnimationFrame(() => void instance?.fitView({ padding: 0.12, maxZoom: 1 }));
+      }}><Workflow aria-hidden="true" size={13} />{t("flow.canvas.arrange")}</Button>}
+      <Button variant="ghost" size="sm" aria-label={t("flow.canvas.zoomIn")} title={t("flow.canvas.zoomIn")} onClick={() => void instance?.zoomIn()}><ZoomIn aria-hidden="true" size={14} /></Button>
+      <Button variant="ghost" size="sm" aria-label={t("flow.canvas.zoomOut")} title={t("flow.canvas.zoomOut")} onClick={() => void instance?.zoomOut()}><ZoomOut aria-hidden="true" size={14} /></Button>
       <Button variant="ghost" size="sm" onClick={() => void instance?.fitView()}><Maximize2 aria-hidden="true" size={13} />{t("flow.canvas.fit")}</Button>
     </div>
-    {!readOnly && <details className="flow-canvas-advanced"><summary className="text-xs">{t("flow.advanced")}</summary><label className="flex items-center gap-2 pb-2 text-xs"><span className="shrink-0">{t("flow.canvas.insertOn")}</span><Select aria-label={t("flow.canvas.insertOn")} value={insertionEdge.id} options={graph.edges.map((edge) => ({ value: edge.id, label: `${nodes.find((node) => node.id === edge.source)?.ariaLabel} ${edge.sourceHandle === "true" || edge.sourceHandle === "false" ? t(`flow.canvas.${edge.sourceHandle}`) : ""} → ${nodes.find((node) => node.id === edge.target)?.ariaLabel ?? edge.target}` }))} onChange={(event) => setSelectedEdge(event.target.value)} /></label>
+    {!readOnly && <details className="flow-canvas-advanced"><summary className="text-xs">{t("flow.advanced")}</summary><label className="flex items-center gap-2 pb-2 text-xs"><span className="shrink-0">{t("flow.canvas.insertOn")}</span><Select aria-label={t("flow.canvas.insertOn")} value={insertionEdge.id} options={edges.map((edge) => ({ value: edge.id, label: edge.ariaLabel }))} onChange={(event) => setSelectedEdge(event.target.value)} /></label>
       <Select className="mb-2 !w-40" aria-label={t("flow.addStep")} value="" disabled={disabled || definition.steps.length >= 100} options={[
         { value: "", label: t("flow.canvas.add") },
         ...["api", "database", "redis", "ssh", "condition", "waitUntil", "wait"].map((value) => ({ value, label: t(`flow.${value}`) })),
       ]} onChange={(event) => insertOn(insertionEdge.id, event.target.value)} /></details>}
     <p className="flow-canvas-help text-xs text-[var(--u-color-text-muted)]">{t(readOnly ? "flow.runCanvasHelp" : "flow.canvas.help")}</p>
     {invalid && <p role="alert" className="px-2 text-xs text-[var(--u-color-danger)]">{t("flow.canvas.invalid")}</p>}
-    <div className="min-h-64 flex-1">
+    <div ref={viewport} className="min-h-64 flex-1">
       <CanvasInsertion.Provider value={{ disabled: disabled || definition.steps.length >= 100, insert: insertOn }}>
       <ReactFlow<CanvasNode, Edge> nodes={nodes}
-        edges={graph.edges.map((edge) => ({ ...edge, type: readOnly ? "default" : "insert", data: { description: [nodes.find((node) => node.id === edge.source)?.ariaLabel, edge.sourceHandle === "true" || edge.sourceHandle === "false" ? t("flow.canvas." + edge.sourceHandle) : "", "→", nodes.find((node) => node.id === edge.target)?.ariaLabel].filter(Boolean).join(" ") }, selected: edge.id === selectedEdge, markerEnd: { type: MarkerType.ArrowClosed }, ariaLabel: `${nodes.find((node) => node.id === edge.source)?.ariaLabel} → ${nodes.find((node) => node.id === edge.target)?.ariaLabel}`, label: edge.sourceHandle === "true" || edge.sourceHandle === "false" ? t(`flow.canvas.${edge.sourceHandle}`) : undefined }))}
+        edges={edges}
         nodeTypes={nodeTypes} edgeTypes={edgeTypes} onInit={setInstance} fitView minZoom={0.15} maxZoom={2}
         nodesConnectable={!disabled} nodesDraggable={!disabled} edgesReconnectable={false} deleteKeyCode={null}
+        onNodeDragStart={() => { draggingRef.current = true; setMoving(true); }}
+        onNodeDragStop={() => { draggingRef.current = false; setMoving(false); }}
         onNodesChange={(changes) => {
           setPresentation(applyNodeChanges(changes, nodes));
           const selection = changes.find((change) => change.type === "select" && change.selected);

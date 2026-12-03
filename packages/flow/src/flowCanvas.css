@@ -69,10 +69,28 @@
 .flow-canvas-node[data-status="timedOut"] .flow-node-status,
 .flow-canvas-node[data-status="interrupted"] .flow-node-status { color: var(--u-color-danger); background: var(--u-color-danger-soft); }
 .flow-canvas-node[data-kind="condition"] { padding-right: 36px; }
-.flow-canvas-port { position: absolute; right: 7px; font-size: 9px; color: var(--u-color-text-muted); }
-.flow-canvas-true { top: 20%; }
-.flow-canvas-false { top: 60%; }
+.flow-canvas-port { position: absolute; right: 7px; transform: translateY(-50%); font-size: 11px; font-weight: 600; color: var(--u-color-text-muted); }
+.flow-canvas-true { top: 35%; }
+.flow-canvas-false { top: 75%; }
 .flow-canvas .react-flow__handle { width: 9px; height: 9px; border-width: 2px; }
+.flow-edge-anchor {
+  transform-box: fill-box;
+  offset-anchor: 16px 16px;
+  offset-rotate: 0deg;
+  pointer-events: none;
+}
+.flow-edge-button {
+  opacity: 0;
+  pointer-events: none;
+  /* Allow the pointer to cut across a bend on its way to the button. */
+  transition: opacity 0s 400ms, pointer-events 0s 400ms allow-discrete;
+}
+.react-flow__edge:hover .flow-edge-button,
+.react-flow__edge:focus-within .flow-edge-button,
+.flow-edge-button[data-state="open"] { opacity: 1; pointer-events: auto; transition: none; }
+@media (hover: none) {
+  .react-flow__edge.selected .flow-edge-button { opacity: 1; pointer-events: auto; }
+}
 .flow-canvas-toolbar { min-height: 44px; padding: 6px 12px; border-bottom: 1px solid var(--u-color-border); background: var(--u-color-surface); }
 .flow-canvas-advanced { padding: 0 16px; background: var(--u-color-surface); }
 .flow-canvas-advanced summary { padding: 6px 0; cursor: pointer; color: var(--u-color-text-muted); }

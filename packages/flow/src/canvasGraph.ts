@@ -1,20 +1,13 @@
 import type { FlowDefinition, FlowStep } from "@unfour/command-client";
-import type { Connection, Edge, Node, XYPosition } from "@xyflow/react";
+import type { Connection, Edge, Node } from "@xyflow/react";
+import { arrangeCanvas, type CanvasLayout } from "./canvasLayout";
 
 export const START = "$start";
 export const END = "$end";
 export type CanvasNode = Node<{ step?: FlowStep; virtual?: "start" | "end"; order: number; status?: string; summary?: string }, "flowStep">;
 export type CanvasGraph = { nodes: CanvasNode[]; edges: Edge[] };
-export type CanvasLayout = Record<string, XYPosition>;
 
 export function definitionToGraph(definition: FlowDefinition, layout: CanvasLayout = {}): CanvasGraph {
-  const nodes: CanvasNode[] = [
-    { id: START, type: "flowStep", position: layout[START] ?? { x: 40, y: 100 }, data: { virtual: "start", order: -1 }, deletable: false },
-    ...definition.steps.map((step, order): CanvasNode => ({
-      id: step.id, type: "flowStep", position: layout[step.id] ?? { x: 280 + order * 240, y: 100 }, data: { step, order },
-    })),
-    { id: END, type: "flowStep", position: layout[END] ?? { x: 280 + definition.steps.length * 240, y: 100 }, data: { virtual: "end", order: definition.steps.length }, deletable: false },
-  ];
   const edge = (source: string, sourceHandle: string, target: string): Edge => ({
     id: `${source}:${sourceHandle}`, source, sourceHandle, target, targetHandle: "in", deletable: source !== START,
   });
@@ -28,6 +21,14 @@ export function definitionToGraph(definition: FlowDefinition, layout: CanvasLayo
       edges.push(next);
     }
   });
+  const positions = arrangeCanvas([START, ...definition.steps.map((step) => step.id), END], edges, layout);
+  const nodes: CanvasNode[] = [
+    { id: START, type: "flowStep", position: positions[START], data: { virtual: "start", order: -1 }, deletable: false },
+    ...definition.steps.map((step, order): CanvasNode => ({
+      id: step.id, type: "flowStep", position: positions[step.id], data: { step, order },
+    })),
+    { id: END, type: "flowStep", position: positions[END], data: { virtual: "end", order: definition.steps.length }, deletable: false },
+  ];
   return { nodes, edges };
 }
 

@@ -3,11 +3,13 @@ import type { FlowEditor } from "./useFlowEditor";
 import type { FlowRuns } from "./useFlowRuns";
 import type { FlowPageValidation } from "./flowPageValidation";
 import type { Resources } from "./model";
-import { Button, useI18n } from "@unfour/ui";
+import { IconButton, SegmentedControl, useI18n } from "@unfour/ui";
+import { X } from "lucide-react";
 import { START, END } from "./canvasGraph";
 import { InputEditor } from "./InputEditor";
 import { StepEditor } from "./StepEditor";
 import { RunView } from "./RunView";
+import { RecentStepRun } from "./RecentStepRun";
 
 export function FlowInspector({ active, draft, editor, execution, validation, resources }: {
   active: boolean;
@@ -15,16 +17,26 @@ export function FlowInspector({ active, draft, editor, execution, validation, re
 }) {
   const { t } = useI18n();
   const { busy, selectedNode, setSelectedNode, setRemovingNode, contextRevision } = editor;
-  const { viewingRun, currentRun, runDetail } = execution;
+  const { viewingRun, currentRun, runDetail, inspectorMode, setInspectorMode, showRecent } = execution;
+  const selectedStep = draft.steps.find((step) => step.id === selectedNode);
   const { schemaProblems, upstream, environmentKeys } = validation;
   return (
     <aside aria-label={t(viewingRun ? "flow.runDetail" : "flow.inspector")} hidden={!selectedNode} className="flow-inspector w-[360px] min-w-0 shrink-0 overflow-auto border-l border-[var(--u-color-border)] p-4">
-      {viewingRun && <>
-        <div className="flow-inspector-heading flex items-center justify-between gap-2"><strong className="text-xs font-semibold">{t("flow.runDetail")}</strong><Button variant="ghost" size="sm" onClick={() => setSelectedNode(null)}>{t("flow.closeInspector")}</Button></div>
-        {currentRun ? <RunView key={`${currentRun.id}:${selectedNode}`} active={active} run={currentRun} selectedStep={selectedNode} onSelectStep={setSelectedNode} onEditStep={execution.editStep} editableStepIds={draft.steps.map((step) => step.id)} /> : !runDetail.isError && <p>{t("flow.loading")}</p>}
-      </>}
-      <fieldset disabled={busy || viewingRun} hidden={viewingRun}>
-      <div className="flow-inspector-heading flex items-center justify-between gap-2"><strong className="text-xs font-semibold">{t("flow.inspector")}</strong><Button variant="ghost" size="sm" onClick={() => setSelectedNode(null)}>{t("flow.closeInspector")}</Button></div>
+      <div className="flow-inspector-heading">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <strong className="min-w-0 break-words text-[13px] font-semibold">{viewingRun ? t("flow.runDetail") : selectedStep?.name ?? t("flow.inspector")}</strong>
+          <IconButton size="compact" tooltipAlign="end" label={t("flow.closeInspector")} onClick={() => setSelectedNode(null)}><X size={14} aria-hidden="true" /></IconButton>
+        </div>
+        {!viewingRun && selectedStep && <SegmentedControl className="mt-1.5"
+          value={inspectorMode} onChange={setInspectorMode} options={[
+            { value: "config", label: t("flow.configureStep") },
+            { value: "recent", label: t("flow.recentRun") },
+          ]} />}
+      </div>
+      {viewingRun && (currentRun ? <RunView key={`${currentRun.id}:${selectedNode}`} active={active} run={currentRun} selectedStep={selectedNode} onSelectStep={setSelectedNode} onEditStep={execution.editStep} editableStepIds={draft.steps.map((step) => step.id)} /> : !runDetail.isError && <p>{t("flow.loading")}</p>)}
+      {showRecent && selectedStep && <RecentStepRun key={`${runDetail.data?.id}:${selectedStep.id}`} active={active}
+        execution={execution} saved={Boolean(draft.id)} stepId={selectedStep.id} />}
+      <fieldset disabled={busy || viewingRun} hidden={viewingRun || showRecent}>
       <div hidden={selectedNode !== START}>
       <InputEditor key={contextRevision} definitions={draft.inputs} onChange={editor.changeInputDefinitions} onValidity={editor.schemaValidity} />
       </div>

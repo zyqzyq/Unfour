@@ -3,7 +3,7 @@ import type { FlowRun } from "@unfour/command-client";
 import { Button, Select, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
 
-function LiveElapsed({ startedAt, durationMs }: { startedAt: string; durationMs: number }) {
+export function LiveElapsed({ startedAt, durationMs }: { startedAt: string; durationMs: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let timer: ReturnType<typeof setInterval>;

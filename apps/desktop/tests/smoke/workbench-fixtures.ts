@@ -166,7 +166,7 @@ export async function openFlowScene(page: Page) {
   await page.getByRole("group", { name: "API Request", exact: true }).click();
   await inspector.getByLabel("Referenced resource", { exact: true }).selectOption("workbench-members");
   await inspector.getByRole("textbox", { name: "Step name", exact: true }).fill("Check workspace");
-  await page.getByRole("button", { name: "Insert node · Check workspace → End", exact: true }).click();
+  await page.getByRole("button", { name: "Insert node · Check workspace → End", exact: true }).press("Enter");
   await page.getByRole("menuitem", { name: "Condition", exact: true }).click();
   await inspector.getByRole("textbox", { name: "Step name", exact: true }).fill("Ready to release");
   await page.getByRole("button", { name: "Fit view", exact: true }).click();

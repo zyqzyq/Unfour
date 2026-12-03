@@ -6,36 +6,48 @@ import { START } from "./canvasGraph";
 import type { FlowEditor } from "./useFlowEditor";
 import type { FlowPageValidation } from "./flowPageValidation";
 
+function useRunRecords(workspaceId: string, editor: FlowEditor, active: boolean) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [selectedRun, setSelectedRun] = useState<string | null>(null);
+  const [inspectorMode, setInspectorMode] = useState<"config" | "recent">("config");
+  const flowId = editor.draft?.id;
+  const showRecent = !selectedRun && inspectorMode === "recent" && Boolean(editor.draft?.steps.some((step) => step.id === editor.selectedNode));
+  const runs = useQuery({
+    queryKey: ["flow-runs", workspaceId, flowId],
+    queryFn: () => listFlowRuns(workspaceId, flowId!),
+    enabled: active && Boolean(flowId) && (historyOpen || showRecent),
+    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 500 : false,
+  });
+  // History summaries arrive newest first. Both views share the same detail cache.
+  const detailId = selectedRun ?? (showRecent ? runs.data?.[0]?.id : null);
+  const runDetail = useQuery({
+    queryKey: ["flow-run", workspaceId, detailId],
+    queryFn: () => getFlowRun(workspaceId, detailId!),
+    enabled: active && Boolean(detailId),
+    refetchInterval: (query) => query.state.data?.status === "running" ? 500 : false,
+  });
+  return { runs, runDetail, selectedRun, setHistoryOpen, setSelectedRun, inspectorMode, setInspectorMode, showRecent };
+}
+
 export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boolean) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [selectedRun, setSelectedRun] = useState<string | null>(null);
   const { draft, dirty, busy } = editor;
-  const runs = useQuery({
-    queryKey: ["flow-runs", workspaceId, draft?.id],
-    queryFn: () => listFlowRuns(workspaceId, draft!.id),
-    enabled: active && Boolean(draft?.id) && historyOpen,
-    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 500 : false,
-  });
-  const runDetail = useQuery({
-    queryKey: ["flow-run", workspaceId, selectedRun],
-    queryFn: () => getFlowRun(workspaceId, selectedRun!),
-    enabled: active && Boolean(selectedRun),
-    refetchInterval: (query) => query.state.data?.status === "running" ? 500 : false,
-  });
-  const currentRun = runDetail.data;
+  const { runs, runDetail, selectedRun, setSelectedRun, setHistoryOpen, inspectorMode, setInspectorMode, showRecent } = useRunRecords(workspaceId, editor, active);
+  const currentRun = selectedRun ? runDetail.data : undefined;
   useEffect(() => {
-    if (runDetail.data && runDetail.data.status !== "running") {
-      void queryClient.invalidateQueries({ queryKey: ["flow-runs", workspaceId, runDetail.data.flowId] });
+    if (currentRun && currentRun.status !== "running") {
+      void queryClient.invalidateQueries({ queryKey: ["flow-runs", workspaceId, currentRun.flowId] });
     }
-  }, [runDetail.data, queryClient, workspaceId]);
+  }, [currentRun, queryClient, workspaceId]);
 
   const resetSelection = useCallback(() => {
+    setInspectorMode("config");
     setHistoryOpen(false);
     setSelectedRun(null);
-  }, []);
+  }, [setHistoryOpen, setInspectorMode, setSelectedRun]);
   function selectRun(id: string) {
+    setInspectorMode("config");
     setSelectedRun(id);
     editor.setSelectedNode(START);
   }
@@ -84,6 +96,7 @@ export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boo
         : validation.invalidEditor || validation.resourceProblems.length > 0 ? t("flow.invalidEditors") : "";
   }
   return {
+    inspectorMode, setInspectorMode, showRecent,
     runs, runDetail, currentRun, selectedRun, setHistoryOpen, resetSelection,
     selectRun, backToEditor, editStep, runAgain, startRun, cancelRun,
     viewingRun, attentionStep, projection, blockedReason,

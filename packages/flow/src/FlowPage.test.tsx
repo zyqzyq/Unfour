@@ -1,118 +1,19 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   act,
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { flow, run, summary, flowPageView, mount } from "./FlowPage.test.fixture";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@unfour/ui";
 import * as commands from "@unfour/command-client";
 import { FlowPage } from "./FlowPage";
-
-vi.mock("@unfour/command-client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@unfour/command-client")>()),
-  listFlows: vi.fn(),
-  listFlowRuns: vi.fn(),
-  getFlowRun: vi.fn(),
-  saveFlow: vi.fn(),
-  deleteFlow: vi.fn(),
-  getFlow: vi.fn(),
-  runFlow: vi.fn(),
-  cancelFlowRun: vi.fn(),
-  listSavedApiRequests: vi.fn(),
-  listSshTasks: vi.fn(),
-  listDatabaseConnections: vi.fn(),
-  listRedisConnections: vi.fn(),
-  listSshConnections: vi.fn(),
-  listWorkspaceEnvironments: vi.fn(),
-  listWorkspaceVariables: vi.fn(),
-  getSshTask: vi.fn(),
-}));
-const flow: commands.FlowDefinition = {
-  id: "flow-1",
-  workspaceId: "ws",
-  name: "Release",
-  revision: 3,
-  inputs: [{ name: "version", type: "number", required: true, secret: false }],
-  steps: [
-    {
-      id: "wait",
-      name: "Wait",
-      kind: "wait",
-      durationMs: 10,
-      timeoutMs: 1000,
-      next: null,
-    },
-  ],
-};
-const summary = ({ id, flowId, status, startedAt, finishedAt }: commands.FlowRun): commands.FlowRunSummary => ({ id, flowId, status, startedAt, finishedAt });
-const run: commands.FlowRun = {
-  id: "run-1",
-  workspaceId: "ws",
-  flowId: flow.id,
-  definition: flow,
-  context: {
-    workspaceId: "ws",
-    flowId: flow.id,
-    environmentId: null,
-    inputs: { version: 42 },
-    initiator: "human",
-    confirmEffects: true,
-  },
-  resources: {},
-  status: "running",
-  error: null,
-  startedAt: "2026-09-14T00:00:00Z",
-  finishedAt: null,
-  steps: [
-    {
-      stepId: "wait",
-      status: "running",
-      attempts: [
-        {
-          number: 1,
-          input: { version: 42 },
-          output: null,
-          error: null,
-          durationMs: 0,
-        },
-      ],
-      durationMs: 0,
-      error: null,
-    },
-  ],
-};
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  vi.mocked(commands.listFlows).mockResolvedValue([structuredClone(flow)]);
-  vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(run)]);
-  vi.mocked(commands.getFlowRun).mockResolvedValue(structuredClone(run));
-  vi.mocked(commands.runFlow).mockResolvedValue(run);
-  vi.mocked(commands.saveFlow).mockImplementation(async (input) => ({
-    ...input,
-    id: input.id || "new",
-    revision: input.revision + 1,
-  }));
-  for (const command of [
-    commands.listSavedApiRequests,
-    commands.listSshTasks,
-    commands.listDatabaseConnections,
-    commands.listRedisConnections,
-    commands.listSshConnections,
-    commands.listWorkspaceEnvironments,
-    commands.listWorkspaceVariables,
-  ])
-    vi.mocked(command).mockResolvedValue([]);
-});
-afterEach(cleanup);
 
 it.each([
   ["en", "cloud_sync_flow_payload_too_large", /exceeds the Cloud Sync limit of 64 KiB/],
@@ -178,30 +79,10 @@ async function selectHistory() {
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
   fireEvent.click(await screen.findByRole("button", { name: /2026-09-14T00:00:00Z/ }));
 }
-function Harness({ workspaceId = "ws", active = true, onDirtyChange }: { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
-  const [sidebar, setSidebar] = useState<ReactNode>(null);
-  return (
-    <>
-      {sidebar}
-      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} />
-    </>
-  );
-}
-function mount(locale: "en" | "zh-CN" = "en", client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), onDirtyChange?: (dirty: boolean) => void) {
-  return render(
-    <QueryClientProvider
-      client={client}
-    >
-      <I18nProvider initialLocale={locale}>
-        <Harness onDirtyChange={onDirtyChange} />
-      </I18nProvider>
-    </QueryClientProvider>,
-  );
-}
 
 it("pauses hidden run observers and reconciles completion on re-entry", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = (active: boolean) => <QueryClientProvider client={client}><I18nProvider initialLocale="en"><Harness active={active} /></I18nProvider></QueryClientProvider>;
+  const view = (active: boolean) => flowPageView(client, { active });
   const mounted = render(view(true));
   fireEvent.click(await screen.findByText("Release"));
   await selectHistory();
@@ -391,7 +272,7 @@ it("resets inputs, secrets and explicit environment on selection and discard to 
 
 it("remounts all context when workspace changes", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = (workspaceId: string) => <QueryClientProvider client={client}><I18nProvider initialLocale="en"><Harness workspaceId={workspaceId} /></I18nProvider></QueryClientProvider>;
+  const view = (workspaceId: string) => flowPageView(client, { workspaceId });
   const mounted = render(view("ws"));
   fireEvent.click(await screen.findByText("Release"));
   openRun();
@@ -1050,6 +931,7 @@ it("retains an incomplete hidden editor draft when the Flow list refreshes", asy
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
   expect(screen.getByLabelText("Arguments (JSON)")).toHaveValue("{");
 });
+
 
 it("keeps the saved revision and runtime inputs when invalidation refreshes an older list", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

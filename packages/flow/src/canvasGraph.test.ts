@@ -12,6 +12,36 @@ function fixture(): FlowDefinition {
 }
 
 describe("Flow Canvas adapter", () => {
+  it("spreads unequal nested branches and centers their joins without changing the definition", () => {
+    const wait = (id: string, next: string) => ({ ...newStep("wait", id), id, next });
+    const branch = (id: string, ifTrue: string, ifFalse: string) =>
+      ({ ...newStep("condition", id), id, ifTrue, ifFalse });
+    const original = { ...fixture(), steps: [
+      branch("fork", "inner", "lower"), branch("inner", "upper1", "upper2"),
+      wait("upper1", "innerJoin"), wait("upper2", "innerJoin"), wait("innerJoin", "join"),
+      wait("lower", "join"), wait("join", END),
+    ] };
+    const graph = definitionToGraph(original);
+    const point = (id: string) => graph.nodes.find((node) => node.id === id)!.position;
+    expect(point("upper1").y).toBeLessThan(point("inner").y);
+    expect(point("upper2").y).toBeGreaterThan(point("inner").y);
+    expect(point("innerJoin").y).toBe(point("inner").y);
+    expect(point("upper2").y).toBeLessThan(point("fork").y);
+    expect(point("lower").y).toBeGreaterThan(point("fork").y);
+    expect(point("join").y).toBe(point("fork").y);
+    for (const edge of graph.edges) expect(point(edge.source).x).toBeLessThan(point(edge.target).x);
+    expect(graphToDefinition(original, graph)).toEqual(original);
+  });
+  it("keeps dragged coordinates and arranges automatic cards around them", () => {
+    const original = fixture();
+    const automatic = definitionToGraph(original);
+    const target = automatic.nodes.find((node) => node.id === "s1")!.position;
+    const arranged = definitionToGraph(original, { s0: target });
+    expect(arranged.nodes.find((node) => node.id === "s0")!.position).toEqual(target);
+    expect(Math.abs(arranged.nodes.find((node) => node.id === "s1")!.position.y - target.y)).toBeGreaterThan(150);
+    expect(arranged.edges).toEqual(automatic.edges);
+    expect(graphToDefinition(original, arranged)).toEqual(original);
+  });
   it.each(["s0:next", "s1:true", "s1:false", "s2:next", "$start:next", "s6:next"])("inserts on %s without redirecting any other port", (port) => {
     const original = fixture();
     const oldEdges = definitionToGraph(original).edges;
