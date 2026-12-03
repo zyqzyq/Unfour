@@ -62,6 +62,13 @@ it("reads recorded predicate operands per check and serializes only the expanded
   attempts[1] = { ...attempts[1], error: "NETWORK_ERROR", output: { diagnostic: "temporary" } };
   attempts[2].output = { rows: [{ count: null }] };
   attempts[3].output = { rows: [{ "job/state": ["pending", { ready: false }] }] };
+  const typedValues: [unknown, string][] = [
+    ["true", '"true"'], [true, "true"], ["200", '"200"'], [200, "200"], ["null", '"null"'], [null, "null"],
+    ["[200]", '"[200]"'], [[200], "[200]"],
+    ['{"ready":true}', '"{\\"ready\\":true}"'], [{ ready: true }, "{ready: true}"],
+    ["[".repeat(200_000), '"' + "[".repeat(154) + '…"'],
+  ];
+  typedValues.forEach(([value], i) => { attempts[i + 4].output = { rows: [{ "job/state": value }] }; });
   const run: FlowRun = {
     id: "r", workspaceId: "w", flowId: "f", status: "succeeded", startedAt: "", finishedAt: null, error: null, resources: {},
     context: { workspaceId: "w", flowId: "f", environmentId: null, inputs: { expected: "<redacted>" }, initiator: "human", confirmEffects: true },
@@ -93,6 +100,7 @@ it("reads recorded predicate operands per check and serializes only the expanded
     expect(rows[2]).toHaveTextContent("rows.0.job/state = No value recorded");
     expect(rows[2]).toHaveTextContent("rows.0.count = null");
     expect(rows[3]).toHaveTextContent("rows.0.job/state = [pending, {ready: false}]");
+    typedValues.forEach(([, text], i) => expect(rows[i + 4].querySelector("strong")?.textContent).toBe(text));
     expect(rows[149]).toHaveTextContent("rows.0.job/state = ready");
     expect(history.querySelector("pre")).toBeNull();
     expect(stringify.mock.calls.some(([value]) => attempts.includes(value))).toBe(false);

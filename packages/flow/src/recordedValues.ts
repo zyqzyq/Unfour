@@ -14,6 +14,13 @@ export function compactValue(value: unknown) {
 // A condition can compare structured values too. A bounded preview preserves
 // differences between small arrays/objects without formatting a whole response.
 export function observedValue(value: unknown, depth = 0): string {
+  if (typeof value === "string") {
+    // Keep ordinary status labels readable. Quote everything that can look like
+    // another JSON type, checking only a preview even for a very long value.
+    const prefix = value.slice(0, 154);
+    if (value === "<redacted>" || (/^[\p{L}_][\p{L}\p{N}_-]*$/u.test(prefix) && !["true", "false", "null"].includes(prefix))) return compactValue(value);
+    return JSON.stringify(value.length > prefix.length ? prefix + "…" : prefix);
+  }
   if (depth === 2 || !value || typeof value !== "object") return compactValue(value);
   if (Array.isArray(value)) {
     const preview = value.slice(0, 3).map((item) => observedValue(item, depth + 1));
