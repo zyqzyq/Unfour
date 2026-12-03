@@ -1,9 +1,15 @@
-import type { FlowDefinition } from "../../types/flow";
+import type { FlowDefinition, FlowRun, FlowRunSummary } from "../../types/flow";
 import { UNHANDLED, type MockResult } from "./types";
 
 // Browser preview only supports authoring. Execution always requires Rust.
 const definitions = new Map<string, FlowDefinition>();
 const deleted = new Set<string>();
+// Populated only by the opt-in browser preview. Each record keeps its original definition.
+const recordings = new Map<string, FlowRun>();
+export function seedFlowRecording(run: FlowRun) {
+  definitions.set(run.flowId, structuredClone(run.definition));
+  recordings.set(run.id, structuredClone(run));
+}
 const conflict = () => ({ code: "FLOW_REVISION_CONFLICT", message: "FLOW_REVISION_CONFLICT" });
 
 function atRevision(id: string, workspace: string, revision: unknown) {
@@ -40,7 +46,18 @@ export function handleFlowMock<T>(
     return [...definitions.values()].filter(
       (d) => d.workspaceId === workspace && !deleted.has(d.id),
     ) as T;
-  if (command === "flow_runs_list") return [] as T;
+  if (command === "flow_runs_list") {
+    const summaries: FlowRunSummary[] = [...recordings.values()]
+      .filter((run) => run.workspaceId === workspace && run.flowId === args?.flowId)
+      .sort((left, right) => right.startedAt.localeCompare(left.startedAt))
+      .map(({ id, flowId, status, startedAt, finishedAt }) => ({ id, flowId, status, startedAt, finishedAt }));
+    return summaries as T;
+  }
+  if (command === "flow_run_get") {
+    const run = recordings.get(String(args?.runId));
+    if (run?.workspaceId === workspace) return structuredClone(run) as T;
+    throw { code: "NOT_FOUND", message: "flow run" };
+  }
   if (command === "flow_save") {
     const input = structuredClone(args?.input as FlowDefinition);
     return saveDefinition(input) as T;
