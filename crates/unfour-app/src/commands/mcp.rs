@@ -3,6 +3,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use unfour_core::{AppError, AppResult};
 
+pub use crate::mcp_client_config::dsh::{DshMcpProfile, DshMcpProfiles};
 pub use crate::mcp_client_config::{McpClient, McpClientStatus, McpClientStatusResult};
 
 /// Whether the running app is a debug/dev build or a release/installed build.
@@ -62,6 +63,33 @@ pub fn mcp_client_configure(
         .map_err(|_| AppError::Config("The user home directory is not available.".to_string()))?;
     let binary = current_mcp_binary_path(&state);
     mcp_client_config::configure(&home, client, &binary.path, binary.found)
+}
+
+fn dsh_home(app: &AppHandle) -> AppResult<std::path::PathBuf> {
+    mcp_client_config::dsh::resolve_home(std::env::var_os("DSH_HOME"), || {
+        app.path()
+            .home_dir()
+            .map_err(|_| AppError::Config("The user home directory is not available.".into()))
+    })
+}
+
+#[tauri::command]
+pub fn get_dsh_mcp_profiles(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<DshMcpProfiles> {
+    let binary = current_mcp_binary_path(&state);
+    mcp_client_config::dsh::list(&dsh_home(&app)?, &binary.path)
+}
+
+#[tauri::command]
+pub fn configure_dsh_mcp_profile(
+    profile: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<DshMcpProfile> {
+    let binary = current_mcp_binary_path(&state);
+    mcp_client_config::dsh::configure(&dsh_home(&app)?, &profile, &binary.path, binary.found)
 }
 
 fn current_mcp_binary_path(state: &AppState) -> McpBinaryPathResult {

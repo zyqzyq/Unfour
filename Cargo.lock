@@ -7094,6 +7094,7 @@ version = "0.16.0"
 dependencies = [
  "serde",
  "serde_json",
+ "serde_yaml_ng",
  "tauri",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",

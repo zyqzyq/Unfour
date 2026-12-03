@@ -386,6 +386,8 @@ macro_rules! generate_handlers {
             unfour_app::commands::frontend_log,
             unfour_app::commands::get_app_info,
             unfour_app::commands::mcp_binary_path,
+            unfour_app::commands::get_dsh_mcp_profiles,
+            unfour_app::commands::configure_dsh_mcp_profile,
             unfour_app::commands::mcp_client_configure,
             unfour_app::commands::mcp_client_status,
             unfour_app::commands::open_diagnostics_dir,

@@ -1,3 +1,6 @@
+pub(crate) mod dsh;
+mod dsh_patch;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use std::ffi::OsString;

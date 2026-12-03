@@ -27,7 +27,11 @@ export function handleMcpMock<T>(
     } as T;
   }
 
-  if (command === "mcp_client_configure") {
+  if (command === "get_dsh_mcp_profiles") {
+    return { profiles: [], configSnippet: "" } as T;
+  }
+
+  if (command === "mcp_client_configure" || command === "configure_dsh_mcp_profile") {
     throw new Error("The Unfour MCP binary is not available; configuration was not changed.");
   }
 

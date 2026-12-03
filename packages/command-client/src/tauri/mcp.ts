@@ -31,3 +31,23 @@ export function getMcpClientStatus(client: McpClient) {
 export function configureMcpClient(client: McpClient) {
   return call<McpClientStatusResult>("mcp_client_configure", { client });
 }
+
+export interface DshMcpProfile {
+  name: string;
+  status: McpClientStatus;
+  configPath: string;
+  detail?: string | null;
+}
+
+export interface DshMcpProfiles {
+  profiles: DshMcpProfile[];
+  configSnippet: string;
+}
+
+export function getDshMcpProfiles() {
+  return call<DshMcpProfiles>("get_dsh_mcp_profiles");
+}
+
+export function configureDshMcpProfile(profile: string) {
+  return call<DshMcpProfile>("configure_dsh_mcp_profile", { profile });
+}

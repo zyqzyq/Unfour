@@ -1,4 +1,4 @@
-# Connect Codex and Cursor to Unfour MCP
+# Connect Codex, Cursor, or DeepSeek Harness to Unfour MCP
 
 This guide is for users of an installed Unfour release. It does not require a
 Rust or Cargo development build.
@@ -8,8 +8,8 @@ Rust or Cargo development build.
 1. Open the Unfour desktop app once. This creates the local database at
    `~/.unfour/unfour.sqlite`.
 2. Open `Settings → MCP`.
-3. Use `Configure Codex` or `Configure Cursor` for the client you want to
-   connect.
+3. Use `Configure Codex` or `Configure Cursor`, or select your profile under
+   `DeepSeek Harness (DSH)` and configure it.
 4. After configuration completes, restart the corresponding client.
 
 The Settings page detects the runtime command for the installed build and shows
@@ -33,6 +33,29 @@ wrapper automatically. Do not invent a CLI install command or use a development
 `target/debug` path for an installed release. Do not replace the MSIX alias
 with a path under `C:\Program Files\WindowsApps`; that directory is versioned
 and changes during installation and Store upgrades.
+
+### DeepSeek Harness profiles
+
+Unfour supports the MCP client bundled with `@deepseek-ai/dsh@0.2.2-rc.5`.
+It looks for initialized profiles in `$DSH_HOME/profiles`, defaulting to
+`~/.dsh/profiles`. A Desktop installation can be detected even when the
+`dsh` command is unavailable in your terminal. If you use a custom
+`DSH_HOME`, make sure the Unfour process sees that environment variable.
+
+With one profile, Settings shows its name. With several, choose the one you
+use, for example `desktop`, `web`, or a custom profile. If none appear, start
+DSH once and refresh Settings. **Copy configuration** also gives you the YAML
+for manual setup.
+
+Configuration creates or extends `profiles/<name>/cordis.patch.yml`.
+When updating an existing patch, Unfour saves its prior contents in
+`cordis.patch.yml.bak`. Applying the same configuration again leaves the file
+alone. If Settings reports a conflict or an unreadable patch, review the
+reported path. If another process edited the patch, refresh before retrying.
+
+**Configured** means the selected profile contains the entry. Restart its DSH
+host, wait for tool discovery, and ask it to run Unfour's read-only
+`unfour.system.health` tool to verify the connection.
 
 ## Manual / Advanced configuration
 
@@ -96,6 +119,31 @@ path:
 
 For a Microsoft Store/MSIX install, use `"unfour-mcp.exe"` as the `command`
 value. Do not use the versioned physical path under `WindowsApps`.
+
+### DeepSeek Harness
+
+If Settings hasn't detected a profile yet, use **Copy configuration** to get
+the patch with your detected command. The example below uses the Microsoft
+Store/MSIX alias. For a Standard install, substitute the command shown under
+**Advanced**.
+
+```yaml
+- insert:
+    - id: unfour-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: unfour
+        transport: stdio
+        command: 'unfour-mcp.exe'
+        args: []
+```
+
+For Standard on Windows, the complete sidecar path goes in one scalar, for
+example `command: 'D:\Program Files\Unfour\unfour-mcp.exe'`, with `args: []`.
+Add the entry to the selected profile's patch sequence. For a fresh profile,
+replace the empty `[]` sequence with the example. To try a standalone
+patch before saving it to a profile, run `dsh web --patch "<patch-file>"`.
+See the [DSH example for this version](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/docs/user/guide/mcp-memory.md#L84-L101).
 
 Do not set `UNFOUR_MCP_STORAGE_MODE=ephemeral` for daily use. That mode is for
 registry validation and isolated tests; see

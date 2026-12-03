@@ -5,6 +5,8 @@ import { I18nProvider } from "@unfour/ui";
 import { SettingsMcp } from "./SettingsMcp";
 
 const mocks = vi.hoisted(() => ({
+  configureDshMcpProfile: vi.fn(),
+  getDshMcpProfiles: vi.fn(),
   configureMcpClient: vi.fn(),
   getMcpBinaryPath: vi.fn(),
   getMcpClientStatus: vi.fn(),
@@ -21,6 +23,7 @@ function renderSettings(locale: "en" | "zh-CN" = "en") {
 }
 
 beforeEach(() => {
+  mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [], configSnippet: "" });
   mocks.getMcpBinaryPath.mockResolvedValue({
     path: "D:\\Apps\\Unfour\\unfour-mcp.exe",
     found: true,
@@ -57,6 +60,65 @@ afterEach(() => {
 });
 
 describe("SettingsMcp", () => {
+  const dshProfile = (name: string) => ({
+    name,
+    status: "notConfigured",
+    configPath: `D:\\DSH Home\\profiles\\${name}\\cordis.patch.yml`,
+  });
+
+  it("selects the only initialized DSH profile and reports the configured profile", async () => {
+    const profile = dshProfile("desktop");
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [profile], configSnippet: "" });
+    mocks.configureDshMcpProfile.mockResolvedValue({ ...profile, status: "configured" });
+    renderSettings("zh-CN");
+
+    expect(await screen.findByText("当前 profile · desktop")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "配置 DSH" }));
+
+    expect(await screen.findByText(/已配置到 desktop/)).toBeVisible();
+    expect(mocks.configureDshMcpProfile).toHaveBeenCalledExactlyOnceWith("desktop");
+    expect(screen.getByText(profile.configPath)).toBeVisible();
+  });
+
+  it("requires a selection among multiple DSH profiles and isolates their errors", async () => {
+    const custom = dshProfile("My Profile");
+    const web = { ...dshProfile("web"), status: "error", detail: "Conflicting serverName" };
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [web, custom], configSnippet: "" });
+    mocks.configureDshMcpProfile.mockRejectedValueOnce(new Error("File changed during write"));
+    renderSettings();
+
+    const select = await screen.findByRole("combobox", { name: "DSH profile" });
+    expect(screen.queryByRole("button", { name: "Configure DSH" })).toBeNull();
+    fireEvent.change(select, { target: { value: web.name } });
+    expect(screen.getByRole("alert")).toHaveTextContent(web.detail);
+    expect(screen.getByText(web.configPath)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Configure DSH" })).toBeDisabled();
+
+    fireEvent.change(select, { target: { value: custom.name } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Configure DSH" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("File changed during write");
+    expect(screen.getByText(custom.configPath)).toBeVisible();
+    expect(mocks.configureDshMcpProfile).toHaveBeenCalledExactlyOnceWith(custom.name);
+    fireEvent.change(select, { target: { value: web.name } });
+    expect(screen.getByRole("alert")).toHaveTextContent(web.detail);
+  });
+
+  it("copies the runtime patch when DSH has no initialized profiles", async () => {
+    const configSnippet = "- insert:\n    - id: unfour-mcp\n";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [], configSnippet });
+    renderSettings();
+
+    expect(await screen.findByText(/Start DSH once/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Copy configuration" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(configSnippet);
+    expect(mocks.configureDshMcpProfile).not.toHaveBeenCalled();
+  });
+
   it("recovers failed checks in place and prevents configuration while refreshing", async () => {
     mocks.getMcpBinaryPath.mockRejectedValueOnce(new Error("Unavailable"));
     mocks.getMcpClientStatus.mockRejectedValueOnce(new Error("Unavailable"));
@@ -156,7 +218,8 @@ describe("SettingsMcp", () => {
     });
   });
 
-  it("disables both client actions when the runtime MCP binary is unavailable", async () => {
+  it("disables all client actions when the runtime MCP binary is unavailable", async () => {
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [dshProfile("desktop")], configSnippet: "" });
     mocks.getMcpBinaryPath.mockResolvedValue({
       path: "D:\\Apps\\Unfour\\unfour-mcp.exe",
       found: false,
@@ -168,6 +231,7 @@ describe("SettingsMcp", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
       expect(screen.getByText("MCP binary not found")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Configure DSH" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Configure Codex" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Update Cursor configuration" })).toBeDisabled();
     });
