@@ -20,7 +20,7 @@ function Canvas({ initial }: { initial: FlowDefinition }) {
   const [draft, setDraft] = useState(initial);
   const [selected, setSelected] = useState<string | null>(null);
   return <I18nProvider initialLocale="en">
-    <FlowCanvas definition={draft} selected={selected} onSelect={setSelected} onRemove={() => {}} onChange={setDraft} />
+    <FlowCanvas definition={draft} selected={selected} onSelect={setSelected} onEditStep={setSelected} onRemove={() => {}} onChange={setDraft} />
     <pre data-testid="steps">{JSON.stringify(draft.steps.map((step) => ({ id: step.id, kind: step.kind, next: "next" in step ? step.next : undefined, ifTrue: "ifTrue" in step ? step.ifTrue : undefined, ifFalse: "ifFalse" in step ? step.ifFalse : undefined })))}</pre>
   </I18nProvider>;
 }

@@ -2362,6 +2362,7 @@
     "inspector": "节点配置",
     "configureStep": "配置",
     "recentRun": "最近运行",
+    "refreshRecentRun": "刷新最近运行",
     "recordedRevision": "记录版本 r{revision}",
     "stepNotExecuted": "此次未执行此步骤。",
     "stepAbsentFromRevision": "运行记录所属的版本中没有此步骤。",

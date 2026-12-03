@@ -2364,6 +2364,7 @@
     "inspector": "Inspector",
     "configureStep": "Configuration",
     "recentRun": "Latest run",
+    "refreshRecentRun": "Refresh latest run",
     "recordedRevision": "Recorded at r{revision}",
     "stepNotExecuted": "This step did not execute in this run.",
     "stepAbsentFromRevision": "This step was not part of the recorded revision.",

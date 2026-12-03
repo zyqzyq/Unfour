@@ -1,7 +1,7 @@
 // Adapts the deployment probe from flow-control-authoring.spec.ts for hands-on review.
 // This entry runs in its own browser document and uses the normal editor and mock commands.
 import type { ApiSavedRequest, FlowRun } from "@unfour/command-client";
-import { seedFlowRecording } from "../../../../packages/command-client/src/tauri/browser-mocks/flow";
+import { seedFlowDefinition, seedFlowRecording } from "../../../../packages/command-client/src/tauri/browser-mocks/flow";
 import { firstOrCreateMockCollectionId, getMockLayout, mockStore, mockWorkspace } from "../../../../packages/command-client/src/tauri/browser-mocks/state";
 
 const workspaceId = mockWorkspace.id;
@@ -52,8 +52,41 @@ const run: FlowRun = {
   ],
 };
 
+// A second caller can record an outcome while the inspector is open.
+export function recordReadinessRun(ready: boolean) {
+  if (!ready) {
+    seedFlowRecording(run);
+    return;
+  }
+  const startedAt = "2026-09-28T10:00:00.000Z";
+  seedFlowRecording({
+    ...run, id: "readiness-run-04", startedAt, finishedAt: "2026-09-28T10:00:15.000Z",
+    context: { ...run.context, inputs: { ready } }, status: "succeeded", error: null,
+    steps: [
+      { stepId: "gate", status: "succeeded", startedAt, durationMs: 0, output: { matched: true }, error: null,
+        attempts: [{ number: 1, input: { left: true, op: "eq", right: true }, output: { matched: true }, durationMs: 0, error: null }] },
+      { stepId: "settle", status: "succeeded", startedAt, durationMs: 5000, error: null, attempts: [] },
+      { stepId: "verify", status: "skipped", durationMs: 0, error: null, attempts: [] },
+      { stepId: "join", status: "succeeded", startedAt: "2026-09-28T10:00:05.000Z", durationMs: 10000, error: null, attempts: [] },
+    ],
+  });
+}
+
 mockStore.savedRequests.push(request);
-seedFlowRecording(run);
+seedFlowDefinition(run.definition);
+if (new URLSearchParams(location.search).get("history") !== "empty") recordReadinessRun(false);
+seedFlowDefinition({
+  id: "shared-successor", workspaceId, name: "共享后继分支", revision: 1,
+  inputs: ["ready", "retry"].map((name) => ({ name, type: "boolean", required: true, secret: false, default: false })),
+  steps: [
+    { id: "A", name: "A · 服务已就绪？", kind: "condition", timeoutMs: 1000, next: null,
+      predicate: { left: { $ref: "/inputs/ready" }, op: "eq", right: true }, ifTrue: "C", ifFalse: "B" },
+    { id: "B", name: "B · 需要重试？", kind: "condition", timeoutMs: 1000, next: null,
+      predicate: { left: { $ref: "/inputs/retry" }, op: "eq", right: true }, ifTrue: "D", ifFalse: "C" },
+    { id: "C", name: "C · 等待发布", kind: "wait", durationMs: 1000, timeoutMs: 2000, next: "$end" },
+    { id: "D", name: "D · 等待重试", kind: "wait", durationMs: 5000, timeoutMs: 6000, next: "$end" },
+  ],
+});
 getMockLayout(workspaceId).activeTabId = "flow-main";
 for (const [key, value] of [["unfour.locale", "zh-CN"], ["unfour.theme", "light"]]) {
   if (!localStorage.getItem(key)) localStorage.setItem(key, value);

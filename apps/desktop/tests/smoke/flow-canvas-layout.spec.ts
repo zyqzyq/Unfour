@@ -1,5 +1,52 @@
 import { expect, test } from "@playwright/test";
 
+test("orders B's targets by outlet when C is also a direct successor of A", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 900, height: 760 });
+  await page.goto("/flow-preview.html");
+  await page.getByRole("button", { name: "共享后继分支", exact: true }).click();
+  await page.getByRole("button", { name: "关闭侧栏" }).click();
+  const fit = page.getByRole("button", { name: "适应画布" });
+  await fit.click();
+  const centerY = (node: string, handle: string) => page.getByTestId(`rf__node-${node}`)
+    .locator(`[data-handleid="${handle}"]`).evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+  await expect(page.getByTestId("rf__edge-B:true")).toHaveAccessibleName(/满足 → D/);
+  await expect(page.getByTestId("rf__edge-B:false")).toHaveAccessibleName(/不满足 → C/);
+  expect(await centerY("D", "in")).toBeLessThan(await centerY("B", "true"));
+  expect(await centerY("C", "in")).toBeGreaterThan(await centerY("B", "false"));
+  const occluded = await page.getByTestId("rf__edge-A:true").locator("path.react-flow__edge-path").evaluate((element) => {
+    const path = element as SVGPathElement;
+    const transform = path.getScreenCTM()!;
+    const blockers = ["B", "D"].map((id) => document.querySelector(`.react-flow__node[data-id="${id}"]`)!.getBoundingClientRect());
+    for (let at = 0; at < path.getTotalLength(); at += 3) {
+      const { x, y } = path.getPointAtLength(at).matrixTransform(transform);
+      if (blockers.some((rect) => x > rect.left && x < rect.right && y > rect.top && y < rect.bottom)) return true;
+    }
+    return false;
+  });
+  expect(occluded, "A → C should remain visible past B and D").toBe(false);
+
+  await page.setViewportSize({ width: 1840, height: 900 });
+  await fit.click();
+  await page.mouse.move(0, 0);
+  await page.locator(".flow-page").screenshot({ path: testInfo.outputPath("shared-successor.png"), animations: "disabled" });
+
+  await page.getByRole("button", { name: "整理画布" }).click();
+  await expect(page.getByText("r1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("r2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
+  await page.getByRole("button", { name: "共享后继分支", exact: true }).click();
+  await expect(page.locator(".flow-node-title")).toHaveText(["A · 服务已就绪？", "B · 需要重试？", "C · 等待发布", "D · 等待重试"]);
+  await expect(page.getByTestId("rf__edge-A:true")).toHaveAccessibleName(/满足 → C/);
+  await expect(page.getByTestId("rf__edge-A:false")).toHaveAccessibleName(/不满足 → B/);
+  await expect(page.getByTestId("rf__edge-B:true")).toHaveAccessibleName(/满足 → D/);
+  await expect(page.getByTestId("rf__edge-B:false")).toHaveAccessibleName(/不满足 → C/);
+  for (const id of ["C", "D"]) await expect(page.getByTestId(`rf__edge-${id}:next`)).toHaveAccessibleName(/→ 结束/);
+});
+
 test("keeps the selected card readable and preserves hand-placed coordinates after arranging and reopening", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/flow-preview.html");

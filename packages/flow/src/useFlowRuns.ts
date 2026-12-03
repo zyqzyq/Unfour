@@ -57,6 +57,7 @@ export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boo
   }
   function editStep(id: string) {
     setSelectedRun(null);
+    setInspectorMode("config");
     editor.setSelectedNode(id);
   }
   function runAgain() {

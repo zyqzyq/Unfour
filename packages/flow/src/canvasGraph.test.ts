@@ -11,11 +11,12 @@ function fixture(): FlowDefinition {
   return { id: "flow", workspaceId: "ws", name: "test", revision: 7, inputs: [{ name: "token", type: "string", required: true, secret: true }], steps };
 }
 
+const wait = (id: string, next: string) => ({ ...newStep("wait", id), id, next });
+const branch = (id: string, ifTrue: string, ifFalse: string) =>
+  ({ ...newStep("condition", id), id, ifTrue, ifFalse });
+
 describe("Flow Canvas adapter", () => {
   it("spreads unequal nested branches and centers their joins without changing the definition", () => {
-    const wait = (id: string, next: string) => ({ ...newStep("wait", id), id, next });
-    const branch = (id: string, ifTrue: string, ifFalse: string) =>
-      ({ ...newStep("condition", id), id, ifTrue, ifFalse });
     const original = { ...fixture(), steps: [
       branch("fork", "inner", "lower"), branch("inner", "upper1", "upper2"),
       wait("upper1", "innerJoin"), wait("upper2", "innerJoin"), wait("innerJoin", "join"),
@@ -31,6 +32,22 @@ describe("Flow Canvas adapter", () => {
     expect(point("join").y).toBe(point("fork").y);
     for (const edge of graph.edges) expect(point(edge.source).x).toBeLessThan(point(edge.target).x);
     expect(graphToDefinition(original, graph)).toEqual(original);
+  });
+  it.each([
+    ["C", "B", "D", "C"],
+    ["B", "C", "C", "D"],
+  ])("keeps B's two outlets ordered when A points directly to a shared successor (%s, %s)", (aTrue, aFalse, bTrue, bFalse) => {
+    const original = { ...fixture(), steps: [
+      branch("A", aTrue, aFalse), branch("B", bTrue, bFalse), wait("C", END), wait("D", END),
+    ] };
+    const saved = structuredClone(original);
+    const graph = definitionToGraph(original);
+    const point = (id: string) => graph.nodes.find((node) => node.id === id)!.position;
+    expect(point(bTrue).y).toBeLessThan(point("B").y);
+    expect(point(bFalse).y).toBeGreaterThan(point("B").y);
+    expect(point("C").x - point("B").x).toBeGreaterThan(point("B").x - point("A").x);
+    for (const edge of graph.edges) expect(point(edge.source).x).toBeLessThan(point(edge.target).x);
+    expect(graphToDefinition(original, graph)).toEqual(saved);
   });
   it("keeps dragged coordinates and arranges automatic cards around them", () => {
     const original = fixture();

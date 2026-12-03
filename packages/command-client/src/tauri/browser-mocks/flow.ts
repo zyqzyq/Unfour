@@ -7,9 +7,12 @@ const deleted = new Set<string>();
 const recordings = new Map<string, FlowRun>();
 const conflict = () => ({ code: "FLOW_REVISION_CONFLICT", message: "FLOW_REVISION_CONFLICT" });
 
-// Populated only by the opt-in browser preview. Each record keeps its original definition.
+// The opt-in preview can add runs independently of the editable definition.
+export function seedFlowDefinition(definition: FlowDefinition) {
+  definitions.set(definition.id, structuredClone(definition));
+}
+
 export function seedFlowRecording(run: FlowRun) {
-  definitions.set(run.flowId, structuredClone(run.definition));
   recordings.set(run.id, structuredClone(run));
 }
 

@@ -4,7 +4,7 @@ import type { FlowRuns } from "./useFlowRuns";
 import type { FlowPageValidation } from "./flowPageValidation";
 import type { Resources } from "./model";
 import { IconButton, SegmentedControl, useI18n } from "@unfour/ui";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { START, END } from "./canvasGraph";
 import { InputEditor } from "./InputEditor";
 import { StepEditor } from "./StepEditor";
@@ -17,14 +17,18 @@ export function FlowInspector({ active, draft, editor, execution, validation, re
 }) {
   const { t } = useI18n();
   const { busy, selectedNode, setSelectedNode, setRemovingNode, contextRevision } = editor;
-  const { viewingRun, currentRun, runDetail, inspectorMode, setInspectorMode, showRecent } = execution;
+  const { viewingRun, currentRun, runs, runDetail, inspectorMode, setInspectorMode, showRecent } = execution;
   const selectedStep = draft.steps.find((step) => step.id === selectedNode);
   const { schemaProblems, upstream, environmentKeys } = validation;
   return (
     <aside aria-label={t(viewingRun ? "flow.runDetail" : "flow.inspector")} hidden={!selectedNode} className="flow-inspector w-[360px] min-w-0 shrink-0 overflow-auto border-l border-[var(--u-color-border)] p-4">
       <div className="flow-inspector-heading">
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <strong className="min-w-0 break-words text-[13px] font-semibold">{viewingRun ? t("flow.runDetail") : selectedStep?.name ?? t("flow.inspector")}</strong>
+          <strong className="min-w-0 flex-1 break-words text-[13px] font-semibold">{viewingRun ? t("flow.runDetail") : selectedStep?.name ?? t("flow.inspector")}</strong>
+          {showRecent && draft.id && <IconButton size="compact" tooltipAlign="end" label={t("flow.refreshRecentRun")}
+            disabled={runs.isFetching} onClick={() => void runs.refetch()}>
+            <RefreshCw size={14} aria-hidden="true" className={runs.isFetching ? "motion-safe:animate-spin" : undefined} />
+          </IconButton>}
           <IconButton size="compact" tooltipAlign="end" label={t("flow.closeInspector")} onClick={() => setSelectedNode(null)}><X size={14} aria-hidden="true" /></IconButton>
         </div>
         {!viewingRun && selectedStep && <SegmentedControl className="mt-1.5"

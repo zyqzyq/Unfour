@@ -5,20 +5,41 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { flow, run, summary, mount } from "./FlowPage.test.fixture";
 import * as commands from "@unfour/command-client";
 
-it("retains an incomplete JSON draft while inspecting a revision that predates this step", async () => {
+it("reopens the selected step's incomplete JSON from a validation link while inspecting an older revision", async () => {
   const api: commands.FlowStep = {
     id: "api", name: "Fetch", kind: "action", timeoutMs: 1000, next: null,
     action: { capability: "api", resourceId: "saved", connectionId: null, arguments: {} },
   };
   vi.mocked(commands.listFlows).mockResolvedValue([{ ...flow, revision: 4, steps: [api] }]);
+  vi.mocked(commands.listSavedApiRequests).mockResolvedValue([{ id: "saved", name: "Saved request", url: "/ready" }] as Awaited<ReturnType<typeof commands.listSavedApiRequests>>);
   mount();
   fireEvent.click(await screen.findByText("Release"));
   fireEvent.click(screen.getByText("Fetch", { selector: ".flow-node-title" }));
-  fireEvent.change(screen.getByLabelText("Arguments (JSON)"), { target: { value: "{" } });
+  const args = screen.getByLabelText("Arguments (JSON)");
+  fireEvent.click(args.closest("details")!.querySelector("summary")!);
+  fireEvent.change(args, { target: { value: "{" } });
   fireEvent.click(screen.getByRole("radio", { name: "Latest run" }));
   expect(await screen.findByText("This step was not part of the recorded revision.")).toBeVisible();
-  fireEvent.click(screen.getByRole("radio", { name: "Configuration" }));
-  expect(screen.getByLabelText("Arguments (JSON)")).toHaveValue("{");
+  fireEvent.click(screen.getByRole("button", { name: "Fetch", exact: true }));
+  expect(args).toBeVisible();
+  expect(args).toHaveValue("{");
+  fireEvent.change(args, { target: { value: "{}" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+});
+
+it("opens the new step's configuration when inserting from Advanced while inspecting the latest run", async () => {
+  mount();
+  fireEvent.click(await screen.findByText("Release"));
+  fireEvent.click(screen.getByText("Wait", { selector: ".flow-node-title" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Latest run" }));
+  const insertStep = screen.getByLabelText("Add step");
+  fireEvent.click(insertStep.closest("details")!.querySelector("summary")!);
+  fireEvent.change(insertStep, { target: { value: "wait" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Step name" }), { target: { value: "Inserted wait" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(commands.saveFlow).toHaveBeenCalledWith(expect.objectContaining({
+    steps: [expect.objectContaining({ id: "wait", name: "Wait" }), expect.objectContaining({ kind: "wait", name: "Inserted wait" })],
+  }));
 });
 
 it("inspects the latest recorded revision beside a dirty draft and distinguishes unexecuted steps", async () => {
@@ -62,14 +83,50 @@ it("inspects the latest recorded revision beside a dirty draft and distinguishes
   expect(commands.runFlow).not.toHaveBeenCalled();
 });
 
-it("shows an empty latest run without requesting a detail", async () => {
+it("refreshes an open empty inspector to the latest run, including one that skipped the selected step", async () => {
+  const selectedStep = { ...flow.steps[0], id: "second", name: "Second" };
+  const definition = { ...flow, steps: [...flow.steps, selectedStep] };
+  const first: commands.FlowRun = {
+    ...run, definition, status: "succeeded", finishedAt: "2026-09-14T00:00:01Z",
+    steps: [
+      { ...run.steps[0], status: "succeeded" },
+      { ...run.steps[0], stepId: selectedStep.id, status: "succeeded", output: { message: "First result" } },
+    ],
+  };
+  const second: commands.FlowRun = {
+    ...first, id: "run-2", status: "failed", startedAt: "2026-09-15T00:00:00Z", finishedAt: "2026-09-15T00:00:01Z",
+    steps: [
+      { ...first.steps[0], status: "failed", error: "Timeout" },
+      { stepId: selectedStep.id, status: "skipped", durationMs: 0, attempts: [], error: null },
+    ],
+  };
+  vi.mocked(commands.listFlows).mockResolvedValue([definition]);
   vi.mocked(commands.listFlowRuns).mockResolvedValue([]);
   mount();
   fireEvent.click(await screen.findByText("Release"));
-  fireEvent.click(screen.getByText("Wait", { selector: ".flow-node-title" }));
-  fireEvent.click(screen.getByRole("radio", { name: "Latest run" }));
-  expect(await screen.findByText("No runs yet.")).toBeVisible();
+  fireEvent.click(screen.getByText("Second", { selector: ".flow-node-title" }));
+  const inspector = within(screen.getByRole("complementary", { name: "Inspector" }));
+  fireEvent.change(inspector.getByRole("textbox", { name: "Step name" }), { target: { value: "Unsaved step" } });
+  fireEvent.click(inspector.getByRole("radio", { name: "Latest run" }));
+  expect(await inspector.findByText("No runs yet.")).toBeVisible();
   expect(commands.getFlowRun).not.toHaveBeenCalled();
+
+  const refresh = inspector.getByRole("button", { name: "Refresh latest run" });
+  vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(first)]);
+  vi.mocked(commands.getFlowRun).mockResolvedValue(first);
+  fireEvent.click(refresh);
+  expect(await inspector.findByText("First result")).toBeVisible();
+  expect(commands.getFlowRun).toHaveBeenLastCalledWith(flow.workspaceId, first.id);
+
+  vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(second), summary(first)]);
+  vi.mocked(commands.getFlowRun).mockResolvedValue(second);
+  fireEvent.click(refresh);
+  expect(await inspector.findByText("This step did not execute in this run.")).toBeVisible();
+  expect(inspector.queryByText("First result")).not.toBeInTheDocument();
+  expect(commands.getFlowRun).toHaveBeenLastCalledWith(flow.workspaceId, second.id);
+  expect(commands.listFlowRuns).toHaveBeenLastCalledWith(flow.workspaceId, flow.id);
+  fireEvent.click(inspector.getByRole("radio", { name: "Configuration" }));
+  expect(inspector.getByRole("textbox", { name: "Step name" })).toHaveValue("Unsaved step");
 });
 
 it("keeps an earlier failed probe in full JSON after the final attempt succeeds", async () => {

@@ -40,8 +40,8 @@ function StepNode({ data, selected }: NodeProps<CanvasNode>) {
 const edgeTypes = { insert: CanvasInsertEdge };
 const nodeTypes = { flowStep: StepNode };
 
-export function FlowCanvas({ definition, onChange, disabled = false, readOnly = false, selected, onSelect, onRemove, run, resources }: {
-  resources?: Resources; selected: string | null; onSelect: (id: string | null) => void; onRemove: (id: string) => void; run?: FlowRun;
+export function FlowCanvas({ definition, onChange, disabled = false, readOnly = false, selected, onSelect, onEditStep, onRemove, run, resources }: {
+  resources?: Resources; selected: string | null; onSelect: (id: string | null) => void; onEditStep: (id: string) => void; onRemove: (id: string) => void; run?: FlowRun;
   definition: FlowDefinition; onChange: (definition: FlowDefinition) => void; disabled?: boolean; readOnly?: boolean;
 }) {
   const { t } = useI18n();
@@ -109,7 +109,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     if (disabled || !kind) return;
     const step = newStep(kind, t(`flow.${kind}`));
     if (editGraph(() => insertCanvasStep(definition, edgeId, step))) {
-      setSelected(step.id); setSelectedEdge(null);
+      onEditStep(step.id);
+      setSelectedEdge(null);
     }
   }
   return <section className="flow-canvas flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--u-color-border)]" aria-label={t("flow.canvas.title")}>

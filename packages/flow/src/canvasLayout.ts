@@ -2,6 +2,45 @@ import type { Edge, XYPosition } from "@xyflow/react";
 
 export type CanvasLayout = Record<string, XYPosition>;
 
+function layoutBranches(outgoing: Map<string, number>[]) {
+  const rows = outgoing.map(() => 0);
+  const branchRoot = outgoing.map((_, index) => index);
+  const forksNeedingClearance = new Set<number>();
+  const reachable = outgoing.map((_, index) => new Set([index]));
+  for (let source = outgoing.length - 1; source >= 0; source--) {
+    const ports = outgoing[source];
+    for (const target of ports.values()) {
+      for (const node of reachable[target]) reachable[source].add(node);
+    }
+    const upper = ports.get("true");
+    const lower = ports.get("false");
+    if (upper === undefined || lower === undefined || upper === lower) continue;
+    // A shortcut to the far arm of a nested fork needs enough horizontal
+    // space for its curve to pass the fork before turning towards the target.
+    const upperRoot = branchRoot[upper];
+    const lowerRoot = branchRoot[lower];
+    if (reachable[lower].has(upperRoot) && rows[upper] > rows[upperRoot]) forksNeedingClearance.add(upperRoot);
+    if (reachable[upper].has(lowerRoot) && rows[lower] < rows[lowerRoot]) forksNeedingClearance.add(lowerRoot);
+    // Move each nested fork and its arms together, even if a shortcut also
+    // reaches one arm. A shared join remains on its own lane.
+    const above: number[] = [];
+    const below: number[] = [];
+    branchRoot.forEach((root, node) => {
+      const onUpper = reachable[upper].has(root);
+      const onLower = reachable[lower].has(root);
+      if (onUpper === onLower) return;
+      const arm = onUpper ? above : below;
+      arm.push(node);
+      branchRoot[node] = source;
+    });
+    const up = 0.5 + Math.max(0, ...above.map((node) => rows[node]));
+    const down = 0.5 - Math.min(0, ...below.map((node) => rows[node]));
+    for (const node of above) rows[node] -= up;
+    for (const node of below) rows[node] += down;
+  }
+  return { rows, forksNeedingClearance, reachableFromStart: reachable[0] };
+}
+
 // The domain guarantees forward links. An incomplete link in a draft should
 // still leave every card on screen while its target is being edited.
 export function arrangeCanvas(ids: string[], edges: Edge[], pinned: CanvasLayout): CanvasLayout {
@@ -16,30 +55,12 @@ export function arrangeCanvas(ids: string[], edges: Edge[], pinned: CanvasLayout
   }
 
   // Longest-path columns put each join strictly after both of its arms.
+  const { rows, forksNeedingClearance, reachableFromStart } = layoutBranches(outgoing);
   const columns = ids.map(() => 0);
   outgoing.forEach((ports, source) => {
-    for (const target of ports.values()) columns[target] = Math.max(columns[target], columns[source] + 1);
+    const span = forksNeedingClearance.has(source) ? 2 : 1;
+    for (const target of ports.values()) columns[target] = Math.max(columns[target], columns[source] + span);
   });
-
-  const rows = ids.map(() => 0);
-  const reachable = ids.map((_, index) => new Set([index]));
-  for (let source = ids.length - 1; source >= 0; source--) {
-    const ports = outgoing[source];
-    for (const target of ports.values()) {
-      for (const node of reachable[target]) reachable[source].add(node);
-    }
-    const upper = ports.get("true");
-    const lower = ports.get("false");
-    if (upper === undefined || lower === undefined || upper === lower) continue;
-    // Keep shared successors on the parent lane. Working from right to left
-    // makes room for the full height of nested branches already laid out.
-    const above = [...reachable[upper]].filter((node) => !reachable[lower].has(node));
-    const below = [...reachable[lower]].filter((node) => !reachable[upper].has(node));
-    const up = 0.5 + Math.max(0, ...above.map((node) => rows[node]));
-    const down = 0.5 - Math.min(0, ...below.map((node) => rows[node]));
-    for (const node of above) rows[node] -= up;
-    for (const node of below) rows[node] += down;
-  }
 
   const positions = new Map(Object.entries(pinned).filter(([id]) => indices.has(id)));
   const card = (id: string, point: XYPosition) => {
@@ -51,7 +72,7 @@ export function arrangeCanvas(ids: string[], edges: Edge[], pinned: CanvasLayout
   ids.forEach((id, index) => {
     if (positions.has(id)) return;
     const column = columns[index];
-    const row = reachable[0].has(index) ? rows[index] : rows[index] + bottomRow;
+    const row = reachableFromStart.has(index) ? rows[index] : rows[index] + bottomRow;
     const x = column === 0 ? 0 : 216 + (column - 1) * 280;
     const virtual = index === 0 || index === ids.length - 1;
     const bounds = card(id, { x, y: row * 208 + (virtual ? 24 : 0) });

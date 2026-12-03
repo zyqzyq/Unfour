@@ -4,9 +4,10 @@ Updated 2026-09-21. The former opt-in PoC is now the default authoring surface.
 
 ## UI and compatibility contract
 
-- Canvas is the main editor; Start configures typed inputs, and selecting an
-  action, Condition, Wait Until, legacy Poll or Wait opens the shared StepEditor
-  in the right Inspector. End explains path termination. Inspector can be
+- Canvas is the main editor. Start configures typed inputs and End explains path
+  termination. Selecting a step keeps the Inspector on its current tab.
+  Validation links and step insertion open Configuration, including when the
+  invalid step is already selected. The Inspector can be
   collapsed. Run inputs use a dialog and History uses a header popover; see
   [Run and history experience](flow-run-experience.md).
 - API URL/body and key/value header/query rows, DB parameters, SSH task inputs,
@@ -17,7 +18,9 @@ Updated 2026-09-21. The former opt-in PoC is now the default authoring surface.
   segments, and distinguishes legacy Poll output from Wait Until result wrappers.
 - Start/End remain virtual. Array order and forward-only connections remain the
   execution contract. Visual positions never change step order or dirty a Flow.
-  Layout is transient component state, separate from execution definitions.
+  Manually placed cards retain their coordinates per workspace and Flow.
+  Automatic layout keeps nested branches together when a successor is shared.
+  See the [shared-successor preview](artifacts/flow-shared-successor.png).
 - Click the lightweight + on a connection and choose API / DB / SSH / Condition /
   Wait Until / Wait. Start-to-first-step supports insertion too. Condition ports
   have separate controls near their source, including when both target End.
@@ -37,6 +40,9 @@ Updated 2026-09-21. The former opt-in PoC is now the default authoring surface.
   nodes in read-only run viewing mode. Dirty or mismatched revisions hide
   statuses. RunView supplies selected-node details in the same right Inspector;
   cancellation and Back to editor remain visible above the Canvas.
+- In the editor, Refresh latest run reloads the saved Flow's run list and shows
+  the selected step from the newest record. A skipped step is identified in
+  that record. Refreshing keeps incomplete configuration drafts available.
 - Manual secret names live in Advanced and are checked against resolved runtime
   inputs (including defaults). Only manual names are sent by the frontend; Rust
   validates them separately and merges schema secrets before persistence, including
@@ -77,7 +83,7 @@ were used because this machine's pnpm launcher attempted an inaccessible store D
 
 ## Remaining UX limits
 
-Layout is not persisted or automatically routed; large graphs still need zoom/pan.
+Large graphs can still require zooming and panning to follow longer connections.
 Picker candidates are earlier steps, not a proof of branch reachability. Dynamic
 response schemas are not inferred; nested paths use dot-separated fields, with
 Advanced JSON for literal dots/complex values. There is no undo/redo or automatic
