@@ -1,7 +1,12 @@
 // Keep collapsed records compact without serializing potentially large payloads.
 export function compactValue(value: unknown) {
   if (Array.isArray(value)) return value.length ? `Array(${value.length})` : "[]";
-  if (value && typeof value === "object") return Object.keys(value).length ? "{…}" : "{}";
+  if (value && typeof value === "object") {
+    for (const key in value) {
+      if (Object.prototype.hasOwnProperty.call(value, key)) return "{…}";
+    }
+    return "{}";
+  }
   const text = typeof value === "string" && !value.length ? '""' : String(value);
   return text.length > 156 ? text.slice(0, 155) + "…" : text;
 }

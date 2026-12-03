@@ -62,7 +62,11 @@ export function AttemptHistory({ run, definition, attempts }: {
     const path = pointer.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
     return { pointer, path, name: path[0] === "probe" && path.length > 1 ? path.slice(1).join(".") : path.join(".") };
   });
-  const steps = Object.fromEntries(run.steps.filter((step) => step.status === "succeeded").map((step) => [step.stepId, step.output]));
+  // Older records decode an absent step output as null. Preserve real null
+  // inside recorded objects, but omit an unavailable upstream result itself.
+  const steps = Object.fromEntries(run.steps
+    .filter((step) => step.status === "succeeded" && step.output != null)
+    .map((step) => [step.stepId, step.output]));
   return <section aria-label={t("flow.attemptHistory")} className="nokey my-3">
     <h3 className="mb-1.5 text-xs font-semibold">{t("flow.attemptHistory")}</h3>
     <div className="rounded-[var(--u-radius-sm)] bg-[var(--u-color-surface-subtle)] px-2">

@@ -66,12 +66,17 @@ it("reads recorded predicate operands per check and serializes only the expanded
     id: "r", workspaceId: "w", flowId: "f", status: "succeeded", startedAt: "", finishedAt: null, error: null, resources: {},
     context: { workspaceId: "w", flowId: "f", environmentId: null, inputs: { expected: "<redacted>" }, initiator: "human", confirmEffects: true },
     definition: { id: "f", workspaceId: "w", revision: 2, name: "Flow", inputs: [], steps: [{
+      id: "legacy", name: "Earlier step", kind: "wait", durationMs: 10, timeoutMs: 1000, next: "check",
+    }, {
       id: "check", name: "Check", kind: "waitUntil", next: null, timeoutMs: 60000, intervalMs: 100,
       intervalStrategy: "fixed", probeErrorPolicy: "retryTransientErrors", probe: { capability: "api", connectionId: null, resourceId: "status", arguments: {} },
       successWhen: { left: { $ref: "/probe/rows/0/job~1state" }, op: "eq", right: { $ref: "/inputs/expected" } },
-      failureWhen: { left: "${/probe/rows/0/count}", op: "eq", right: "invalid" },
+      failureWhen: { left: "${/probe/rows/0/count}", op: "eq", right: { $ref: "/steps/legacy" } },
     }] },
-    steps: [{ stepId: "check", status: "succeeded", durationMs: 10000, attempts, error: null }],
+    steps: [
+      { stepId: "legacy", status: "succeeded", durationMs: 10, attempts: [], output: null, error: null },
+      { stepId: "check", status: "succeeded", durationMs: 10000, attempts, error: null },
+    ],
   };
   const stringify = vi.spyOn(JSON, "stringify");
   try {
@@ -82,6 +87,7 @@ it("reads recorded predicate operands per check and serializes only the expanded
     expect(rows[0]).toHaveTextContent("rows.0.job/state = pending");
     expect(rows[0]).toHaveTextContent("rows.0.count = 0");
     expect(rows[0]).toHaveTextContent("inputs.expected = <redacted>");
+    expect(rows[0]).toHaveTextContent("steps.legacy = No value recorded");
     expect(rows[1]).toHaveTextContent("Execution error · NETWORK_ERROR");
     expect(rows[1]).not.toHaveTextContent("rows");
     expect(rows[2]).toHaveTextContent("rows.0.job/state = No value recorded");
