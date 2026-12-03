@@ -52,7 +52,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
   const [anchors, setAnchors] = useState(layout);
   const [moving, setMoving] = useState(false);
   const [showConnections, setShowConnections] = useState(false);
-  const connectionsAvailable = selected !== null && (!readOnly || Boolean(projectedRun));
+  const canHighlightEdges = !readOnly || Boolean(projectedRun);
+  const connectionsAvailable = selected !== null && canHighlightEdges;
   if (showConnections && !connectionsAvailable) setShowConnections(false);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -95,7 +96,7 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     const related = viewingConnections && (edge.source === selected || edge.target === selected);
     return { ...edge, type: readOnly ? "default" : "insert", label: branch, ariaLabel: description,
       className: viewingConnections ? (related ? "flow-related" : "flow-unrelated") : undefined,
-      data: { description }, selected: edge.id === selectedEdge, markerEnd: {
+      data: { description }, selected: canHighlightEdges && edge.id === selectedEdge, markerEnd: {
         type: MarkerType.ArrowClosed, color: related ? "var(--u-color-primary)" : undefined,
       } };
   });
@@ -133,7 +134,7 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     <div className="flow-canvas-toolbar flex flex-wrap items-center gap-1.5">
       <Button variant="ghost" size="sm" className="aria-pressed:bg-[var(--u-color-primary-soft)] aria-pressed:text-[var(--u-color-primary)]"
         aria-pressed={viewingConnections} disabled={!connectionsAvailable}
-        title={t(readOnly && !projectedRun ? "flow.runProjectionUnavailable" : viewingConnections ? "flow.canvas.exitConnections" : "flow.canvas.connections")}
+        title={t(!canHighlightEdges ? "flow.runProjectionUnavailable" : viewingConnections ? "flow.canvas.exitConnections" : "flow.canvas.connections")}
         onClick={() => setShowConnections(!viewingConnections)}><Network aria-hidden="true" size={14} />{t("flow.canvas.connections")}</Button>
       {!readOnly && <><Button variant="ghost" size="sm" disabled={disabled || !selectedStep || definition.steps.length <= 1} onClick={() => {
         if (selectedStep) onRemove(selectedStep.id);

@@ -36,6 +36,9 @@ test("keeps the r2 A → C connection out of r1 details for A and the removed B"
   await toggle.click();
   await expect(successorEdge).toHaveAccessibleName("A → C");
   await expect(successorEdge).toHaveClass(/flow-related/);
+  await page.locator(".flow-canvas-advanced > summary").click();
+  await page.getByLabel("Insert on connection").selectOption("A:next");
+  await expect(successorEdge).toHaveClass(/selected/);
 
   await page.getByRole("button", { name: "Run history" }).click();
   await page.getByRole("button", { name: /2026-09-27T10:00:00Z/ }).click();
@@ -46,6 +49,7 @@ test("keeps the r2 A → C connection out of r1 details for A and the removed B"
     await expect(toggle).toBeDisabled();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator(".flow-related, .flow-unrelated")).toHaveCount(0);
+    await expect(successorEdge).not.toHaveClass(/selected/);
   }
   await expect(detail.getByText(/This step no longer exists/)).toBeVisible();
   await expect(page.getByTestId("rf__node-B")).toHaveCount(0);
