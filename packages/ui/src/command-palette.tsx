@@ -12,19 +12,22 @@ export type CommandPaletteItem = {
   onSelect: () => void;
 };
 
-export function CommandPalette({ items, onClose, open }: {
+type PaletteLabels = { title: string; placeholder: string; results: string; noResults: string };
+
+export function CommandPalette({ items, labels, onClose, open }: {
   items: readonly CommandPaletteItem[];
+  labels?: PaletteLabels;
   onClose: () => void;
   open: boolean;
 }) {
   return (
     <Dialog onOpenChange={(next) => !next && onClose()} open={open}>
-      {open && <CommandPaletteContent items={items} />}
+      {open && <CommandPaletteContent items={items} labels={labels} />}
     </Dialog>
   );
 }
 
-function CommandPaletteContent({ items }: { items: readonly CommandPaletteItem[] }) {
+function CommandPaletteContent({ items, labels }: { items: readonly CommandPaletteItem[]; labels?: PaletteLabels }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -56,7 +59,7 @@ function CommandPaletteContent({ items }: { items: readonly CommandPaletteItem[]
         event.preventDefault();
         if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
       }}
-      title={t("app.commandPalette.open")}
+      title={labels?.title ?? t("app.commandPalette.open")}
     >
       <div className="shrink-0 border-b border-[var(--u-color-border)] p-2">
         <Input
@@ -64,7 +67,7 @@ function CommandPaletteContent({ items }: { items: readonly CommandPaletteItem[]
           aria-autocomplete="list"
           aria-controls={listId}
           aria-expanded="true"
-          aria-label={t("app.commandPalette.placeholder")}
+          aria-label={labels?.placeholder ?? t("app.commandPalette.placeholder")}
           onChange={(event) => { setQuery(event.target.value); setSelectedIndex(0); }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
@@ -76,13 +79,13 @@ function CommandPaletteContent({ items }: { items: readonly CommandPaletteItem[]
               selected.onSelect();
             }
           }}
-          placeholder={t("app.commandPalette.placeholder")}
+          placeholder={labels?.placeholder ?? t("app.commandPalette.placeholder")}
           ref={inputRef}
           role="combobox"
           value={query}
         />
       </div>
-      <div aria-label={t("app.commandPalette.results")} className="min-h-0 overflow-y-auto p-1" id={listId} role="listbox">
+      <div aria-label={labels?.results ?? t("app.commandPalette.results")} className="min-h-0 overflow-y-auto p-1" id={listId} role="listbox">
         {filtered.map((item, optionIndex) => (
           <button
             aria-selected={index === optionIndex}
@@ -103,7 +106,7 @@ function CommandPaletteContent({ items }: { items: readonly CommandPaletteItem[]
         ))}
       </div>
       {filtered.length === 0 && (
-        <p className="p-3 text-[12px] text-[var(--u-color-text-muted)]" role="status">{t("app.commandPalette.noResults")}</p>
+        <p className="p-3 text-[12px] text-[var(--u-color-text-muted)]" role="status">{labels?.noResults ?? t("app.commandPalette.noResults")}</p>
       )}
     </DialogContent>
   );

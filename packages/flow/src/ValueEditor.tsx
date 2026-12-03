@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Input, Select, useI18n } from "@unfour/ui";
 import { validReferences } from "./model";
 import { JsonField } from "./JsonField";
 import { type Variable } from "./variables";
 import { VariablePicker } from "./VariablePicker";
+import { SourceLinks } from "./SourceLinks";
 
 export function ValueEditor({ label, value, variables, onChange, onValidity, types = ["string", "number", "boolean", "null", "json", "variable"] }: {
   label: string; value: unknown; variables: Variable[]; onChange: (value: unknown) => void; onValidity: (valid: boolean) => void; types?: string[];
 }) {
   const { t } = useI18n();
+  const fieldId = useId();
   const ref = value && typeof value === "object" && "$ref" in value && typeof value.$ref === "string" ? value.$ref : null;
   const kind = ref !== null ? "variable" : value === null ? "null" : typeof value === "object" ? "json" : typeof value;
   const [picking, setPicking] = useState(false);
@@ -28,10 +30,11 @@ export function ValueEditor({ label, value, variables, onChange, onValidity, typ
     </div>
     {(picking || ref !== null) ? <>
       <VariablePicker label={label} value={ref ?? ""} variables={variables.filter((item) => item.path[0] !== "environment")} onChange={(pointer) => { onChange({ $ref: pointer }); setPicking(false); onValidity(true); }} />
-    </> : kind === "string" ? <Input aria-label={label} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+    </> : kind === "string" ? <><Input id={fieldId} aria-label={label} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+      <SourceLinks value={value} variables={variables} fieldId={fieldId} /></>
       : kind === "number" ? <NumberValue label={label} value={Number(value)} onChange={onChange} onValidity={onValidity} />
       : kind === "boolean" ? <Select aria-label={label} value={String(value)} options={[{ value: "true", label: t("flow.true") }, { value: "false", label: t("flow.false") }]} onChange={(event) => onChange(event.target.value === "true")} />
-      : kind === "json" ? <JsonField label={label} value={value} onChange={(next) => { if (!validReferences(next)) return false; onChange(next); }} onValidity={onValidity} /> : null}
+      : kind === "json" ? <JsonField label={label} value={value} variables={variables} onChange={(next) => { if (!validReferences(next)) return false; onChange(next); }} onValidity={onValidity} /> : null}
   </div>;
 }
 

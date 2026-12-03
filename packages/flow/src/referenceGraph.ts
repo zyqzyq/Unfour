@@ -31,8 +31,8 @@ function referenceValues(value: unknown): Reference[] {
   if ("$ref" in value) return [{ pointer: String(value.$ref), invalid: Object.keys(value).length !== 1 || typeof value.$ref !== "string" || !validPointer(value.$ref) }];
   return Object.values(value).flatMap(referenceValues);
 }
-export function referencesIn(value: unknown): string[] {
-  return referenceValues(value).map((ref) => ref.pointer);
+export function referencesIn(value: unknown, validOnly = false): string[] {
+  return referenceValues(value).filter((ref) => !validOnly || !ref.invalid).map((ref) => ref.pointer);
 }
 
 export function unsafeReferences(steps: FlowStep[]) {

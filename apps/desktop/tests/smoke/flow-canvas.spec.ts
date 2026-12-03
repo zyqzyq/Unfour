@@ -142,7 +142,7 @@ test("default Flow Canvas supports Inspector inputs, refs, insertion, deletion a
   await expect(inspector.getByLabel("Input name")).toHaveValue("endpoint");
   await page.getByRole("button", { name: "Insert node · API Request → End", exact: true }).press("Enter");
   await page.getByRole("menuitem", { name: "Condition", exact: true }).click();
-  await inspector.getByLabel("Condition · Value · Variable").selectOption({ label: "API Request · body" });
+  await inspector.getByLabel("Condition · Value · Variable").selectOption({ label: "API Request › body" });
   await page.getByRole("button", { name: "Fit view" }).click();
   await page.getByRole("group", { name: "API Request", exact: true }).click();
   await inspector.getByRole("button", { name: "Remove", exact: true }).first().click();

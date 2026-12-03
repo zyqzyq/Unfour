@@ -734,13 +734,13 @@ it("blocks legacy branch-unsafe references and recomputes picker availability af
   fireEvent.click(screen.getByText("Joined", { selector: ".truncate" }));
   const picker = screen.getAllByLabelText("Condition · Value · Variable").find((field) => field.closest('[hidden]') === null)!;
   expect(within(picker).queryByRole("option", { name: /Only true/ })).not.toBeInTheDocument();
-  expect(within(picker).getByRole("option", { name: "Split · matched" })).toBeInTheDocument();
+  expect(within(picker).getByRole("option", { name: "Split › matched" })).toBeInTheDocument();
   fireEvent.click(screen.getByText("Split", { selector: ".truncate" }));
   fireEvent.change(screen.getAllByLabelText("If false")[0], { target: { value: "branch" } });
   expect(screen.queryByText(/This output is not guaranteed/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   fireEvent.click(screen.getByText("Joined", { selector: ".truncate" }));
-  expect(within(picker).getByRole("option", { name: "Only true · waitedMs" })).toBeInTheDocument();
+  expect(within(picker).getByRole("option", { name: "Only true › waitedMs" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(commands.saveFlow).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ ifFalse: "branch" }), branch, join] })));
 });

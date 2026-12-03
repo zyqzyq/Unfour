@@ -10,6 +10,17 @@ Verification date: 2026-09-27.
   Flow inputs, workspace/environment templates, guaranteed upstream outputs, and
   the current Poll / Wait Until probe. Nested paths are entered as field names,
   not JSON Pointers; existing pointer escaping is retained.
+- Search matches step and field names and shows the source breadcrumb. Along
+  with the declared output fields it offers in-scope paths already used in
+  the draft, fields from JSON input defaults, and sampled field names from
+  the latest run at the same revision. Same-name steps show their IDs.
+  Recorded values are never listed, and masked fields are not expanded.
+  Search is optional: a new nested JSON path can still be entered directly.
+- View source selects the upstream node. Back restores focus to the invoking
+  configuration field, including when following several references in turn.
+  The mounted inspectors retain partially entered values. The Chromium
+  smoke test `flow-variable-sources.spec.ts` covers two APIs returning
+  `status`, keyboard selection, unsaved text, and reopening a saved flow.
 - API workspace/environment choices insert existing `{{key}}` templates. They
   never create `/environment` Flow references or copy variable values into a
   definition. Available keys come from enabled workspace/environment metadata;
