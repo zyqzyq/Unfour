@@ -19,9 +19,9 @@ function recording(steps: FlowStep[], records: FlowStepRun[]): FlowRun {
   };
 }
 
-function fields(run: FlowRun, steps = run.definition.steps, probe?: FlowStep) {
+function fields(run: FlowRun, steps = run.definition.steps, probe?: FlowStep, savedDefinition?: FlowDefinition) {
   const variables = variablesFor([], probe ? [] : steps, probe);
-  return searchableVariables(variables, { ...run.definition, steps }, probe?.id ?? "downstream", run)
+  return searchableVariables(variables, { ...run.definition, steps }, probe?.id ?? "downstream", { run, savedDefinition })
     .map((item) => variableReference(item.path).$ref);
 }
 
@@ -82,4 +82,25 @@ it("excludes the engine's omitted-output marker for an otherwise successful acti
   const run = recording([source], [{ stepId: source.id, status: "succeeded", error: null, attempts: [], durationMs: 1,
     output: { outputOmitted: true, reason: "FLOW_OUTPUT_TOO_LARGE" } }]);
   expect(fields(run)).not.toContain("/steps/api/outputOmitted");
+});
+
+it("compares a masked credential reference using only the saved definition of the recorded revision", () => {
+  const withAuthorization = (value: string): FlowStep => ({
+    id: "fetch", kind: "action", name: "Fetch", next: null, timeoutMs: 1000,
+    action: { ...api, arguments: { headersPatch: [{ key: "Authorization", value, enabled: true }] } },
+  });
+  const source = withAuthorization("Bearer ${/inputs/auth}");
+  const run = recording([withAuthorization("<redacted>")], [{
+    stepId: source.id, status: "succeeded", output: { body: { jobId: 7 } }, attempts: [], error: null, durationMs: 1,
+  }]);
+  const saved = { ...run.definition, steps: [source] };
+  const renamed = [{ ...source, name: "Renamed" }];
+  const sample = "/steps/fetch/body/jobId";
+  expect(fields(run, renamed, undefined, saved)).toContain(sample);
+  expect(fields(run, [withAuthorization("Bearer ${/inputs/backup}")], undefined, saved)).not.toContain(sample);
+  for (const other of [undefined, { ...saved, workspaceId: "other" }, { ...saved, id: "other" }, { ...saved, revision: 2 }]) {
+    expect(fields(run, renamed, undefined, other)).not.toContain(sample);
+  }
+  const missingSource = { ...run, definition: { ...run.definition, steps: [] } };
+  expect(fields(missingSource, renamed, undefined, saved)).not.toContain(sample);
 });

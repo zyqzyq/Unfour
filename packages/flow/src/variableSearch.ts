@@ -51,8 +51,12 @@ function addRecordedFields(index: Map<string, Variable>, root: Variable, sample:
   visit(sample, root.path, 0);
 }
 
+function sameRevision(a: FlowDefinition, b: FlowDefinition) {
+  return a.workspaceId === b.workspaceId && a.id === b.id && a.revision === b.revision;
+}
+
 function matchingRecording(definition: FlowDefinition, run?: FlowRun) {
-  return run?.flowId === definition.id && run.workspaceId === definition.workspaceId && run.definition.revision === definition.revision ? run : undefined;
+  return run?.flowId === definition.id && run.workspaceId === definition.workspaceId && sameRevision(definition, run.definition) ? run : undefined;
 }
 
 function executionConfig({ name: _name, next: _next, ...step }: FlowStep) {
@@ -68,15 +72,22 @@ function sameJson(left: unknown, right: unknown): boolean {
     Object.prototype.hasOwnProperty.call(right, key) && sameJson(value, (right as Record<string, unknown>)[key]));
 }
 
-function matchingStepOutputs(definition: FlowDefinition, run?: FlowRun) {
+function matchingStepOutputs(definition: FlowDefinition, run?: FlowRun, savedDefinition?: FlowDefinition) {
   const outputs = new Map<string, FlowStepRun>();
   if (!run) return outputs;
   const snapshot = new Map(run.definition.steps.map((step) => [step.id, step]));
+  // History masks some configuration, including credential references and Redis
+  // operands. The saved definition of that exact revision retains their identities.
+  const savedSteps = savedDefinition && sameRevision(savedDefinition, run.definition)
+    ? new Map(savedDefinition.steps.map((step) => [step.id, step]))
+    : undefined;
   const records = new Map(run.steps.map((step) => [step.stepId, step]));
   for (const step of definition.steps) {
-    const saved = snapshot.get(step.id);
+    const recordedStep = snapshot.get(step.id);
     const record = records.get(step.id);
-    if (record && saved && sameJson(executionConfig(step), executionConfig(saved))) outputs.set(step.id, record);
+    if (!record || !recordedStep) continue;
+    const source = savedSteps?.get(step.id) ?? recordedStep;
+    if (sameJson(executionConfig(step), executionConfig(source))) outputs.set(step.id, record);
   }
   return outputs;
 }
@@ -94,12 +105,15 @@ function configuredFields(variables: Variable[], definition: FlowDefinition, ste
   return byPointer;
 }
 
-export function searchableVariables(variables: Variable[], definition: FlowDefinition, stepId: string, run?: FlowRun, manualSecrets: string[] = []) {
+export function searchableVariables(
+  variables: Variable[], definition: FlowDefinition, stepId: string,
+  { run, savedDefinition, manualSecrets = [] }: { run?: FlowRun; savedDefinition?: FlowDefinition; manualSecrets?: string[] } = {},
+) {
   const recording = matchingRecording(definition, run);
   const secretKeys = new Set([...manualSecrets, ...definition.inputs.filter((input) => input.secret).map((input) => input.name), ...(recording?.context.secretInputNames ?? [])].map((name) => name.toLowerCase()));
   const masked = (key: string) => sensitiveKey(key) || secretKeys.has(key.toLowerCase());
   const byPointer = configuredFields(variables, definition, stepId, masked);
-  const outputs = matchingStepOutputs(definition, recording);
+  const outputs = matchingStepOutputs(definition, recording, savedDefinition);
   const inputs = new Map(definition.inputs.map((input) => [input.name, input]));
   for (const root of variables) {
     const [scope, name] = root.path;

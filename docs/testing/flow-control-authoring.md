@@ -14,7 +14,10 @@ Verification date: 2026-09-27.
   with the declared output fields it offers in-scope paths already used in
   the draft, fields from JSON input defaults, and sampled field names from
   the latest run at the same revision. A step contributes samples while its
-  execution settings match the recorded step. Renaming the step keeps its samples.
+  execution settings match the recorded step. When history masks a request
+  parameter, the saved definition at that revision supplies the original
+  configuration for comparison. Renaming a step keeps its samples. Changing
+  a credential reference invalidates them.
   Downstream fields come from successful step outputs, such as
   `/steps/wait/result/body/state`. A Wait Until predicate can use
   `/probe/body/state` from a completed probe even when the step exhausted its attempts.

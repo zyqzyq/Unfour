@@ -68,6 +68,36 @@ test("drops a saved API sample when the upstream draft becomes a database query"
   await expect(panel.getByRole("combobox", { name: "条件 · 值 · 变量" })).toHaveValue("/steps/fetch/rows");
 });
 
+test("keeps a redacted API sample after rename and invalidates it when the Authorization reference changes", async ({ page }) => {
+  await loadVariableFixture(page);
+  await page.getByRole("button", { name: "任务来源", exact: true }).click();
+  const fit = page.getByRole("button", { name: "适应画布" });
+  const panel = page.getByRole("complementary", { name: "节点配置" });
+  const source = page.getByTestId("rf__node-submit");
+  const query = page.getByRole("combobox", { name: "搜索步骤名或字段名" });
+  async function searchSample() {
+    await fit.click();
+    await page.getByTestId("rf__node-verify").click();
+    await panel.getByRole("button", { name: "搜索变量 · 条件 · 值" }).click();
+    await query.fill("提交作业 phase");
+  }
+
+  await fit.click();
+  await source.click();
+  const header = panel.getByRole("textbox", { name: "请求头 1", exact: true });
+  await expect(header).toHaveValue("Bearer ${/inputs/auth}");
+  await panel.getByRole("textbox", { name: "步骤名称", exact: true }).fill("提交作业");
+  await searchSample();
+  await expect(page.getByRole("option", { name: /提交作业 › body › data › phase/ })).toBeVisible();
+  await query.press("Escape");
+
+  await fit.click();
+  await source.click();
+  await header.fill("Bearer ${/inputs/backupAuth}");
+  await searchSample();
+  await expect(page.getByText("没有匹配的变量", { exact: true })).toBeVisible();
+});
+
 for (const [theme, width] of [["light", 1500], ["dark", 900]] as const) {
   test(`search and return to the exact variable field in ${theme} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

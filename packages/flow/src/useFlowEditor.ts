@@ -10,6 +10,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<FlowDefinition | null>(null);
+  const [savedDefinition, setSavedDefinition] = useState<FlowDefinition>();
   const [dirty, setDirty] = useState(false);
   const [selectedNode, setSelectedNode] = useState<string | null>(START);
   const [removingNode, setRemovingNode] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const resetSelection = useCallback((flow: FlowDefinition) => {
     const normalized = { ...flow, inputs: normalizeInputs(flow.inputs) };
     setDraft(normalized);
+    setSavedDefinition(flow.id ? flow : undefined);
     setSelectedNode(START);
     setRemovingNode(null);
     setDirty(!flow.id);
@@ -99,6 +101,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
         return latest ? current.map((flow) => flow.id === saved.id ? saved : flow) : [...current, saved];
       });
       setDraft(saved);
+      setSavedDefinition(saved);
       setDirty(false);
       setRevisionConflict(false);
       await queryClient.invalidateQueries({ queryKey });
@@ -109,6 +112,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     return perform(async () => {
       await deleteFlow(workspaceId, draft.id, draft.revision);
       setDraft(null);
+      setSavedDefinition(undefined);
       setDirty(false);
       setConfirm(null);
       await flows.refetch();
@@ -183,7 +187,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     if (draft && selectedNode !== END && !draft.steps.some((step) => step.id === selectedNode)) setSelectedNode(START);
   }
   return {
-    draft, dirty, selectedNode, setSelectedNode, removingNode, setRemovingNode, contextRevision,
+    draft, savedDefinition, dirty, selectedNode, setSelectedNode, removingNode, setRemovingNode, contextRevision,
     inputs, setInputs, invalid, secretInputNames, setSecretInputNames, environmentId: runEnvironment.id, environmentPending: runEnvironment.pending, setEnvironmentId,
     runDialog, setRunDialog, revisionConflict: revisionConflict || externallyChanged, error, busy, confirm, setConfirm, pendingSelection, setPendingSelection,
     resetSelection, update, perform, save, deleteDefinition, reloadLatest, discardSelection,

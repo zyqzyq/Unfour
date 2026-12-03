@@ -25,12 +25,12 @@ it("distinguishes identically named API steps and suggests public JSON keys with
       secretInputNames: ["custom"], initiator: "human", confirmEffects: true },
   };
   const variables = variablesFor(definition.inputs, steps);
-  const choices = searchableVariables(variables, definition, "next", run);
+  const choices = searchableVariables(variables, definition, "next", { run });
   const labels = choices.map((choice) => choice.label);
   expect(labels).toEqual(expect.arrayContaining(["API (submit) › status", "API (fetch) › status", "job › data › id", "job › a/b"]));
   expect(labels.join(" ")).not.toMatch(/restricted|value-only/);
   expect(choices.find((choice) => choice.label === "job › a/b")?.path).toEqual(["inputs", "job", "a/b"]);
-  expect(searchableVariables(variables, { ...definition, revision: 2 }, "next", run).map((item) => item.label)).not.toContain("job › a/b");
+  expect(searchableVariables(variables, { ...definition, revision: 2 }, "next", { run }).map((item) => item.label)).not.toContain("job › a/b");
 });
 it("offers inputs and previous outputs with the engine's distinct Poll and Wait Until shapes", () => {
   const before = ["api", "database", "ssh", "waitUntil", "poll", "condition", "wait"].map((kind) => ({ ...newStep(kind, kind), id: kind }));
@@ -57,10 +57,10 @@ it("hides configured, default and recorded descendants of current manual secrets
     context: { workspaceId: "ws", flowId: definition.id, inputs: { deploy: { recordedField: 1 } }, initiator: "human", confirmEffects: true },
   };
   const variables = variablesFor(definition.inputs, []);
-  expect(searchableVariables(variables, definition, "condition", run).map((item) => item.label)).toEqual([
+  expect(searchableVariables(variables, definition, "condition", { run }).map((item) => item.label)).toEqual([
     "deploy", "deploy › configuredField", "deploy › defaultField", "deploy › recordedField",
   ]);
   for (const recording of [run, undefined]) {
-    expect(searchableVariables(variables, definition, "condition", recording, ["deploy"])).toEqual(variables);
+    expect(searchableVariables(variables, definition, "condition", { run: recording, manualSecrets: ["deploy"] })).toEqual(variables);
   }
 });
