@@ -3,6 +3,8 @@ import { Button, StatusBadge, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
 import { LiveElapsed } from "./RunView";
 import type { FlowRuns } from "./useFlowRuns";
+import { AttemptHistory } from "./AttemptHistory";
+import { compactValue } from "./recordedValues";
 
 const preferredFields = ["reason", "message", "error", "code", "matched", "status", "exitCode", "method", "url", "sql", "affectedRows", "exists"];
 const envelopes = new Set(["body", "result", "error", "inputs"]);
@@ -20,13 +22,6 @@ function summaryFields(value: unknown, prefix = ""): Array<{ path: string; key: 
     });
   }
   return [{ path: "", key: "", text: compactValue(value) }];
-}
-
-function compactValue(value: unknown) {
-  if (Array.isArray(value)) return value.length ? `Array(${value.length})` : "[]";
-  if (value && typeof value === "object") return Object.keys(value).length ? "{…}" : "{}";
-  const text = typeof value === "string" && !value.length ? '""' : String(value);
-  return text.length > 156 ? text.slice(0, 155) + "…" : text;
 }
 
 function fieldPriority(key: string) {
@@ -86,6 +81,8 @@ export function RecentStepRun({ active, execution, saved, stepId }: {
         <strong className="block font-semibold">{t(step.error ? "flow.runError" : "flow.latestError")}</strong>
         {formatFlowRunError(error, t)}
       </div>}
+      {(recordedDefinition?.kind === "waitUntil" || recordedDefinition?.kind === "poll") &&
+        <AttemptHistory run={run} definition={recordedDefinition} attempts={step.attempts} />}
       <ValueSummary label={t("flow.stepOutput")} value={step.output ?? latestAttempt?.output ?? undefined} />
       <ValueSummary label={t("flow.stepInput")} value={latestAttempt?.input} />
     </>}

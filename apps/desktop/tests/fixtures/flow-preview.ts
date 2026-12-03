@@ -3,6 +3,7 @@
 import type { ApiSavedRequest, FlowRun } from "@unfour/command-client";
 import { seedFlowDefinition, seedFlowRecording } from "../../../../packages/command-client/src/tauri/browser-mocks/flow";
 import { firstOrCreateMockCollectionId, getMockLayout, mockStore, mockWorkspace } from "../../../../packages/command-client/src/tauri/browser-mocks/state";
+import { readinessCheckRecording } from "./wait-attempts";
 
 const workspaceId = mockWorkspace.id;
 const flowId = "deployment-readiness";
@@ -73,8 +74,15 @@ export function recordReadinessRun(ready: boolean) {
 }
 
 mockStore.savedRequests.push(request);
-seedFlowDefinition(run.definition);
-if (new URLSearchParams(location.search).get("history") !== "empty") recordReadinessRun(false);
+const historyFixture = new URLSearchParams(location.search).get("history");
+if (historyFixture === "pending-ready" || historyFixture === "retry-ready") {
+  const recorded = readinessCheckRecording(run, historyFixture === "retry-ready");
+  seedFlowDefinition(recorded.definition);
+  seedFlowRecording(recorded);
+} else {
+  seedFlowDefinition(run.definition);
+  if (historyFixture !== "empty") recordReadinessRun(false);
+}
 seedFlowDefinition({
   id: "shared-successor", workspaceId, name: "共享后继分支", revision: 1,
   inputs: ["ready", "retry"].map((name) => ({ name, type: "boolean", required: true, secret: false, default: false })),

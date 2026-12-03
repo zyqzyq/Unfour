@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FlowRun } from "@unfour/command-client";
 import { Button, Select, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
+import { AttemptHistory } from "./AttemptHistory";
 
 export function LiveElapsed({ startedAt, durationMs }: { startedAt: string; durationMs: number }) {
   const [now, setNow] = useState(() => Date.now());
@@ -42,11 +43,12 @@ export function RunView({ active = true, run, cancel, selectedStep, onSelectStep
     </label>}
     {selectedStep !== undefined && !run.steps.some((step) => step.stepId === selectedStep) && <p className="text-xs text-[var(--u-color-text-muted)]">{t("flow.selectRunNode")}</p>}
     {run.steps.filter((step) => selectedStep === undefined || step.stepId === selectedStep).map((step) => {
+      const definition = run.definition.steps.find((candidate) => candidate.id === step.stepId);
       const latest = [...step.attempts].reverse().find((attempt) => attempt.output != null);
       const latestError = [...step.attempts].reverse().find((attempt) => attempt.error);
       return <details key={step.stepId} className="flow-run-step" open={selectedStep !== undefined || ["running", "failed", "timedOut", "interrupted"].includes(step.status)}>
         <summary className="cursor-pointer">
-          {run.definition.steps.find((s) => s.id === step.stepId)?.name} · {t(`flow.status.${flowDisplayStatus(step)}`)} · {t("flow.elapsed")}: {active && run.status === "running" && step.status === "running" && step.startedAt
+          {definition?.name} · {t(`flow.status.${flowDisplayStatus(step)}`)} · {t("flow.elapsed")}: {active && run.status === "running" && step.status === "running" && step.startedAt
             ? <LiveElapsed startedAt={step.startedAt} durationMs={step.durationMs} /> : step.durationMs} ms · {step.attempts.length} {t("flow.attempts")}
         </summary>
         {onEditStep && (editableStepIds.includes(step.stepId)
@@ -54,15 +56,13 @@ export function RunView({ active = true, run, cancel, selectedStep, onSelectStep
           : <p className="text-xs text-[var(--u-color-text-muted)]">{t("flow.stepRemoved")}</p>)}
         {step.error && <p role="alert" className="text-[var(--u-color-danger)]">{formatFlowRunError(step.error, t)}</p>}
         {step.startedAt && <p className="text-xs">{t("flow.startedAt")}: {step.startedAt}</p>}
+        <AttemptHistory run={run} definition={definition} attempts={step.attempts} />
         <p className="mt-2 text-xs text-[var(--u-color-text-muted)]">{t("flow.inputValues")}</p>
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(step.attempts[step.attempts.length - 1]?.input ?? null, null, 2)}</pre>
         {step.nextCheckAt && step.status === "running" && <p className="text-xs">{t("flow.nextCheck")}: {step.nextCheckAt}</p>}
         <p className="mt-2 text-xs text-[var(--u-color-text-muted)]">{t("flow.latestResult")}</p>
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(step.output ?? latest?.output ?? null, null, 2)}</pre>
         {latestError?.error && <><p className="text-xs text-[var(--u-color-text-muted)]">{t("flow.latestError")} · #{latestError.number}</p><p role="alert">{formatFlowRunError(latestError.error, t)}</p></>}
-        <details><summary className="text-xs">{t("flow.attemptHistory")}</summary>
-          {step.attempts.map((attempt) => <pre key={attempt.number} className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(attempt, null, 2)}</pre>)}
-        </details>
       </details>;
     })}
     <details><summary>{t("flow.snapshot")}</summary><pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify({ definition: run.definition, context: run.context, resources: run.resources }, null, 2)}</pre></details>

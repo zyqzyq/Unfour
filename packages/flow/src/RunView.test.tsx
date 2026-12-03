@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "@unfour/ui";
 import { RunView } from "./RunView";
-import type { FlowRun } from "@unfour/command-client";
+import type { FlowAttempt, FlowRun } from "@unfour/command-client";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 it("retains the last result and error while a new check is in flight, with live elapsed time", () => {
   vi.useFakeTimers();
@@ -53,4 +53,46 @@ it("explains history failure without presenting a completed action as failed", (
   expect(screen.getByRole("alert")).toHaveTextContent("Check the remote state");
   expect(screen.getByText(/Succeeded.*Elapsed/)).toBeInTheDocument();
   expect(screen.queryByText("FLOW_HISTORY_WRITE_FAILED")).not.toBeInTheDocument();
+});
+
+it("reads recorded predicate operands per check and serializes only the expanded attempt", async () => {
+  const attempts: FlowAttempt[] = Array.from({ length: 150 }, (_, index) => ({
+    number: index + 1, input: {}, output: { rows: [{ "job/state": index === 149 ? "ready" : "pending", count: 0 }] }, error: null, durationMs: 17,
+  }));
+  attempts[1] = { ...attempts[1], error: "NETWORK_ERROR", output: { diagnostic: "temporary" } };
+  attempts[2].output = { rows: [{ count: null }] };
+  attempts[3].output = { rows: [{ "job/state": ["pending", { ready: false }] }] };
+  const run: FlowRun = {
+    id: "r", workspaceId: "w", flowId: "f", status: "succeeded", startedAt: "", finishedAt: null, error: null, resources: {},
+    context: { workspaceId: "w", flowId: "f", environmentId: null, inputs: { expected: "<redacted>" }, initiator: "human", confirmEffects: true },
+    definition: { id: "f", workspaceId: "w", revision: 2, name: "Flow", inputs: [], steps: [{
+      id: "check", name: "Check", kind: "waitUntil", next: null, timeoutMs: 60000, intervalMs: 100,
+      intervalStrategy: "fixed", probeErrorPolicy: "retryTransientErrors", probe: { capability: "api", connectionId: null, resourceId: "status", arguments: {} },
+      successWhen: { left: { $ref: "/probe/rows/0/job~1state" }, op: "eq", right: { $ref: "/inputs/expected" } },
+      failureWhen: { left: "${/probe/rows/0/count}", op: "eq", right: "invalid" },
+    }] },
+    steps: [{ stepId: "check", status: "succeeded", durationMs: 10000, attempts, error: null }],
+  };
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    render(<I18nProvider initialLocale="en"><RunView run={run} selectedStep="check" /></I18nProvider>);
+    const history = screen.getByRole("region", { name: "Attempt history" });
+    const rows = history.querySelectorAll("summary");
+    expect(rows).toHaveLength(150);
+    expect(rows[0]).toHaveTextContent("rows.0.job/state = pending");
+    expect(rows[0]).toHaveTextContent("rows.0.count = 0");
+    expect(rows[0]).toHaveTextContent("inputs.expected = <redacted>");
+    expect(rows[1]).toHaveTextContent("Execution error · NETWORK_ERROR");
+    expect(rows[1]).not.toHaveTextContent("rows");
+    expect(rows[2]).toHaveTextContent("rows.0.job/state = No value recorded");
+    expect(rows[2]).toHaveTextContent("rows.0.count = null");
+    expect(rows[3]).toHaveTextContent("rows.0.job/state = [pending, {ready: false}]");
+    expect(rows[149]).toHaveTextContent("rows.0.job/state = ready");
+    expect(history.querySelector("pre")).toBeNull();
+    expect(stringify.mock.calls.some(([value]) => attempts.includes(value))).toBe(false);
+    fireEvent.click(rows[1]);
+    expect(await within(history).findByText(/"diagnostic": "temporary"/)).toBeVisible();
+    expect(history.querySelectorAll("pre")).toHaveLength(1);
+    expect(stringify.mock.calls.filter(([value]) => attempts.includes(value))).toEqual([[attempts[1], null, 2]]);
+  } finally { stringify.mockRestore(); }
 });
