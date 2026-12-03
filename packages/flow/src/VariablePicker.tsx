@@ -1,12 +1,12 @@
 import { useId, useState } from "react";
 import { IconButton, Input, Select, useI18n } from "@unfour/ui";
 import { Search } from "lucide-react";
-import { pointerPath, variableReference, type Variable } from "./variables";
+import { pointerPath, resolveVariable, supportsTextPointer, variableReference, type Variable } from "./variables";
 import { SourceLinks } from "./SourceLinks";
 import { VariableSearchDialog } from "./VariableSearchDialog";
 
-export function VariablePicker({ label, value, variables, onChange, qualifiedPathLabel = false }: {
-  qualifiedPathLabel?: boolean; label: string; value: string; variables: Variable[]; onChange: (pointer: string) => void;
+export function VariablePicker({ label, value, variables, onChange, textInterpolation = false }: {
+  textInterpolation?: boolean; label: string; value: string; variables: Variable[]; onChange: (pointer: string) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -14,12 +14,20 @@ export function VariablePicker({ label, value, variables, onChange, qualifiedPat
   const [chosenSource, setChosenSource] = useState("");
   const chosen = variables.find((item) => variableReference(item.path).$ref === chosenSource);
   const candidates = [...variables].sort((a, b) => b.path.length - a.path.length);
-  const source = [...(chosen ? [chosen] : []), ...candidates].find((item) => {
+  const base = [...(chosen ? [chosen] : []), ...candidates].find((item) => {
     const pointer = variableReference(item.path).$ref;
     return value === pointer || value.startsWith(pointer + "/");
   });
+  const segments = pointerPath(value);
+  // A literal period in a JSON key cannot round trip through the dot-separated
+  // suffix editor. Keep that key in the selected source, including after reopen.
+  const fixedLength = segments.reduce((length, key, i) => key.includes(".") ? i + 1 : length, 0);
+  const fixedSource = base && fixedLength > base.path.length
+    ? resolveVariable(variables, variableReference(segments.slice(0, fixedLength)).$ref) : undefined;
+  const source = fixedSource ?? base;
   const sourceRef = source ? variableReference(source.path).$ref : "";
-  const path = source && value !== sourceRef ? pointerPath(value).slice(source.path.length).join(".") : "";
+  const path = source && value !== sourceRef ? segments.slice(source.path.length).join(".") : "";
+  const options = fixedSource ? [...variables, fixedSource] : variables;
   const groups = ["inputs", "environment", "steps", "probe"];
   function choose(pointer: string) {
     if (!pointer) return;
@@ -33,16 +41,16 @@ export function VariablePicker({ label, value, variables, onChange, qualifiedPat
       <Select id={id} aria-label={`${label} · ${t("flow.variable")}`} value={sourceRef} onChange={(event) => choose(event.target.value)}>
         <option value="">{t("flow.chooseVariable")}</option>
         {groups.map((group) => <optgroup key={group} label={t(`flow.variableGroups.${group}`)}>
-          {variables.filter((item) => item.path[0] === group).map((item) => <option key={variableReference(item.path).$ref} value={variableReference(item.path).$ref}>{item.label}</option>)}
+          {options.filter((item) => item.path[0] === group && (!textInterpolation || supportsTextPointer(variableReference(item.path).$ref))).map((item) => <option key={variableReference(item.path).$ref} value={variableReference(item.path).$ref}>{item.label}</option>)}
         </optgroup>)}
       </Select>
       <IconButton label={`${t("flow.searchVariables")} · ${label}`} tooltipAlign="end" onClick={() => setSearching(true)}><Search size={14} aria-hidden="true" /></IconButton>
     </div>
-    {searching && <VariableSearchDialog variables={variables} choose={choose} close={() => setSearching(false)} />}
-    <label className="grid gap-1 text-xs">{t("flow.variablePath")}<Input id={id + "-path"} aria-label={qualifiedPathLabel ? `${label} · ${t("flow.variablePath")}` : undefined} value={path} disabled={!source || source.path[0] === "environment"} onChange={(event) => {
+    {searching && <VariableSearchDialog variables={variables} textInterpolation={textInterpolation} choose={choose} close={() => setSearching(false)} />}
+    <label className="grid gap-1 text-xs">{t("flow.variablePath")}<Input id={id + "-path"} aria-label={textInterpolation ? `${label} · ${t("flow.variablePath")}` : undefined} value={path} disabled={!source || source.path[0] === "environment"} onChange={(event) => {
       if (source) onChange(variableReference([...source.path, ...(event.target.value ? event.target.value.split(".") : [])]).$ref);
     }} /></label>
-    {!qualifiedPathLabel && <SourceLinks value={{ $ref: value }} variables={variables} fieldId={path ? id + "-path" : id} />}
+    {!textInterpolation && <SourceLinks value={{ $ref: value }} variables={variables} fieldId={path ? id + "-path" : id} />}
     <details className="text-xs text-[var(--u-color-text-muted)]"><summary>{t("flow.variablePathHelp")}</summary><p>{t("flow.variableHelp")}</p></details>
   </div>;
 }

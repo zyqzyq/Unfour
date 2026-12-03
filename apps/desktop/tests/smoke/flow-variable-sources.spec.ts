@@ -1,14 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function loadVariableFixture(page: Page) {
+  await page.route("**/tests/fixtures/flow-preview.ts*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: 'import "./flow-variable-sources.ts";\n' + await response.text() });
+  });
+  await page.goto("/flow-preview.html");
+}
 
 for (const [theme, width] of [["light", 1500], ["dark", 900]] as const) {
   test(`search and return to the exact variable field in ${theme} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript((value) => localStorage.setItem("unfour.theme", value), theme);
-    await page.route("**/tests/fixtures/flow-preview.ts*", async (route) => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: 'import "./flow-variable-sources.ts";\n' + await response.text() });
-    });
-    await page.goto("/flow-preview.html");
+    await loadVariableFixture(page);
     const open = page.getByRole("button", { name: "任务来源", exact: true });
     const fit = page.getByRole("button", { name: "适应画布" });
     const panel = page.getByRole("complementary", { name: "节点配置" });
@@ -86,3 +90,49 @@ for (const [theme, width] of [["light", 1500], ["dark", 900]] as const) {
     await expect(compare).toHaveValue("204");
   });
 }
+
+test("respects text interpolation delimiters and preserves literal dotted keys across edits and reopen", async ({ page }) => {
+  await loadVariableFixture(page);
+  const open = page.getByRole("button", { name: "任务来源", exact: true });
+  const fit = page.getByRole("button", { name: "适应画布" });
+  const query = page.getByRole("combobox", { name: "搜索步骤名或字段名" });
+  const panel = page.getByRole("complementary", { name: "节点配置" });
+  await open.click();
+  await fit.click();
+  await page.getByTestId("rf__node-fetch").click();
+  const url = panel.getByRole("textbox", { name: "URL", exact: true });
+  const insert = url.locator("..").locator(":scope > details");
+  await insert.locator("summary").first().click();
+  await insert.getByRole("button", { name: "搜索变量 · URL" }).click();
+  await query.fill("state}code");
+  await expect(page.getByText("没有匹配的变量", { exact: true })).toBeVisible();
+  await query.press("Escape");
+  await insert.getByRole("combobox", { name: "URL · 变量" }).selectOption("/steps/submit/body");
+  await insert.getByRole("textbox").fill("state}code");
+  await expect(insert.getByRole("button", { name: "插入变量", exact: true })).toBeDisabled();
+
+  await fit.click();
+  await page.getByTestId("rf__node-verify").click();
+  const search = panel.getByRole("button", { name: "搜索变量 · 条件 · 值" });
+  await search.click();
+  await query.fill("提交任务 state}code");
+  await query.press("Enter");
+  await expect(panel.getByRole("button", { name: "查看来源 · 提交任务 › body › data › state}code" })).toBeVisible();
+  await search.click();
+  await query.fill("提交任务 version.1");
+  await query.press("Enter");
+  const selector = panel.getByRole("combobox", { name: "条件 · 值 · 变量" });
+  const nested = panel.getByRole("textbox", { name: "嵌套字段（可选，用点分隔）" });
+  await expect(selector).toHaveValue("/steps/submit/body/data/version.1");
+  await nested.fill("id");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("r3", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
+  await open.click();
+  await fit.click();
+  await page.getByTestId("rf__node-verify").click();
+  await expect(selector).toHaveValue("/steps/submit/body/data/version.1");
+  await expect(nested).toHaveValue("id");
+  await nested.fill("nested.id");
+  await expect(panel.getByRole("button", { name: "查看来源 · 提交任务 › body › data › version.1 › nested › id" })).toBeVisible();
+});

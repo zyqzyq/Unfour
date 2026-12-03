@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Button, Input, useI18n } from "@unfour/ui";
 import { ValueEditor } from "./ValueEditor";
-import { variableReference, type Variable } from "./variables";
+import { supportsTextPointer, variableReference, type Variable } from "./variables";
 
 import { VariablePicker } from "./VariablePicker";
 import { SourceLinks } from "./SourceLinks";
@@ -14,7 +14,7 @@ export function ActionTextField({ label, value, variables, onChange, onValidity,
   const fieldId = useId();
   const selection = useRef({ start: 0, end: 0 });
   const [source, setSource] = useState("");
-  const sourceAvailable = variables.some((item) => {
+  const sourceAvailable = supportsTextPointer(source) && variables.some((item) => {
     const pointer = variableReference(item.path).$ref;
     return source === pointer || (item.path[0] !== "environment" && source.startsWith(pointer + "/"));
   });
@@ -24,7 +24,7 @@ export function ActionTextField({ label, value, variables, onChange, onValidity,
     {multiline ? <textarea {...props} id={fieldId} rows={6} className="w-full rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-2 font-mono text-xs" /> : <Input {...props} id={fieldId} />}
     <SourceLinks value={value} variables={variables} fieldId={fieldId} />
     <details><summary className="text-xs">{t("flow.insertVariable")}</summary><div className="grid min-w-0 gap-1">
-      <VariablePicker qualifiedPathLabel label={label} value={source} variables={variables} onChange={setSource} />
+      <VariablePicker textInterpolation label={label} value={source} variables={variables} onChange={setSource} />
       <Button className="justify-self-start" size="sm" variant="ghost" disabled={!sourceAvailable} onClick={() => {
         const variable = variables.find((item) => item.path[0] === "environment" && variableReference(item.path).$ref === source);
         const text = variable ? "{{" + variable.path[1] + "}}" : "${" + source + "}";

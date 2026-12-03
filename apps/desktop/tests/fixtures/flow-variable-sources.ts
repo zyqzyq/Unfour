@@ -19,5 +19,5 @@ seedFlowRecording({
   startedAt: "2026-09-30T10:00:00.000Z", finishedAt: "2026-09-30T10:00:01.000Z",
   context: { workspaceId, flowId: definition.id, inputs: {}, environmentId: null, initiator: "human", confirmEffects: true },
   steps: definition.steps.slice(0, 2).map((step) => ({ stepId: step.id, status: "succeeded", durationMs: 400, error: null,
-    attempts: [], output: { status: 200, body: { data: { jobId: "123", phase: "pending" }, token: { neverSuggest: "masked" } } } })),
+    attempts: [], output: { status: 200, body: { data: { jobId: "123", phase: "pending", "version.1": { id: "v1" }, "state}code": 7 }, token: { neverSuggest: "masked" } } } })),
 });

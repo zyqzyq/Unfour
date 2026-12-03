@@ -45,20 +45,21 @@ function matchingRecording(definition: FlowDefinition, run?: FlowRun) {
 }
 
 function configuredFields(variables: Variable[], definition: FlowDefinition, stepId: string, masked: (key: string) => boolean) {
-  const byPointer = new Map(variables.map((item) => [variableReference(item.path).$ref, item]));
+  const visible = (item: Variable) => !item.path.slice(item.path[0] === "steps" ? 2 : 1, -1).some(masked);
+  const byPointer = new Map(variables.filter(visible).map((item) => [variableReference(item.path).$ref, item]));
   for (const step of definition.steps) {
     for (const pointer of referencesIn(expressions(step), true)) {
       if (byPointer.has(pointer) || (pointer.startsWith("/probe/") && step.id !== stepId)) continue;
       const item = resolveVariable(variables, pointer);
-      if (item && !item.path.slice(item.path[0] === "steps" ? 2 : 1, -1).some(masked)) byPointer.set(pointer, item);
+      if (item && visible(item)) byPointer.set(pointer, item);
     }
   }
   return byPointer;
 }
 
-export function searchableVariables(variables: Variable[], definition: FlowDefinition, stepId: string, run?: FlowRun) {
+export function searchableVariables(variables: Variable[], definition: FlowDefinition, stepId: string, run?: FlowRun, manualSecrets: string[] = []) {
   const recording = matchingRecording(definition, run);
-  const secretKeys = new Set([...definition.inputs.filter((input) => input.secret).map((input) => input.name), ...(recording?.context.secretInputNames ?? [])].map((name) => name.toLowerCase()));
+  const secretKeys = new Set([...manualSecrets, ...definition.inputs.filter((input) => input.secret).map((input) => input.name), ...(recording?.context.secretInputNames ?? [])].map((name) => name.toLowerCase()));
   const masked = (key: string) => sensitiveKey(key) || secretKeys.has(key.toLowerCase());
   const byPointer = configuredFields(variables, definition, stepId, masked);
   const outputs = new Map(recording?.steps.map((step) => [step.stepId, step]));

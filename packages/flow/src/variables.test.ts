@@ -44,3 +44,23 @@ it("offers inputs and previous outputs with the engine's distinct Poll and Wait 
   expect(refs).not.toContain("/probe/body");
   expect(variablesFor([], [], before[3]).map((option) => variableReference(option.path).$ref)).toContain("/probe/body");
 });
+
+it("hides configured, default and recorded descendants of current manual secrets", () => {
+  const definition: FlowDefinition = {
+    id: "flow", workspaceId: "ws", name: "Flow", revision: 1,
+    inputs: [{ name: "deploy", type: "json", required: false, secret: false, default: { defaultField: 1 } }],
+    steps: [{ id: "condition", name: "check", kind: "condition", timeoutMs: 1000, next: null, ifTrue: "$end", ifFalse: "$end",
+      predicate: { left: { $ref: "/inputs/deploy/configuredField" }, op: "eq", right: 1 } }],
+  };
+  const run: FlowRun = {
+    id: "run", workspaceId: "ws", flowId: definition.id, definition, steps: [], resources: {}, startedAt: "", finishedAt: "", error: null, status: "succeeded",
+    context: { workspaceId: "ws", flowId: definition.id, inputs: { deploy: { recordedField: 1 } }, initiator: "human", confirmEffects: true },
+  };
+  const variables = variablesFor(definition.inputs, []);
+  expect(searchableVariables(variables, definition, "condition", run).map((item) => item.label)).toEqual([
+    "deploy", "deploy › configuredField", "deploy › defaultField", "deploy › recordedField",
+  ]);
+  for (const recording of [run, undefined]) {
+    expect(searchableVariables(variables, definition, "condition", recording, ["deploy"])).toEqual(variables);
+  }
+});

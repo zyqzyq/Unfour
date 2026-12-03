@@ -2,6 +2,11 @@ import type { FlowInputDefinition, FlowStep } from "@unfour/command-client";
 
 export type Variable = { label: string; path: string[] };
 export const variableReference = (path: string[]) => ({ $ref: "/" + path.map((part) => part.replace(/~/g, "~0").replace(/\//g, "~1")).join("/") });
+// Flow text interpolation ends at the first closing brace. JSON $ref values
+// and workspace environment templates use different grammars.
+export function supportsTextPointer(pointer: string) {
+  return pointer.startsWith("/environment/") || !pointer.includes("}");
+}
 export function variablesFor(inputs: FlowInputDefinition[], before: FlowStep[], probe?: FlowStep): Variable[] {
   const names = new Map<string, number>();
   for (const step of before) names.set(step.name, (names.get(step.name) ?? 0) + 1);

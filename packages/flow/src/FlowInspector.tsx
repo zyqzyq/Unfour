@@ -66,7 +66,7 @@ export function FlowInspector({ active, draft, editor, execution, validation, re
       {viewingRun && (currentRun ? <RunView key={`${currentRun.id}:${selectedNode}`} active={active} run={currentRun} selectedStep={selectedNode} onSelectStep={setSelectedNode} onEditStep={execution.editStep} editableStepIds={draft.steps.map((step) => step.id)} /> : !runDetail.isError && <p>{t("flow.loading")}</p>)}
       {showRecent && selectedStep && <RecentStepRun key={`${runDetail.data?.id}:${selectedStep.id}`} active={active}
         execution={execution} saved={Boolean(draft.id)} stepId={selectedStep.id} />}
-      <VariableSources.Provider value={{ definition: draft, selected: selectedNode, visit }}>
+      <VariableSources.Provider value={{ definition: draft, manualSecrets: validation.manualSecrets, selected: selectedNode, visit }}>
       <fieldset disabled={busy || viewingRun} hidden={viewingRun || showRecent}>
       <div hidden={selectedNode !== START}>
       <InputEditor key={contextRevision} definitions={draft.inputs} onChange={editor.changeInputDefinitions} onValidity={editor.schemaValidity} />
