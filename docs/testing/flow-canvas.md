@@ -21,6 +21,11 @@ Updated 2026-09-21. The former opt-in PoC is now the default authoring surface.
   Manually placed cards retain their coordinates per workspace and Flow.
   Automatic layout keeps nested branches together when a successor is shared.
   See the [shared-successor preview](artifacts/flow-shared-successor.png).
+- View connections highlights each incoming and outgoing edge and the nodes at
+  their ends. Click the toggle again or press Escape in the canvas to exit.
+  Selection and viewport stay in place in both editor and recorded-run views.
+  The [recorded branch example](artifacts/desktop-interactions/flow-relations.png)
+  shows a failed probe leading to a shared successor.
 - Click the lightweight + on a connection and choose API / DB / SSH / Condition /
   Wait Until / Wait. Start-to-first-step supports insertion too. Condition ports
   have separate controls near their source, including when both target End.

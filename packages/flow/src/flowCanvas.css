@@ -69,6 +69,20 @@
 .flow-canvas-node[data-status="timedOut"] .flow-node-status,
 .flow-canvas-node[data-status="interrupted"] .flow-node-status { color: var(--u-color-danger); background: var(--u-color-danger-soft); }
 .flow-canvas-node[data-kind="condition"] { padding-right: 36px; }
+.flow-related .flow-canvas-node:not(.is-selected) {
+  outline: 1px solid var(--u-color-primary);
+  outline-offset: 1px;
+}
+.flow-related .flow-canvas-node.is-selected { outline: 2px solid var(--u-color-primary); outline-offset: 2px; }
+.flow-unrelated .flow-canvas-node {
+  background: color-mix(in srgb, var(--u-color-bg) 65%, var(--u-color-canvas));
+  box-shadow: none;
+}
+.flow-unrelated .flow-node-icon { opacity: 0.55; }
+.flow-unrelated .flow-node-title,
+.flow-unrelated .flow-node-summary { color: var(--u-color-text-soft); }
+.react-flow__edge.flow-related { --xy-edge-stroke: var(--u-color-primary); --xy-edge-stroke-width: 2.5; }
+.react-flow__edge.flow-unrelated .react-flow__edge-path { opacity: 0.4; }
 .flow-canvas-port { position: absolute; right: 7px; transform: translateY(-50%); font-size: 11px; font-weight: 600; color: var(--u-color-text-muted); }
 .flow-canvas-true { top: 35%; }
 .flow-canvas-false { top: 75%; }

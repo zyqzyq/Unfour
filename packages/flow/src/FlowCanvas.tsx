@@ -1,7 +1,7 @@
 import { CanvasInsertEdge } from "./CanvasInsertEdge";
 import { CanvasInsertion } from "./canvasInsertion";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, CircleCheck, Database, GitBranch, Globe, Maximize2, Play, Terminal, Timer, Trash2, Unplug, Workflow, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowRightLeft, CircleCheck, Database, GitBranch, Globe, Maximize2, Network, Play, Terminal, Timer, Trash2, Unplug, Workflow, ZoomIn, ZoomOut } from "lucide-react";
 import { applyNodeChanges, Background, Handle, MarkerType, Position, ReactFlow, type Connection, type Edge, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import { Button, Select, useI18n } from "@unfour/ui";
 import type { FlowDefinition, FlowRun } from "@unfour/command-client";
@@ -51,7 +51,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
   const [layout, setLayout] = useState(() => readPinnedLayout(layoutKey));
   const [anchors, setAnchors] = useState(layout);
   const [moving, setMoving] = useState(false);
-  const setSelected = onSelect;
+  const [showConnections, setShowConnections] = useState(false);
+  if (showConnections && selected === null) setShowConnections(false);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [instance, setInstance] = useState<ReactFlowInstance<CanvasNode, Edge> | null>(null);
@@ -62,12 +63,16 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
     catch { /* The current editor still retains its positions when storage is unavailable. */ }
   }, [moving, layoutKey, layout]);
   const graph = useMemo(() => definitionToGraph(definition, anchors), [definition, anchors]);
+  const viewingConnections = showConnections && selected !== null;
+  const connectedEdges = viewingConnections ? graph.edges.filter((edge) => edge.source === selected || edge.target === selected) : [];
+  const connectedNodes = new Set([selected, ...connectedEdges.flatMap((edge) => [edge.source, edge.target])]);
   const insertionEdge = graph.edges.find((edge) => edge.id === selectedEdge) ?? graph.edges[graph.edges.length - 1];
   const nodes = graph.nodes.map((node) => {
     const previous = presentation.find((item) => item.id === node.id);
     const recordedStep = run?.steps.find((step) => step.stepId === node.id);
     return {
       ...node,
+      className: viewingConnections ? (connectedNodes.has(node.id) ? "flow-related" : "flow-unrelated") : undefined,
       position: Object.prototype.hasOwnProperty.call(layout, node.id) ? layout[node.id] : node.position,
       data: {
         ...node.data,
@@ -86,8 +91,12 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
       ? t(`flow.canvas.${edge.sourceHandle}`) : undefined;
     const description = [nodeLabels.get(edge.source), branch, "→", nodeLabels.get(edge.target) ?? edge.target]
       .filter(Boolean).join(" ");
+    const related = viewingConnections && (edge.source === selected || edge.target === selected);
     return { ...edge, type: readOnly ? "default" : "insert", label: branch, ariaLabel: description,
-      data: { description }, selected: edge.id === selectedEdge, markerEnd: { type: MarkerType.ArrowClosed } };
+      className: viewingConnections ? (related ? "flow-related" : "flow-unrelated") : undefined,
+      data: { description }, selected: edge.id === selectedEdge, markerEnd: {
+        type: MarkerType.ArrowClosed, color: related ? "var(--u-color-primary)" : undefined,
+      } };
   });
   function editGraph(action: () => FlowDefinition) {
     try {
@@ -113,8 +122,17 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
       setSelectedEdge(null);
     }
   }
-  return <section className="flow-canvas flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--u-color-border)]" aria-label={t("flow.canvas.title")}>
+  return <section className="flow-canvas flex min-h-0 min-w-0 flex-1 flex-col border-b border-[var(--u-color-border)]" aria-label={t("flow.canvas.title")}
+    onKeyDown={(event) => {
+      if (event.key === "Escape" && !event.defaultPrevented && viewingConnections) {
+        event.stopPropagation();
+        setShowConnections(false);
+      }
+    }}>
     <div className="flow-canvas-toolbar flex flex-wrap items-center gap-1.5">
+      <Button variant="ghost" size="sm" className="aria-pressed:bg-[var(--u-color-primary-soft)] aria-pressed:text-[var(--u-color-primary)]"
+        aria-pressed={viewingConnections} disabled={!selected} title={t(viewingConnections ? "flow.canvas.exitConnections" : "flow.canvas.connections")}
+        onClick={() => setShowConnections(!viewingConnections)}><Network aria-hidden="true" size={14} />{t("flow.canvas.connections")}</Button>
       {!readOnly && <><Button variant="ghost" size="sm" disabled={disabled || !selectedStep || definition.steps.length <= 1} onClick={() => {
         if (selectedStep) onRemove(selectedStep.id);
       }}><Trash2 aria-hidden="true" size={13} />{t("flow.canvas.remove")}</Button>
@@ -148,16 +166,16 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
         onNodesChange={(changes) => {
           setPresentation(applyNodeChanges(changes, nodes));
           const selection = changes.find((change) => change.type === "select" && change.selected);
-          if (selection?.type === "select") { setSelected(selection.id); setSelectedEdge(null); }
+          if (selection?.type === "select") { onSelect(selection.id); setSelectedEdge(null); }
           if (changes.some((change) => change.type === "position" && change.position)) setLayout((previous) => {
             const next = { ...previous };
             for (const change of changes) if (change.type === "position" && change.position) next[change.id] = change.position;
             return next;
           });
         }}
-        onNodeClick={(_, node) => { setSelected(node.id); setSelectedEdge(null); }}
-        onEdgeClick={(_, edge) => { setSelectedEdge(edge.id); setSelected(null); }}
-        onPaneClick={() => { setSelected(null); setSelectedEdge(null); }}
+        onNodeClick={(_, node) => { onSelect(node.id); setSelectedEdge(null); }}
+        onEdgeClick={(_, edge) => { setSelectedEdge(edge.id); onSelect(null); }}
+        onPaneClick={() => { onSelect(null); setSelectedEdge(null); }}
         isValidConnection={(connection) => !disabled && isCanvasConnectionValid(definition, connection)} onConnect={connect}>
         <Background gap={20} size={1} />
       </ReactFlow>

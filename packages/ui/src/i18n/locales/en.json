@@ -2233,6 +2233,8 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "fit": "Fit view",
+      "connections": "View connections",
+      "exitConnections": "Exit connection view (Esc)",
       "arrange": "Arrange canvas",
       "selected": "Selected",
       "invalid": "This connection is invalid. Select a later step or End.",

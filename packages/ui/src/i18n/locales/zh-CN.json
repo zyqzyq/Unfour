@@ -2231,6 +2231,8 @@
       "zoomIn": "放大",
       "zoomOut": "缩小",
       "fit": "适应画布",
+      "connections": "查看关联",
+      "exitConnections": "退出关联视图（Esc）",
       "arrange": "整理画布",
       "selected": "已选中",
       "invalid": "连线无效，请选择后续步骤或结束。",
