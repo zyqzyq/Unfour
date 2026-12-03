@@ -78,7 +78,10 @@ fn initialized(entry: &fs::DirEntry) -> AppResult<bool> {
     let manifest = dir.join("package.json");
     match fs::metadata(&manifest) {
         Ok(meta) if meta.is_file() => {
-            fs::File::open(&manifest).map_err(|e| read_error(&manifest, e))?;
+            let bytes = fs::read(&manifest).map_err(|e| read_error(&manifest, e))?;
+            serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&bytes).map_err(
+                |e| AppError::Config(format!("Invalid DSH manifest {}: {e}", manifest.display())),
+            )?;
             Ok(true)
         }
         Ok(_) => Err(AppError::Config(format!(
@@ -255,6 +258,50 @@ mod tests {
         assert_eq!(profiles[1].status, McpClientStatus::NotConfigured);
         configure(root.path(), "web", ALIAS, true).unwrap();
         assert_eq!(fs::read_to_string(broken).unwrap(), "- insert: [");
+    }
+
+    #[test]
+    fn invalid_manifest_contents_only_block_the_affected_profile() {
+        let root = tempdir().unwrap();
+        let valid = init(root.path(), "web");
+        let invalid = [("empty", ""), ("truncated", "{\"dsh\":"), ("array", "[]")];
+        for (name, contents) in invalid {
+            let patch = init(root.path(), name);
+            fs::write(patch.with_file_name("package.json"), contents).unwrap();
+            if name == "truncated" {
+                fs::write(patch, "# keep this patch\n").unwrap();
+            }
+        }
+
+        let profiles = list(root.path(), ALIAS).unwrap().profiles;
+        assert_eq!(profiles.len(), 4);
+        for (name, _) in invalid {
+            let profile = profiles.iter().find(|p| p.name == name).unwrap();
+            let patch = &profile.config_path;
+            let manifest = patch.with_file_name("package.json");
+            assert_eq!(profile.status, McpClientStatus::Error);
+            assert!(profile
+                .detail
+                .as_ref()
+                .unwrap()
+                .contains(manifest.to_str().unwrap()));
+            let error = configure(root.path(), name, ALIAS, true).unwrap_err();
+            assert!(error.to_string().contains(manifest.to_str().unwrap()));
+            if name == "truncated" {
+                assert_eq!(fs::read_to_string(patch).unwrap(), "# keep this patch\n");
+            } else {
+                assert!(!patch.exists());
+            }
+        }
+        assert_eq!(
+            profiles.iter().find(|p| p.name == "web").unwrap().status,
+            McpClientStatus::NotConfigured
+        );
+        assert_eq!(
+            configure(root.path(), "web", ALIAS, true).unwrap().status,
+            McpClientStatus::Configured
+        );
+        assert!(valid.is_file());
     }
 
     #[test]
