@@ -11,8 +11,8 @@ export const MAX_CACHED_TASK_LOGS = 4;
 /** Keep only the latest progress per run and step, even while the panel is hidden. */
 export function queueTaskRunEvent(pending: PendingTaskRunEvents, event: LiveTaskRunEvent) {
   let key: number | string = event.sequence;
-  if (event.kind === "transfer" && event.stepId) {
-    key = JSON.stringify([event.runId, event.stepId]);
+  if ((event.kind === "transfer" || event.kind === "terminal") && event.stepId) {
+    key = JSON.stringify([event.runId, event.stepId, event.kind]);
     pending.delete(key); // Reinsert at the new event's arrival position.
   }
   pending.set(key, event);
@@ -37,10 +37,18 @@ export function appendTaskRunEvents(
 ) {
   const retainedNewestFirst: LiveTaskRunEvent[] = [];
   const seenTransferSteps = new Set<string>();
+  const seenScreens = new Set<string>();
   const merged = [...currentEvents, ...nextEvents];
 
   for (let index = merged.length - 1; index >= 0; index -= 1) {
     const event = merged[index]!;
+    if (event.stepId && event.kind === "step" && event.status !== "running") {
+      seenScreens.add(event.stepId);
+    }
+    if (event.kind === "terminal" && event.stepId) {
+      if (seenScreens.has(event.stepId)) continue;
+      seenScreens.add(event.stepId);
+    }
     if (event.kind === "transfer" && event.stepId) {
       if (seenTransferSteps.has(event.stepId)) continue;
       seenTransferSteps.add(event.stepId);

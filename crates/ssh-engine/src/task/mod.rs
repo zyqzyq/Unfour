@@ -147,8 +147,8 @@ impl SshService {
                 }
             }
         }
-        secret_values.sort_by_key(|value| std::cmp::Reverse(value.len()));
         let context = context::run_context(&input, &detail, &secret_values)?;
+        prepare_output_secrets(&mut secret_values);
         let steps = resolve_enabled_steps(&detail.steps, &input.inputs)?;
         if steps.is_empty() {
             return Err(AppError::Validation(
@@ -369,6 +369,18 @@ fn task_run_event_from_runner(
             &stream,
             redact_driver_output(&stream, data, secret_values),
         ),
+        RunnerEvent::Driver(step, DriverEvent::Terminal(screen)) => {
+            // Only settled stdout enters the task log.
+            let mut event = output_event(
+                run_id,
+                task_id,
+                &step,
+                "stdout",
+                redact_task_secret_values(&screen, secret_values),
+            );
+            event.kind = "terminal".into();
+            event
+        }
         RunnerEvent::Driver(step, DriverEvent::Transfer(progress)) => {
             transfer_event(run_id, task_id, &step, &progress)
         }

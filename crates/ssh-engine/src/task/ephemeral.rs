@@ -62,9 +62,9 @@ impl SshService {
         }
         let detail = self.get_task(&input.workspace_id, &input.task_id).await?;
         let mut secrets = task_secret_values(&input.inputs, &input.secret_input_names)?;
-        secrets.sort_by_key(|value| std::cmp::Reverse(value.len()));
         // Preserve revision/input validation, but never retain a recall context.
         let _ = context::run_context(&input, &detail, &secrets)?;
+        prepare_output_secrets(&mut secrets);
         let steps = resolve_enabled_steps(&detail.steps, &input.inputs)?;
         if steps.is_empty() {
             return Err(AppError::Validation("SSH task has no enabled steps".into()));

@@ -37,6 +37,14 @@ function event(partial: Partial<SshTaskRunEvent>): LiveTaskRunEvent {
 }
 
 describe("appendTaskRunEvents", () => {
+  it("coalesces terminal screens while running and releases them after the step settles", () => {
+    const first = event({ kind: "terminal", stepId: "pull", data: "layer 20%" });
+    const last = event({ kind: "terminal", stepId: "pull", data: "layer 60%" });
+    const settled = event({ kind: "output", stepId: "pull", stream: "stdout", data: "layer complete" });
+    const done = event({ kind: "step", stepId: "pull", status: "success" });
+    expect(appendTaskRunEvents([first], [last])).toEqual([last]);
+    expect(appendTaskRunEvents([last], [settled, done])).toEqual([settled, done]);
+  });
   it("keeps only the latest transfer progress for each step", () => {
     const retained = appendTaskRunEvents(
       [

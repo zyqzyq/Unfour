@@ -228,6 +228,41 @@ async fn exit_before_delayed_tail_keeps_tail_and_finishes_on_eof() {
 
 #[cfg(feature = "ssh-native")]
 #[tokio::test(start_paused = true)]
+async fn only_complete_lines_survive_transport_loss_with_or_without_a_pty() {
+    for (terminal_output, received_eof) in
+        [(true, false), (true, true), (false, false), (false, true)]
+    {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(2);
+        sender
+            .try_send(russh::ChannelMsg::Data {
+                data: b"settled\r\nlast fragment".as_slice().into(),
+            })
+            .unwrap();
+        if received_eof {
+            sender.try_send(russh::ChannelMsg::Eof).unwrap();
+        }
+        drop(sender);
+        let mut events = Vec::new();
+        let result = read_command_result_with_grace(
+            &mut receiver,
+            std::future::pending(),
+            &mut |event| events.push(event),
+            EXIT_DRAIN_GRACE,
+            terminal_output,
+        )
+        .await;
+        assert_eq!(
+            result,
+            Err(TaskStepError::OutcomeUncertain { cancelled: false })
+        );
+        let text = format!("{events:?}");
+        assert!(text.contains("settled"));
+        assert_eq!(text.contains("last fragment"), received_eof);
+    }
+}
+
+#[cfg(feature = "ssh-native")]
+#[tokio::test(start_paused = true)]
 async fn missing_eof_after_exit_has_bounded_drain_and_explicit_output_warning() {
     let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
     sender
@@ -241,6 +276,7 @@ async fn missing_eof_after_exit_has_bounded_drain_and_explicit_output_warning() 
         std::future::pending(),
         &mut |event| events.push(event),
         grace,
+        false,
     )
     .await;
     assert_eq!(tokio::time::Instant::now() - start, grace);

@@ -81,6 +81,10 @@ impl StreamBuffer {
         self.login_prompt || self.pending_is_prompt()
     }
 
+    pub(super) fn discard_partial(&mut self) {
+        self.pending.clear();
+    }
+
     pub(in crate::ssh::task) fn flush(
         &mut self,
         stream: &str,
@@ -93,7 +97,10 @@ impl StreamBuffer {
     }
 }
 
-pub(super) fn emit_diagnostic(code: &str, emit: &mut (dyn FnMut(DriverEvent) + Send)) {
+pub(in crate::ssh::task) fn emit_diagnostic(
+    code: &str,
+    emit: &mut (dyn FnMut(DriverEvent) + Send),
+) {
     emit(DriverEvent::Output {
         stream: "diagnostic".into(),
         data: format!("{code}\n"),

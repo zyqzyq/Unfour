@@ -71,7 +71,11 @@ Public component and command interfaces are unchanged. Log export UI remains in
   rename, and delete entries, and stream one upload or download per SSH
   connection with progress and cancellation.
 - Create and run serial SSH tasks composed of command, upload, and download
-  steps, with persisted run summaries and logs.
+  steps, with persisted run summaries and logs. Enable **Terminal output (live progress)**
+  in a command step’s advanced settings to show line redraws from tools such as Docker.
+  New Docker export templates enable it for the pull step. SSH exec requests a PTY
+  and uses the plain log if the server declines. Current-terminal reuse uses plain logs.
+  History retains settled lines and the confirmed exit status.
 
 ## Known Gaps
 

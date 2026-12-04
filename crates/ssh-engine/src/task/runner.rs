@@ -41,6 +41,7 @@ pub(super) struct TaskTransferProgress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum DriverEvent {
     Output { stream: String, data: String },
+    Terminal(String),
     Transfer(TaskTransferProgress),
 }
 

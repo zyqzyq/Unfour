@@ -224,6 +224,8 @@ pub struct SshTaskCleanupResult {
 #[serde(rename_all = "camelCase")]
 pub struct SshTaskCommandConfig {
     pub command: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminal_output: bool,
     #[serde(default)]
     pub working_directory: String,
     #[serde(default = "default_task_timeout_seconds")]

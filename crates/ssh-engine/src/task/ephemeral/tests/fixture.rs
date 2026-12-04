@@ -10,6 +10,8 @@ pub(super) struct State {
     pub(super) closed: usize,
     pub(super) commands: Vec<String>,
     pub(super) sftp_requests: usize,
+    pub(super) deny_pty: bool,
+    pub(super) progress_done: Option<Arc<tokio::sync::Notify>>,
     pub(super) files: HashMap<String, Vec<u8>>,
     pub(super) hold_open: Option<Arc<tokio::sync::Notify>>,
     pub(super) opened: Option<Arc<tokio::sync::Notify>>,
@@ -100,7 +102,11 @@ impl russh::server::Handler for Server {
         _: &[(russh::Pty, u32)],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        session.channel_success(id)?;
+        if self.state.lock().unwrap().deny_pty {
+            session.channel_failure(id)?;
+        } else {
+            session.channel_success(id)?;
+        }
         Ok(())
     }
     async fn shell_request(
@@ -173,6 +179,30 @@ impl russh::server::Handler for Server {
             return Ok(());
         }
         session.channel_success(id)?;
+        if command == "progress-fixture" {
+            let gate = self.state.lock().unwrap().progress_done.take().unwrap();
+            session.data(
+                id,
+                b"fixture-first-line\r\npulling\r\n\n\x1b[1A\x1b[2K\rlayer: 20/100 MB\r\x1b[1B"
+                    .to_vec(),
+            )?;
+            let handle = session.handle();
+            tokio::spawn(async move {
+                gate.notified().await;
+                handle
+                    .data(
+                        id,
+                        b"\x1b[1A\x1b[2K\rlayer: complete\r\x1b[1Bdone\r\nfixture-last-line\r\n"
+                            .to_vec(),
+                    )
+                    .await
+                    .unwrap();
+                handle.exit_status_request(id, 0).await.unwrap();
+                handle.eof(id).await.unwrap();
+                handle.close(id).await.unwrap();
+            });
+            return Ok(());
+        }
         session.data(id, format!("output:{command}\n").into_bytes())?;
         session.extended_data(id, 1, b"stderr-marker\n".to_vec())?;
         if command == "hold" {

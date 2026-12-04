@@ -9,7 +9,7 @@ const DIAGNOSTIC: &str = "@diagnostic ";
 pub(super) fn encode_event(event: &super::SshTaskRunEvent) -> String {
     let mut encoded = String::new();
     if event.kind == "step" {
-        let marker = serde_json::json!({
+        let mut marker = serde_json::json!({
             "id": event.step_id,
             "name": event.step_name,
             "position": event.position,
@@ -19,6 +19,12 @@ pub(super) fn encode_event(event: &super::SshTaskRunEvent) -> String {
                 event.status.as_deref()
             },
         });
+        if let Some(duration) = event.duration_ms {
+            marker["durationMs"] = duration.into();
+        }
+        if let Some(code) = event.exit_code {
+            marker["exitCode"] = code.into();
+        }
         encoded.push_str(STEP);
         encoded.push_str(&marker.to_string());
         encoded.push('\n');

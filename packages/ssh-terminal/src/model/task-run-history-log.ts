@@ -2,7 +2,7 @@ import type { SshTaskRunEvent, SshTaskStep } from "@unfour/command-client";
 import type { TaskRunTranscriptLine } from "./task-run-transcript";
 
 type RunStep = Pick<SshTaskStep, "id" | "position" | "name">;
-type StepMarker = RunStep & { status: string };
+type StepMarker = RunStep & { status: string; durationMs?: number; exitCode?: number };
 
 // See ssh-engine/task/log_format.rs. Only physical LF-delimited metadata
 // records in a versioned log carry identities. Legacy logs are plain text.
@@ -38,6 +38,10 @@ export function historyTranscript(log: string, formatText: (text: string) => str
       stepId: step?.id,
       recordedStep: step,
       recordedStatus: step?.status,
+      recordedDetail: step && (typeof step.durationMs === "number" || typeof step.exitCode === "number") ? {
+        durationMs: typeof step.durationMs === "number" ? step.durationMs : null,
+        exitCode: typeof step.exitCode === "number" ? step.exitCode : null,
+      } : undefined,
     });
     text = "";
   }

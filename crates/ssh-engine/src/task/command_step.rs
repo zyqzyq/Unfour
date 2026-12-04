@@ -4,6 +4,8 @@ use super::*;
 use super::{TaskStepError, TaskStepResult};
 
 #[cfg(feature = "ssh-native")]
+mod progress;
+#[cfg(feature = "ssh-native")]
 pub(super) mod stream;
 #[cfg(feature = "ssh-native")]
 use stream::{emit_diagnostic, emit_redacted, StreamBuffer};
@@ -38,6 +40,23 @@ impl NativeTaskDriver {
         // the remote response. Channel acquisition has its own transport bound.
         let deadline = tokio::time::Instant::now()
             + std::time::Duration::from_secs(config.timeout_seconds.clamp(1, 3_600));
+        let terminal_output = if config.terminal_output {
+            let accepted = match progress::request_pty(&mut channel, cancel_rx, deadline).await {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    let _ =
+                        tokio::time::timeout(std::time::Duration::from_secs(2), channel.close())
+                            .await;
+                    return Err(error);
+                }
+            };
+            if !accepted {
+                emit_diagnostic("SSH_TASK_PLAIN_OUTPUT", emit);
+            }
+            accepted
+        } else {
+            false
+        };
         // The exec future enqueues the request. Cancelling before the send
         // completes leaves no remote command to account for.
         let sent =
@@ -54,7 +73,14 @@ impl NativeTaskDriver {
                 _ = tokio::time::sleep_until(deadline) => false,
             }
         };
-        let result = read_command_result(&mut channel, interrupt, emit).await;
+        let result = read_command_result_with_grace(
+            &mut channel,
+            interrupt,
+            emit,
+            EXIT_DRAIN_GRACE,
+            terminal_output,
+        )
+        .await;
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), channel.close()).await;
         result
     }
@@ -96,13 +122,13 @@ impl CommandMessages for russh::Channel<russh::client::Msg> {
     }
 }
 
-#[cfg(feature = "ssh-native")]
+#[cfg(all(feature = "ssh-native", test))]
 async fn read_command_result(
     channel: &mut impl CommandMessages,
     interrupt: impl std::future::Future<Output = bool> + Send,
     emit: &mut (dyn FnMut(DriverEvent) + Send),
 ) -> Result<TaskStepResult, TaskStepError> {
-    read_command_result_with_grace(channel, interrupt, emit, EXIT_DRAIN_GRACE).await
+    read_command_result_with_grace(channel, interrupt, emit, EXIT_DRAIN_GRACE, false).await
 }
 
 #[cfg(feature = "ssh-native")]
@@ -111,7 +137,10 @@ async fn read_command_result_with_grace(
     interrupt: impl std::future::Future<Output = bool> + Send,
     emit: &mut (dyn FnMut(DriverEvent) + Send),
     drain_grace: std::time::Duration,
+    terminal_output: bool,
 ) -> Result<TaskStepResult, TaskStepError> {
+    let mut screen = terminal_output.then(progress::ProgressScreen::default);
+    let mut next_frame = tokio::time::Instant::now();
     let mut stdout = StreamBuffer::new();
     let mut stderr = StreamBuffer::new();
     let mut exit_code = None;
@@ -152,15 +181,26 @@ async fn read_command_result_with_grace(
                     emit_diagnostic("SSH_TASK_INTERACTIVE_LOGIN_PROMPT", emit);
                     continue;
                 }
+                _ = tokio::time::sleep_until(next_frame), if screen.as_ref().is_some_and(|s| s.dirty) => {
+                    if let Some(s) = &mut screen { s.publish(emit); }
+                    next_frame = tokio::time::Instant::now() + std::time::Duration::from_millis(100);
+                    continue;
+                }
                 message = channel.next_message() => message,
             }
         };
         match message {
             Some(russh::ChannelMsg::Data { data }) => {
-                stdout.push(&data[..], "stdout", emit);
+                if let Some(screen) = &mut screen {
+                    screen.push(&data, emit);
+                } else {
+                    stdout.push(&data[..], "stdout", emit);
+                }
             }
             Some(russh::ChannelMsg::ExtendedData { data, ext }) => {
-                if ext == 1 {
+                if let Some(screen) = &mut screen {
+                    screen.push(&data, emit);
+                } else if ext == 1 {
                     stderr.push(&data[..], "stderr", emit);
                 } else {
                     stdout.push(&data[..], "stdout", emit);
@@ -194,13 +234,25 @@ async fn read_command_result_with_grace(
             // arrives afterwards; breaking here used to drop the code and
             // mark failed docker/shell commands as success via unwrap_or(0).
             Some(russh::ChannelMsg::Eof) => eof = true,
-            Some(russh::ChannelMsg::Close) | None => {
+            Some(russh::ChannelMsg::Close) => {
                 closed = true;
+                break;
+            }
+            // Transport loss can cut a known secret mid-value before EOF.
+            None => {
+                if !eof {
+                    stdout.discard_partial();
+                    stderr.discard_partial();
+                }
                 break;
             }
             _ => {}
         }
-        if !prompt_reported && (stdout.has_login_prompt() || stderr.has_login_prompt()) {
+        if !prompt_reported
+            && (stdout.has_login_prompt()
+                || stderr.has_login_prompt()
+                || screen.as_ref().is_some_and(|s| s.has_login_prompt()))
+        {
             // A packet ending in "login:" may be the prefix of a longer log
             // line. Allow continuation before reporting the observation.
             prompt_deadline
@@ -214,8 +266,15 @@ async fn read_command_result_with_grace(
             break;
         }
     }
-    if !prompt_reported && (stdout.has_login_prompt() || stderr.has_login_prompt()) {
+    if !prompt_reported
+        && (stdout.has_login_prompt()
+            || stderr.has_login_prompt()
+            || screen.as_ref().is_some_and(|s| s.has_login_prompt()))
+    {
         emit_diagnostic("SSH_TASK_INTERACTIVE_LOGIN_PROMPT", emit);
+    }
+    if let Some(screen) = &mut screen {
+        screen.finish(eof || closed, emit);
     }
     stdout.flush("stdout", emit);
     stderr.flush("stderr", emit);

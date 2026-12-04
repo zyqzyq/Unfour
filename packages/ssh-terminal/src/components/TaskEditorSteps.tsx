@@ -188,6 +188,14 @@ export function StepRow({
                   </InlineField>
                   <label className="flex h-7 cursor-pointer items-center gap-1.5 text-[11px] text-[var(--u-color-text-muted)]">
                     <input
+                      checked={Boolean(config.terminalOutput)}
+                      onChange={(event) => onConfigChange("terminalOutput", event.target.checked)}
+                      type="checkbox"
+                    />
+                    {t("ssh.tasks.editor.terminalOutput")}
+                  </label>
+                  <label className="flex h-7 cursor-pointer items-center gap-1.5 text-[11px] text-[var(--u-color-text-muted)]">
+                    <input
                       checked={Boolean(config.continueOnError)}
                       onChange={(event) =>
                         onConfigChange("continueOnError", event.target.checked)

@@ -77,6 +77,7 @@ export function dockerImageExportTemplate(workspaceId: string, t: TFunction): Ss
     name: t(`ssh.tasks.dockerExample.${name}`),
     configJson: {
       command,
+      ...(name === "pullImage" ? { terminalOutput: true } : {}),
       workingDirectory: "",
       timeoutSeconds: 300,
       continueOnError: false,

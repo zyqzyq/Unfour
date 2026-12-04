@@ -282,6 +282,9 @@ impl TaskStepDriver for TerminalTaskDriver {
             tokio::time::timeout(HANDSHAKE, self.prepare())
                 .await
                 .map_err(|_| shared::task_error("SSH_TASK_TERMINAL_NOT_READY"))??;
+            if config.terminal_output {
+                super::command_step::stream::emit_diagnostic("SSH_TASK_PLAIN_OUTPUT", emit);
+            }
             super::command_step::stream::emit_redacted("command", &format!("$ {command}\n"), emit);
             tokio::time::timeout(
                 Duration::from_secs(config.timeout_seconds.clamp(1, 3600)),

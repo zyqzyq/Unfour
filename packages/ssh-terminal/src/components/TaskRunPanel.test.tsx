@@ -33,6 +33,28 @@ it.each(["failed", "cancelled"] as const)("shows a localized unknown outcome for
   expect(screen.getByText(/命令已发送/)).toBeVisible();
 });
 
+it("replaces live terminal progress with the settled log and localized elapsed time", () => {
+  const base = { sequence: 0, runId: "run", taskId: "task", kind: "step", stepId: "pull", stepName: "Pull image",
+    stepType: "command", position: 0, status: "running", stream: null, data: null, exitCode: null,
+    durationMs: null, direction: null, transferredBytes: null, totalBytes: null, bytesPerSecond: null,
+    error: null, createdAt: new Date().toISOString() } as const;
+  const frame = { ...base, kind: "terminal", status: null, data: "layer 20%", sequence: 1 } as const;
+  const panel = (events: typeof props.events) => <I18nProvider initialLocale="zh-CN"><TaskRunPanel {...props} events={events} /></I18nProvider>;
+  const { rerender } = render(panel([base, frame]));
+  expect(screen.getByText("实时终端输出")).toBeVisible();
+  rerender(panel([base, frame, { ...frame, data: "layer 80%", sequence: 2 }]));
+  expect(screen.getByText("layer 80%")).toBeVisible();
+  expect(screen.queryByText("layer 20%")).toBeNull();
+  rerender(<I18nProvider initialLocale="zh-CN"><TaskRunPanel {...props}
+    run={{ ...props.run, status: "failed" }} events={[base, frame]} /></I18nProvider>);
+  expect(screen.queryByText("实时终端输出")).toBeNull();
+  rerender(panel([base, frame, { ...frame, kind: "output", stream: "stdout", data: "layer complete", sequence: 3 },
+    { ...base, sequence: 4, status: "success", durationMs: 300097, exitCode: 0 }]));
+  expect(screen.queryByText("实时终端输出")).toBeNull();
+  expect(screen.getByText("layer complete")).toBeVisible();
+  expect(screen.getByText("5 分 0 秒 · 退出码 0")).toBeVisible();
+});
+
 it("pauses output follow while reading, resumes explicitly, and resets for a different run", () => {
   const completed = { ...props.run, status: "success" as const };
   const { rerender } = render(<TaskRunPanel {...props} run={completed} logText="first log" />);
@@ -67,6 +89,9 @@ it("jumps to the original step after a definition change and displays older logs
   fireEvent.click(screen.getByRole("button", { name: /Build.*Failed/ }));
   expect(output.scrollTop).toBe(360);
   expect(output).toHaveFocus();
+  Object.defineProperties(output, { scrollHeight: { value: 1200 }, clientHeight: { value: 200 } });
+  fireEvent.click(screen.getByRole("button", { name: "Follow latest output" }));
+  expect(output.scrollTop).toBe(1200);
   expect(screen.queryByRole("button", { name: /Renamed/ })).toBeNull();
   rerender(<TaskRunPanel {...props} run={run} task={task} logText={legacy} />);
   expect(screen.queryByRole("button", { name: /Build|Renamed/ })).toBeNull();

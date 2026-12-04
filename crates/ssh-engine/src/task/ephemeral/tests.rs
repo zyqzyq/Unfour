@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 mod fixture;
+mod progress;
 mod raw_terminal;
 mod task_scripts;
 mod terminal;

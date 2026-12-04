@@ -6,6 +6,7 @@ fn owned_code(value: &str) -> bool {
         SSH_TASK_OUTCOME_UNCERTAIN
             | "SSH_TASK_INTERACTIVE_LOGIN_PROMPT"
             | "SSH_TASK_OUTPUT_INCOMPLETE"
+            | "SSH_TASK_PLAIN_OUTPUT"
             | "SSH_TASK_TERMINAL_RECOVERY_REQUIRED"
             | "SSH_TASK_TERMINAL_NOT_READY"
             | "SSH_TASK_TERMINAL_INPUT_UNCONFIRMED"

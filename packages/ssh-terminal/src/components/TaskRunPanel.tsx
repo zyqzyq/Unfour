@@ -10,7 +10,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Button, StatusBadge, useI18n } from "@unfour/ui";
 import { CircleStop, FolderOpen, X } from "lucide-react";
 import { formatTaskHistoryLog, formatTaskRunError, taskDisplayStatus } from "../model/errors";
-import { buildTaskRunTranscript, stepLogTargets } from "../model/task-run-transcript";
+import { buildTaskRunTranscript, formatTaskDuration, stepDetails, stepLogTargets } from "../model/task-run-transcript";
+import { TaskProgressOutput } from "./TaskProgressOutput";
 import { historyTranscript, runStepList } from "../model/task-run-history-log";
 import { taskVersion } from "../model/task-run-context";
 import type { LiveTaskRunEvent } from "../model/task-run-events";
@@ -48,13 +49,13 @@ export function TaskRunPanel({
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const outputRef = useRef<HTMLPreElement | null>(null);
   const outputId = useId();
-  type FollowMode = "following" | "reading" | "step";
+  type FollowMode = "following" | "latest" | "reading" | "step";
   const [outputFollow, setOutputFollow] = useState<{ runId: string; mode: FollowMode }>({ runId: run.id, mode: "following" });
   // A short log may never dispatch scroll; reset on identity change itself.
   if (outputFollow.runId !== run.id) {
     setOutputFollow({ runId: run.id, mode: "following" });
   }
-  const following = outputFollow.mode === "following";
+  const following = outputFollow.mode === "following" || outputFollow.mode === "latest";
 
   useEffect(() => {
     localStorage.setItem(HEIGHT_KEY, String(height));
@@ -96,15 +97,14 @@ export function TaskRunPanel({
     if (event.kind === "step" && event.stepId) stepEvents.set(event.stepId, event);
     if (event.kind === "transfer" && event.stepId) transfers.set(event.stepId, event);
   }
-  const currentStep = [...stepEvents.values()]
-    .reverse()
-    .find((event) => event.status === "running");
+  const currentStep = [...stepEvents.values()].reverse().find((event) => event.status === "running");
 
   const liveTranscript = useMemo(
     () =>
       buildTaskRunTranscript(events, {
         stepHeader: (position, name) => t("ssh.tasks.run.stepHeader", { position, name }),
         stepError: (error) => formatTaskRunError(error, t),
+        stepDetails: (event) => stepDetails(event, t),
         stepDone: (stepStatus, detail) =>
           detail
             ? t("ssh.tasks.run.stepDoneWithDetail", {
@@ -152,8 +152,12 @@ export function TaskRunPanel({
   useLayoutEffect(() => {
     const node = outputRef.current;
     if (!node || !following) return;
-    node.scrollTop = node.scrollHeight;
-  }, [transcript, logLoading, following, run.id]);
+    const problem = !running && outputFollow.mode === "following" && [...transcript].reverse().find((line) =>
+      line.kind === "error" || line.recordedStatus === "failed" || line.recordedStatus === "outcomeUncertain");
+    const anchor = problem && node.ownerDocument.getElementById(`${outputId}-${problem.key}`);
+    if (anchor) node.scrollTop += anchor.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    else node.scrollTop = node.scrollHeight;
+  }, [transcript, logLoading, following, outputFollow.mode, running, outputId, run.id]);
 
   return (
     <section
@@ -186,7 +190,7 @@ export function TaskRunPanel({
         </div>
         <div className="flex items-center gap-1">
           {!following && <Button onClick={() => {
-            setOutputFollow({ runId: run.id, mode: "following" });
+            setOutputFollow({ runId: run.id, mode: running ? "following" : "latest" });
             outputRef.current?.focus({ preventScroll: true });
           }} size="sm" variant="secondary">{t("ssh.tasks.run.followOutput")}</Button>}
           {!running && onRerun && <Button onClick={onRerun} size="sm" variant="secondary">{t("ssh.tasks.actions.rerun")}</Button>}
@@ -214,7 +218,7 @@ export function TaskRunPanel({
           )}
         </div>
       </div>
-      <div className={`grid min-h-0 flex-1 ${steps.length ? "grid-cols-[300px_minmax(0,1fr)]" : "grid-cols-1"}`}>
+      <div className={`grid min-h-0 flex-1 ${steps.length ? "grid-cols-[clamp(150px,24%,280px)_minmax(0,1fr)]" : "grid-cols-1"}`}>
         {steps.length > 0 && <ol className="min-h-0 overflow-y-auto border-r border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-2">
           {steps.map((step) => {
               const event = stepEvents.get(step.id);
@@ -222,6 +226,7 @@ export function TaskRunPanel({
               const observedStatus = event?.status ?? targets.get(step.id)?.recordedStatus;
               const stepStatus = taskDisplayStatus(observedStatus ?? "pending", event?.error);
               const showStatus = running || (observedStatus && observedStatus !== "running");
+              const detail = event ?? targets.get(step.id)?.recordedDetail;
               const progress = transfer?.totalBytes
                 ? Math.min(
                     100,
@@ -229,7 +234,9 @@ export function TaskRunPanel({
                   )
                 : null;
               return (
-                <li className="mb-1 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-canvas)]" key={step.id}>
+                <li className={`mb-1 rounded-[var(--u-radius-md)] border ${running && stepStatus === "running"
+                  ? "border-[var(--u-color-primary)] bg-[var(--u-color-primary-soft)]"
+                  : "border-[var(--u-color-border)] bg-[var(--u-color-canvas)]"}`} key={step.id}>
                   <button
                     aria-controls={outputId}
                     className="block w-full rounded-[var(--u-radius-md)] px-2 py-2.5 text-left enabled:cursor-pointer enabled:hover:bg-[var(--u-color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--u-color-focus)]"
@@ -249,14 +256,10 @@ export function TaskRunPanel({
                         {t(`ssh.tasks.run.status.${stepStatus}`)}
                       </StatusBadge>}
                     </span>
-                    {event?.durationMs != null || event?.exitCode != null ? (
+                    {running && event?.status === "running" && <StepElapsedTime startedAt={event.createdAt} />}
+                    {detail?.durationMs != null || detail?.exitCode != null ? (
                       <span className="ml-7 mt-0.5 block text-[10px] text-[var(--u-color-text-soft)]">
-                        {event?.durationMs !== null && event?.durationMs !== undefined
-                          ? `${event.durationMs} ms`
-                          : ""}
-                        {event?.exitCode !== null && event?.exitCode !== undefined
-                          ? ` · ${t("ssh.tasks.run.exitCode", { code: event.exitCode })}`
-                          : ""}
+                        {stepDetails(detail, t)}
                       </span>
                     ) : null}
                     {progress !== null && (
@@ -269,7 +272,7 @@ export function TaskRunPanel({
                     )}
                   </button>
                   {event?.error && (
-                    <p className="ml-9 mr-2 pb-2 select-text text-[10px] text-[var(--u-color-danger)]">
+                    <p className={`ml-9 mr-2 pb-2 select-text text-[11px] ${stepStatus === "outcomeUncertain" ? "text-[var(--u-color-warning)]" : "text-[var(--u-color-danger)]"}`}>
                       {formatTaskRunError(event.error, t)}
                     </p>
                   )}
@@ -280,13 +283,13 @@ export function TaskRunPanel({
         <pre
           aria-label={t("ssh.tasks.run.output")}
           id={outputId}
-          className="min-h-0 overflow-auto whitespace-pre-wrap break-words bg-[var(--u-color-canvas)] p-4 font-mono text-[12px] leading-6 text-[var(--u-color-text)]"
+          className="min-h-0 min-w-0 select-text overflow-auto whitespace-pre-wrap break-words bg-[var(--u-color-canvas)] px-4 py-3 font-mono text-[12px] leading-[18px] text-[var(--u-color-text)]"
           onScroll={(event) => {
             const node = event.currentTarget;
             // Kept-alive modules have no viewport while hidden.
             if (!node.clientHeight) return;
             const atBottom = node.scrollHeight - node.scrollTop - node.clientHeight <= 24;
-            const mode = atBottom ? "following" : "reading";
+            const mode = atBottom ? (running ? "following" : "latest") : "reading";
             // A jump to the last step can land at the bottom. Only the Follow
             // button should restart automatic scrolling after a step jump.
             setOutputFollow((current) => current.runId === run.id && (current.mode === "step" || current.mode === mode)
@@ -296,7 +299,9 @@ export function TaskRunPanel({
           tabIndex={0}
         >
           {transcript.length ? (
-            transcript.map((line) => (
+            transcript.map((line) => line.kind === "terminal" ? (
+              running && <TaskProgressOutput key={line.key} text={line.text} />
+            ) : (
               <span
                 className={
                   line.kind === "header"
@@ -330,6 +335,20 @@ export function TaskRunPanel({
       </div>
     </section>
   );
+}
+
+function StepElapsedTime({ startedAt }: { startedAt: string }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const elapsed = now - Date.parse(startedAt);
+  if (!Number.isFinite(elapsed)) return null;
+  return <span aria-live="off" className="ml-7 block text-[11px] tabular-nums text-[var(--u-color-text-muted)]">
+    {elapsed < 1000 ? t("ssh.tasks.run.elapsedSeconds", { seconds: 0 }) : formatTaskDuration(elapsed, t)}
+  </span>;
 }
 
 function readStoredHeight() {

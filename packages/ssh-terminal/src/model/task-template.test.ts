@@ -14,6 +14,13 @@ import {
 const t = createTranslator("en");
 
 describe("SSH task editor logic", () => {
+  it("opts only the pull step of the Docker template into terminal progress", () => {
+    const { steps } = dockerImageExportTemplate("workspace", t);
+    const terminal = steps.filter(({ configJson }) => "terminalOutput" in configJson && configJson.terminalOutput);
+    expect(terminal).toEqual([steps[0]]);
+    expect(terminal[0].configJson).toMatchObject({ command: "docker pull {{source_image}}" });
+  });
+
   it("detects supported placeholders once in first-seen order", () => {
     const task = dockerImageExportTemplate("workspace", t);
     expect(detectTaskInputs(task.steps)).toEqual([

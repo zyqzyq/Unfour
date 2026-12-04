@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SshTaskRunEvent } from "@unfour/command-client";
 import type { LiveTaskRunEvent } from "./task-run-events";
-import { buildTaskRunTranscript, stepLogTargets } from "./task-run-transcript";
+import { createTranslator } from "@unfour/ui";
+import { buildTaskRunTranscript, stepDetails, stepLogTargets } from "./task-run-transcript";
 import { historyTranscript, runStepList } from "./task-run-history-log";
 
 let sequence = 0;
@@ -35,6 +36,7 @@ function event(partial: Partial<SshTaskRunEvent>): LiveTaskRunEvent {
 const labels = {
   stepHeader: (position: number, name: string) => `── ${position}. ${name} ──`,
   stepError: (error: string) => error,
+  stepDetails: (event: SshTaskRunEvent) => stepDetails(event, createTranslator("en")),
   stepDone: (status: string, detail: string) =>
     detail ? `↳ ${status} · ${detail}` : `↳ ${status}`,
   transfer: (direction: string, transferred: string, total: string, speed: string) =>

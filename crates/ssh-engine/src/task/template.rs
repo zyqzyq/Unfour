@@ -11,6 +11,7 @@ const CONFIG_FIELDS: &[(&str, &[&str])] = &[
         &[
             "command",
             "workingDirectory",
+            "terminalOutput",
             "timeoutSeconds",
             "continueOnError",
         ],
@@ -119,6 +120,22 @@ pub(super) fn task_secret_values(
     }
     values.sort_by_key(|value| std::cmp::Reverse(value.len()));
     Ok(values)
+}
+
+pub(super) fn prepare_output_secrets(values: &mut Vec<String>) {
+    // PTY redraws and ordinary logs emit individual lines. Match each part of
+    // multiline credentials even when those lines arrive in separate events.
+    let parts: Vec<_> = values
+        .iter()
+        .filter(|value| value.contains(['\r', '\n']))
+        .flat_map(|value| value.split(['\r', '\n']))
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    values.extend(parts);
+    values.retain(|value| !value.is_empty());
+    values.sort_unstable_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    values.dedup();
 }
 
 #[cfg_attr(not(feature = "ssh-native"), allow(dead_code))]

@@ -331,6 +331,7 @@ export type SshTaskStepType = "command" | "upload" | "download";
 
 export type SshTaskCommandConfig = {
   command: string;
+  terminalOutput?: boolean;
   workingDirectory: string;
   timeoutSeconds: number;
   continueOnError: boolean;
@@ -463,7 +464,7 @@ export type SshTaskRun = {
 export type SshTaskRunEvent = {
   runId: string;
   taskId: string;
-  kind: "run" | "step" | "output" | "transfer";
+  kind: "run" | "step" | "output" | "transfer" | "terminal";
   stepId: string | null;
   stepName: string | null;
   stepType: SshTaskStepType | null;
