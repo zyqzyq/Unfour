@@ -242,7 +242,7 @@ export function useTaskRunDialogState({ workspaceId, handleError, onStarted, onA
       setState((current) => current ? { ...current, terminalReady: ready } : current);
     },
     runTemporarySessions: temporary.isSuccess ? temporary.data : [],
-    runTemporaryLoading: temporary.isFetching,
+    runTemporaryLoading: !temporary.isFetched && temporary.isFetching,
     setRunTemporaryHandle: (handle: string) => {
       if (starting.current || (state?.generation !== generation.current && restoring.current === null)) return;
       editRevision.current += 1;
