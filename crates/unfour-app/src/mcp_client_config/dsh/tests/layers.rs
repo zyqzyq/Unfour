@@ -5,6 +5,151 @@ fn manager_patch(name: &str, command: &str) -> String {
     format!("# managed by DSH\n- id: mcp-manager\n  config:\n    servers:\n      {name}:\n        transport: stdio\n        command: '{command}'\n")
 }
 
+fn client_patch(command: &str) -> String {
+    format!("- id: unfour-mcp\n  name: '@deepseek-ai/dsh-mcp-client'\n  config: {{serverName: unfour, transport: stdio, command: '{command}', args: []}}\n")
+}
+
+#[test]
+fn unmatched_id_patches_require_an_actual_profile_insert() {
+    let manager = manager_patch("unfour", ALIAS).replace(
+        "- id: mcp-manager",
+        "- id: custom-manager\n  name: '@deepseek-ai/dsh-mcp-manager'",
+    );
+    for (patch, source_layer) in [(manager, "profile"), (client_patch(ALIAS), "global")] {
+        let root = tempdir().unwrap();
+        let profile = init(root.path(), "web");
+        let home = root.path().join("cordis.patch.yml");
+        fs::write(&profile, "[]\n").unwrap();
+        fs::write(&home, &patch).unwrap();
+        let listed = list(root.path(), ALIAS).unwrap().profiles.pop().unwrap();
+        assert_eq!(listed.status, McpClientStatus::NotConfigured);
+        assert!(listed.source.is_none());
+
+        for _ in 0..2 {
+            let clicked = configure(root.path(), "web", ALIAS, true).unwrap();
+            let listed = list(root.path(), ALIAS).unwrap().profiles.pop().unwrap();
+            for result in [clicked, listed] {
+                assert_eq!(result.status, McpClientStatus::Configured);
+                let source = to_value(result.source.unwrap()).unwrap();
+                assert_eq!(source["kind"], "client");
+                assert_eq!(source["layer"], source_layer);
+            }
+            assert_eq!(
+                fs::read_to_string(&profile).unwrap(),
+                dsh_patch::snippet(ALIAS)
+            );
+            assert_eq!(
+                fs::read_to_string(crate::mcp_client_config::backup_path(&profile)).unwrap(),
+                "[]\n"
+            );
+            assert_eq!(fs::read_to_string(&home).unwrap(), patch);
+        }
+    }
+}
+
+#[test]
+fn a_profile_override_before_the_generated_insert_is_skipped() {
+    let root = tempdir().unwrap();
+    let profile = init(root.path(), "web");
+    let patch = "- id: unfour-mcp\n  disabled: true\n";
+    fs::write(&profile, patch).unwrap();
+    assert_eq!(
+        list(root.path(), ALIAS).unwrap().profiles[0].status,
+        McpClientStatus::NotConfigured
+    );
+    assert_eq!(
+        configure(root.path(), "web", ALIAS, true).unwrap().status,
+        McpClientStatus::Configured
+    );
+    assert_eq!(
+        list(root.path(), ALIAS).unwrap().profiles[0].status,
+        McpClientStatus::Configured
+    );
+    assert_eq!(
+        fs::read_to_string(&profile).unwrap(),
+        format!("{patch}{}", dsh_patch::snippet(ALIAS))
+    );
+}
+
+#[test]
+fn mismatched_name_cannot_convert_the_plugin_occupying_the_client_id() {
+    let root = tempdir().unwrap();
+    let profile = init(root.path(), "web");
+    let home = root.path().join("cordis.patch.yml");
+    let occupied = "- insert:\n    - id: unfour-mcp\n      name: some-other-plugin\n";
+    let patch = client_patch(ALIAS);
+    fs::write(&profile, occupied).unwrap();
+    fs::write(&home, &patch).unwrap();
+    for result in [
+        list(root.path(), ALIAS).unwrap().profiles.pop().unwrap(),
+        configure(root.path(), "web", ALIAS, true).unwrap(),
+    ] {
+        assert_eq!(result.status, McpClientStatus::Error);
+        assert_eq!(
+            to_value(result.source.unwrap()).unwrap(),
+            json!({"kind": "client", "layer": "profile", "path": profile, "issue": "conflict"})
+        );
+    }
+    assert_eq!(fs::read_to_string(&profile).unwrap(), occupied);
+    assert_eq!(fs::read_to_string(&home).unwrap(), patch);
+    assert!(!crate::mcp_client_config::backup_path(&profile).exists());
+}
+
+#[test]
+fn a_named_disable_only_applies_to_a_matching_client() {
+    let root = tempdir().unwrap();
+    let profile = init(root.path(), "web");
+    let home = root.path().join("cordis.patch.yml");
+    let valid = dsh_patch::snippet(ALIAS);
+    fs::write(&profile, &valid).unwrap();
+    for (plugin, status, source) in [
+        (
+            "some-other-plugin",
+            McpClientStatus::Configured,
+            json!({"kind": "client", "layer": "profile", "path": profile}),
+        ),
+        (
+            "@deepseek-ai/dsh-mcp-client",
+            McpClientStatus::Error,
+            json!({"kind": "client", "layer": "global", "path": home, "issue": "disabled"}),
+        ),
+    ] {
+        let patch = format!("- id: unfour-mcp\n  name: '{plugin}'\n  disabled: true\n");
+        fs::write(&home, &patch).unwrap();
+        for result in [
+            list(root.path(), ALIAS).unwrap().profiles.pop().unwrap(),
+            configure(root.path(), "web", ALIAS, true).unwrap(),
+        ] {
+            assert_eq!(result.status, status);
+            assert_eq!(to_value(result.source.unwrap()).unwrap(), source);
+        }
+        assert_eq!(fs::read_to_string(&profile).unwrap(), valid);
+        assert_eq!(fs::read_to_string(&home).unwrap(), patch);
+        assert!(!crate::mcp_client_config::backup_path(&profile).exists());
+    }
+}
+
+#[test]
+fn a_matching_global_config_override_can_block_the_prospective_client() {
+    let root = tempdir().unwrap();
+    let profile = init(root.path(), "web");
+    let home = root.path().join("cordis.patch.yml");
+    let patch = client_patch("other-command");
+    fs::write(&home, &patch).unwrap();
+    for result in [
+        list(root.path(), ALIAS).unwrap().profiles.pop().unwrap(),
+        configure(root.path(), "web", ALIAS, true).unwrap(),
+    ] {
+        assert_eq!(result.status, McpClientStatus::Error);
+        assert_eq!(
+            to_value(result.source.unwrap()).unwrap(),
+            json!({"kind": "client", "layer": "global", "path": home, "issue": "conflict"})
+        );
+    }
+    assert!(!profile.exists());
+    assert_eq!(fs::read_to_string(&home).unwrap(), patch);
+}
+
 #[test]
 fn native_manager_reports_its_server_key_and_preserves_the_file() {
     let root = tempdir().unwrap();

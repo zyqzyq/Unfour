@@ -1,4 +1,4 @@
-use super::{parse, problem, snapshot, McpClientStatus, ENTRY, PLUGIN, SERVER};
+use super::{parse, problem, snapshot, snippet, McpClientStatus, ENTRY, PLUGIN, SERVER};
 use serde::Serialize;
 use serde_yaml_ng::{Mapping, Value};
 use std::path::{Path, PathBuf};
@@ -42,15 +42,6 @@ pub(crate) struct Inspection {
 }
 
 impl Inspection {
-    pub(super) fn written(path: &Path) -> Self {
-        Self::from_source(Some(Source {
-            layer: Layer::Profile,
-            path: path.to_owned(),
-            kind: Kind::Client,
-            issue: None,
-        }))
-    }
-
     fn from_source(source: Option<Source>) -> Self {
         let status = match &source {
             None => McpClientStatus::NotConfigured,
@@ -58,6 +49,20 @@ impl Inspection {
             Some(_) => McpClientStatus::Configured,
         };
         Self { status, source }
+    }
+}
+
+pub(super) enum Plan {
+    Keep(Inspection),
+    Append(Inspection),
+}
+
+impl Plan {
+    pub(super) fn current(self) -> Inspection {
+        match self {
+            Self::Keep(result) => result,
+            Self::Append(_) => Inspection::from_source(None),
+        }
     }
 }
 
@@ -101,6 +106,7 @@ fn possible_group_conflict(child: &Value) -> bool {
 }
 // Keep static Cordis rows and apply id-targeted overrides in load order.
 // Only root rows are eligible to satisfy the one-click configuration.
+#[derive(Clone)]
 struct Row {
     fields: Mapping,
     position: Position,
@@ -109,12 +115,7 @@ struct Row {
 }
 
 fn manager(fields: &Mapping) -> bool {
-    match fields.get("name") {
-        Some(name) => literal(name) == Some(MANAGER),
-        // The shipped Web/Desktop bundle mounts this id. Other manager ids
-        // are identified by the name on their explicit mount.
-        None => fields.get("id").and_then(literal) == Some("mcp-manager"),
-    }
+    fields.get("name").and_then(literal) == Some(MANAGER)
 }
 
 fn collect(
@@ -131,8 +132,32 @@ fn collect(
     let name = entry.get("name").and_then(literal);
     let config = entry.get("config");
     let server = config.and_then(|c| c.get("serverName")).and_then(literal);
-    let strict =
-        layer == Layer::Profile || id == Some(ENTRY) || server == Some(SERVER) || manager(entry);
+    let insert = entry.get("insert").filter(|_| position == Position::Patch);
+    let patch_id = id.filter(|_| position == Position::Patch && insert.is_none());
+    let target = patch_id.and_then(|id| {
+        rows.iter_mut()
+            .rfind(|r| r.fields.get("id").and_then(literal) == Some(id))
+    });
+    if let Some(row) = &target {
+        if name
+            .is_some_and(|s| !s.is_empty() && Some(s) != row.fields.get("name").and_then(literal))
+        {
+            return Ok(());
+        }
+    } else if patch_id.is_some() && !matches!(config, Some(Value::Sequence(_))) {
+        // Only a sequence needs further inspection for possible bundle group children.
+        return Ok(());
+    }
+    let strict = layer == Layer::Profile
+        || matches!(id, Some(ENTRY | "mcp-manager"))
+        || server == Some(SERVER)
+        || manager(entry)
+        || target.as_ref().is_some_and(|r| {
+            matches!(
+                r.fields.get("name").and_then(literal),
+                Some(MANAGER | PLUGIN)
+            )
+        });
     if strict {
         if entry.contains_key("<<") {
             return Err(problem(
@@ -161,17 +186,9 @@ fn collect(
         }
     }
 
-    let existing = if position == Position::Patch {
-        id.and_then(|id| {
-            rows.iter_mut()
-                .find(|r| r.fields.get("id").and_then(literal) == Some(id))
-        })
-    } else {
-        None
-    };
-    if let Some(existing) = existing {
+    if let Some(existing) = target {
         // DSH replaces the whole config, retaining row fields omitted by the patch.
-        for key in ["config", "name", "disabled"] {
+        for key in ["config", "disabled"] {
             if let Some(value) = entry.get(key) {
                 existing.fields.insert(Value::from(key), value.clone());
                 existing.layer = layer;
@@ -180,11 +197,7 @@ fn collect(
                 }
             }
         }
-    } else if manager(entry)
-        || matches!(id, Some(ENTRY | "mcp-manager"))
-        || server == Some(SERVER)
-        || name == Some(PLUGIN)
-    {
+    } else if position != Position::Patch {
         rows.push(Row {
             fields: entry.clone(),
             position,
@@ -192,7 +205,7 @@ fn collect(
             disabled_by: entry.contains_key("disabled").then_some(layer),
         });
     }
-    if let (Position::Patch, Some(insert)) = (position, entry.get("insert")) {
+    if let Some(insert) = insert {
         let entries = insert
             .as_sequence()
             .ok_or_else(|| problem(path, "insert must be a sequence of Cordis entries"))?;
@@ -285,7 +298,7 @@ impl Row {
                 .then_some((Kind::Manager, Some(Issue::Conflict)));
         };
         let valid = active
-            && self.position != Position::NestedEntry
+            && self.position == Position::RootEntry
             && stdio(server, command)
             && server.get("url").is_none_or(|url| literal(url) == Some(""))
             && server
@@ -296,23 +309,54 @@ impl Row {
     }
 }
 
-pub(super) fn inspect(
+pub(super) fn plan(
     profile: &Path,
     patches: &[Value],
     global: Option<&Path>,
     command: &str,
-) -> AppResult<Inspection> {
-    let mut rows = Vec::new();
+) -> AppResult<Plan> {
+    // Web/Desktop ship this mount. All other known targets come from entries.
+    let mut rows = vec![Row {
+        fields: Mapping::from_iter([
+            (Value::from("id"), Value::from("mcp-manager")),
+            (Value::from("name"), Value::from(MANAGER)),
+        ]),
+        position: Position::RootEntry,
+        layer: Layer::Profile,
+        disabled_by: None,
+    }];
     for patch in patches {
         collect(profile, Layer::Profile, patch, Position::Patch, &mut rows)?;
     }
-    if let Some(global) = global {
-        if let Some(text) = snapshot(global)? {
-            for patch in parse(global, &text)? {
-                collect(global, Layer::Global, &patch, Position::Patch, &mut rows)?;
+    let global_patches = global
+        .map(|path| parse(path, &snapshot(path)?.unwrap_or_default()))
+        .transpose()?
+        .unwrap_or_default();
+    let inspect_global = |mut rows: Vec<Row>| -> AppResult<Inspection> {
+        if let Some(path) = global {
+            for patch in &global_patches {
+                collect(path, Layer::Global, patch, Position::Patch, &mut rows)?;
             }
         }
+        Ok(classify(rows, profile, global, command))
+    };
+    let current = inspect_global(rows.clone())?;
+    if current.status != McpClientStatus::NotConfigured {
+        return Ok(Plan::Keep(current));
     }
+    // The generated insert runs after profile patches and before global ones.
+    for patch in parse(profile, &snippet(command))? {
+        collect(profile, Layer::Profile, &patch, Position::Patch, &mut rows)?;
+    }
+    let candidate = inspect_global(rows)?;
+    if candidate.status == McpClientStatus::Configured {
+        Ok(Plan::Append(candidate))
+    } else {
+        Ok(Plan::Keep(candidate))
+    }
+}
+
+fn classify(rows: Vec<Row>, profile: &Path, global: Option<&Path>, command: &str) -> Inspection {
     let mut source: Option<Source> = None;
     let mut disabled = None;
     for row in rows {
@@ -342,5 +386,5 @@ pub(super) fn inspect(
             }
         }
     }
-    Ok(Inspection::from_source(source.or(disabled)))
+    Inspection::from_source(source.or(disabled))
 }

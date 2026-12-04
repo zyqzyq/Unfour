@@ -176,7 +176,7 @@ pub(super) fn inspect_layers(
 ) -> AppResult<Inspection> {
     let text = snapshot(profile)?.unwrap_or_default();
     let rows = parse(profile, &text)?;
-    effective::inspect(profile, &rows, Some(global), command)
+    Ok(effective::plan(profile, &rows, Some(global), command)?.current())
 }
 
 pub(super) fn configure_layers(
@@ -187,13 +187,14 @@ pub(super) fn configure_layers(
     let before = snapshot(path)?;
     let text = before.as_deref().unwrap_or_default();
     let rows = parse(path, text)?;
-    let inspected = effective::inspect(path, &rows, global, command)?;
-    if inspected.status != McpClientStatus::NotConfigured {
-        return Ok(inspected);
+    match effective::plan(path, &rows, global, command)? {
+        effective::Plan::Keep(current) => Ok(current),
+        effective::Plan::Append(candidate) => {
+            let merged = append(path, text, rows, command)?;
+            write_checked(path, before.as_deref(), &merged)?;
+            Ok(candidate)
+        }
     }
-    let merged = append(path, text, rows, command)?;
-    write_checked(path, before.as_deref(), &merged)?;
-    Ok(Inspection::written(path))
 }
 #[cfg(test)]
 mod tests {
@@ -202,7 +203,7 @@ mod tests {
 
     fn inspect(path: &Path, command: &str) -> AppResult<McpClientStatus> {
         let rows = parse(path, &snapshot(path)?.unwrap_or_default())?;
-        checked(path, effective::inspect(path, &rows, None, command)?)
+        checked(path, effective::plan(path, &rows, None, command)?.current())
     }
 
     fn configure(path: &Path, command: &str) -> AppResult<()> {
