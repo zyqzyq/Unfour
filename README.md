@@ -130,7 +130,7 @@ workspace, environment, risky actions, and final decision.
   and query local Flows under the same safety checks. MCP does not generate a
   troubleshooting playbook. See the [MCP overview](docs/mcp/overview.md).
 
-> [Connect Codex and Cursor to Unfour MCP →](docs/mcp/client-setup.md)
+> [Connect Codex, Cursor or DeepSeek Harness (v0.17.0) to Unfour MCP →](docs/mcp/client-setup.md)
 
 Encrypted backups are local files, separate from Pro Cloud Sync. A Workspace
 export includes Flow definitions and omits run history. The current client syncs
@@ -251,7 +251,7 @@ the links below are the detailed sources.
 | --- | --- |
 | How do I use the app? | [User guide](docs/user/USER_GUIDE.md) |
 | What can MCP do, and what must be confirmed? | [MCP overview](docs/mcp/overview.md) |
-| How do I connect Codex or Cursor? | [Client setup](docs/mcp/client-setup.md) |
+| How do I connect an MCP client? | [Client setup](docs/mcp/client-setup.md) |
 | What does a tool accept and return? | [MCP tools](docs/mcp/tools.md) |
 | How do I build the MCP server? | [Codex setup](docs/mcp/codex-setup.md) |
 | What shipped, and what is only planned? | [Roadmap](docs/roadmap.md) |

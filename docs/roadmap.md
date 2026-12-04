@@ -7,9 +7,30 @@ Versioned sections record what each release shipped. Historical entries do not
 describe the latest release, and they do not change any `NOT VERIFIED` result.
 
 The latest Standard stable release is
-[v0.15.1](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1), published
-on **2026-11-30**.
-The [v0.16.0 candidate notes](release/v0.16.0-release-notes.md) describe the next release under review.
+[v0.16.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0), published
+on **2026-12-02**.
+
+## v0.17.0 (Candidate under review)
+
+- Follow branches, look up variable sources and inspect individual Wait Until
+  checks alongside the recorded Flow revision.
+- Inspect terminal curl timing by phase and copy SQL errors from history.
+- Connect a DeepSeek Harness profile from Settings and create encrypted
+  workspace backups with passwords of eight or more characters.
+
+[Candidate notes](release/v0.17.0-release-notes.md) ·
+[Preparation record](testing/v0.17.0-release-preparation-2026-12-04.md)
+
+## v0.16.0 (Published)
+
+- Upload files with ZMODEM on saved SSH and temporary bastion terminals.
+- Reorder API collections and preserve their order in V5 workspace exports.
+  Compact windows keep the API request Save action visible.
+- Return to recently opened modules and temporary terminal screens with less
+  redraw work. Cloud Sync reads the saved service state before displaying it.
+
+[Release notes](release/v0.16.0-release-notes.md) ·
+[Release verification](testing/release-verification.md#v0160-final-release-verification-record)
 
 ## v0.15.0 (Published)
 

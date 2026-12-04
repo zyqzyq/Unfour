@@ -1,12 +1,24 @@
 # Release Verification
 
-The latest Standard stable release is **v0.15.1**. GitHub published it on
-2026-11-30 at 06:26:35 UTC from tag commit
-`3385e7025d8023c40f02b62a85ab1b3347dbcbfe`.
-[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1)
+The latest Standard stable release is **v0.16.0**. **v0.17.0** is under
+source review. [Candidate preparation and verification](v0.17.0-release-preparation-2026-12-04.md)
 
-The [v0.16.0 preparation record](v0.16.0-release-preparation-2026-12-02.md)
-lists local regression results and the Windows RC checks awaiting an installer.
+## v0.16.0 Final Release Verification Record
+
+GitHub published v0.16.0 on **2026-12-02 at 14:03:24 UTC** (22:03:24 in
+Shanghai). The release is public, non-draft and non-prerelease, with 13 assets.
+Local and remote tag `v0.16.0` resolve to `668671541383442c84201f4ce37b3a8ab4888a77`.
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) · [Published scope](../release/v0.16.0-release-notes.md)
+
+| Workflow on the tagged commit | Result checked 2026-12-04 |
+| --- | --- |
+| [CI #379](https://github.com/zyqzyq/Unfour/actions/runs/46876319271) | PASS, 7/7 jobs. |
+| [Standard Release Candidate #28](https://github.com/zyqzyq/Unfour/actions/runs/46878791532) | PASS, 6/6 jobs. GitHub lists four candidate artifacts for Windows x64, macOS arm64/x64 and Linux x64. |
+| [Standard Release #38](https://github.com/zyqzyq/Unfour/actions/runs/46891493113) | PASS, 7/7 jobs including the four builds and publication. |
+
+The [December 2 preparation record](v0.16.0-release-preparation-2026-12-02.md)
+retains its local upgrade, SSH receiver and performance evidence. Its outstanding
+installed, RDP and customer-bastion checks still require scenario-specific results.
 
 ## v0.15.0 Final Release Verification Record
 

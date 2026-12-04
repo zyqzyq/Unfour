@@ -105,7 +105,7 @@ Unfour 本身不修改代码仓库：代码变更由 Coding 客户端负责，Un
   并沿用相同的安全检查。MCP 不会自动生成排障剧本。详见
   [MCP 概述](docs/mcp/overview.md)。
 
-> [连接 Codex 与 Cursor 到 Unfour MCP →](docs/mcp/client-setup.md)
+> [将 Codex、Cursor 或 DeepSeek Harness（v0.17.0）接入 Unfour MCP →](docs/mcp/client-setup.md)
 
 加密备份是本地文件，与 Pro Cloud Sync 分开。工作区导出包含 Flow 定义、不含运行历史。
 当前客户端同步 Flow 定义（含输入声明和普通默认值），云端载荷上限为 64 KiB；实际运行输入、
@@ -215,7 +215,7 @@ pnpm run test:rust      # cargo test --workspace
 | --- | --- |
 | 如何使用应用？ | [用户指南](docs/user/USER_GUIDE.md) |
 | MCP 能做什么，哪些操作需要确认？ | [MCP 概述](docs/mcp/overview.md) |
-| 如何连接 Codex 或 Cursor？ | [客户端配置](docs/mcp/client-setup.md) |
+| 如何接入 MCP 客户端？ | [客户端配置](docs/mcp/client-setup.md) |
 | 工具接受什么参数、返回什么结果？ | [MCP 工具](docs/mcp/tools.md) |
 | 如何构建 MCP 服务？ | [Codex 开发配置](docs/mcp/codex-setup.md) |
 | 已发布什么，哪些只是计划？ | [路线图](docs/roadmap.md) |

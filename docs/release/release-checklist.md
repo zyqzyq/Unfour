@@ -1,12 +1,17 @@
 # Release checklist
 
-## v0.16.0 Standard preparation
+## v0.17.0 Standard preparation
 
-The v0.16.0 candidate is under local review. The current Standard stable
-release is [v0.15.1](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1).
-Review the [candidate notes](v0.16.0-release-notes.md) and
-[local results and Windows RC checklist](../testing/v0.16.0-release-preparation-2026-12-02.md)
+Review the [candidate notes](v0.17.0-release-notes.md) and
+[local results and RC acceptance](../testing/v0.17.0-release-preparation-2026-12-04.md)
 before the manual [Release Candidate](#release-candidate) workflow.
+
+## v0.16.0 released status
+
+Standard stable was published on **2026-12-02**. CI, the four-platform RC
+and formal publication succeeded on `668671541383442c84201f4ce37b3a8ab4888a77`.
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) ·
+[Final release verification](../testing/release-verification.md#v0160-final-release-verification-record)
 
 ## v0.15.0 released status
 

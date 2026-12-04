@@ -184,8 +184,11 @@ wrapped with a key derived from the user password using PBKDF2-HMAC-SHA256,
 600,000 iterations and a random 128-bit salt. Both operations use independent
 random 96-bit nonces and version-bound AAD. Fixed versioned parameters, strict
 field/length validation and authenticated decryption reject unsupported, damaged
-or wrong-password input before any persistence. Passwords require at least 8
-characters. There is no recovery key or server-side decryption.
+or wrong-password input before any persistence. When creating a backup,
+v0.17.0 requires at least 8 Unicode scalar values (up to 1,024 UTF-8 bytes).
+Unlocking uses the original password and the envelope's fixed V1 parameters.
+Supported encrypted payloads contain workspace bundle V2 through V5. Plain
+workspace imports also accept V1. There is no recovery key or server-side decryption.
 
 Optional secrets include SSH/database passwords, SSH key passphrases, Workspace
 and environment secret variables, and saved API auth/header/query/URL secrets.
@@ -224,8 +227,8 @@ lock file is retained to avoid replacing a live lock inode. This prevents anothe
 process's startup from deleting an active writer's staged credential. SQLite
 writer transactions still protect backup capture and reference checks.
 
-V2 import/export has not shipped: test imports that stored API/variable values as
-Keychain references receive no compatibility resolver, adoption or migration.
+Pre-release test imports that stored API/variable values as Keychain
+references receive no compatibility resolver, adoption or migration.
 Ordinary SQLite values and V1 import keep their normal behavior. Historically
 orphaned handles with neither a live connection nor journal metadata cannot be
 enumerated portably. External OS credential changes cannot participate in the

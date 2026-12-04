@@ -6,6 +6,28 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
+### v0.17.0 · Standard candidate
+
+- **Flow canvas.** Follow condition branches through shared successors, insert a
+  step on a connection, or highlight just the selected node's immediate neighbors.
+  Open a step to edit its configuration or inspect its most recent recorded run.
+- **Flow variables and checks.** Search upstream fields by name or path, visit
+  the source and return to the same field with your draft intact. Wait Until
+  shows what each probe observed, including checks in progress and errors.
+  Recorded samples and run highlights respect the definition that produced them.
+- **API and SQL diagnostics.** See which phase of an API request sent through
+  terminal curl took the most time. Expand a SQL history row to read the query,
+  inspect its context and copy the recorded error without opening a query tab.
+- **DeepSeek Harness.** Configure an initialized DSH profile from Settings → MCP.
+  Settings recognizes effective profile and global registrations and identifies
+  disabled entries or Manager conflicts before writing.
+- **Encrypted backups.** New backups accept matching passwords of eight or more
+  characters. Existing backups open with their original passwords. Workspace
+  import and export retain the formats shipped in v0.16.0.
+
+[Candidate release notes](docs/release/v0.17.0-release-notes.md) ·
+[Preparation and RC checklist](docs/testing/v0.17.0-release-preparation-2026-12-04.md)
+
 ## [0.16.0] - 2026-12-02
 
 Standard stable release.

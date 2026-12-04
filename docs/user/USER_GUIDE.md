@@ -46,7 +46,7 @@ See the [v0.15.1 GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v
   make fixes alongside the user. MCP can save, run, cancel, and query Flows.
   It does not generate a troubleshooting playbook. Calls follow workspace
   policy and confirmation, including per-call environment selection and
-  saved-request script replay. See [Connect Codex or Cursor](#connect-codex-or-cursor-mcp).
+  saved-request script replay. See [Connect an MCP client](#connect-an-mcp-client).
 - Stable Desktop builds show a one-time notice for anonymous active-install
   statistics and expose an opt-out under `Settings -> Privacy`; test/dev builds
   do not send telemetry. See [anonymous usage telemetry](../privacy/telemetry.md).
@@ -66,8 +66,9 @@ SSH/Database connection settings, SSH tasks, Saved SQL, and Flow definitions.
 - **Share definitions:** recognized secrets are removed and device paths are
   omitted by default. Review scripts, SQL, and free text for hardcoded credentials
   before sharing. Fill missing credentials and local paths before using the copy.
-- **Encrypted backup:** the entire export file is password-encrypted. Use at
-  least 8 characters and keep the password separately; it cannot be recovered.
+- **Encrypted backup:** the entire export file is password-encrypted. In
+  v0.17.0, enter the same password of at least 8 characters twice. Keep it
+  separately. Earlier backups open with the password used to create them.
   You can include saved SSH/Database passwords, SSH key passphrases, secret
   variables, and API authentication values. Paths are included by default and can
   be omitted independently. Literal secrets in bodies, scripts, SQL, and Flow
@@ -140,9 +141,11 @@ Unsaved drafts and current execution state retain their existing rules. If the
 change subscription fails, local reads refresh every 15 seconds; this does not
 change the Rust worker's cloud polling interval or automatically run resources.
 
-## Connect Codex or Cursor (MCP)
+<a id="connect-codex-or-cursor-mcp"></a>
 
-Unfour provides a local stdio MCP server for Codex and Cursor. It uses the same
+## Connect an MCP client
+
+Unfour provides a local stdio MCP server for Codex, Cursor and DeepSeek Harness. It uses the same
 command bus as the desktop app and reads the workspace data and saved
 connections from the local storage. MCP can save, run, cancel, and query
 Flows. It does not generate a troubleshooting playbook. Capability boundaries,
@@ -155,8 +158,8 @@ re-checking the original symptom after a change in your selected environment.
 
 1. Open the desktop app once. This creates `~/.unfour/unfour.sqlite`.
 2. Open `Settings → MCP`.
-3. Click `Configure Codex` or `Configure Cursor` for the client you want to
-   connect.
+3. Click `Configure Codex` or `Configure Cursor`. In v0.17.0 you can also
+   select an initialized DeepSeek Harness (DSH) profile and configure it.
 4. Wait for configuration to complete.
 5. Restart the corresponding client.
 6. Use `Settings → MCP → Example Prompt`, copy it, and paste it into that

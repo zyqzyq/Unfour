@@ -36,6 +36,7 @@ and changes during installation and Store upgrades.
 
 ### DeepSeek Harness profiles
 
+One-click DSH setup is available in the v0.17.0 candidate.
 Unfour supports the MCP client bundled with `@deepseek-ai/dsh@0.2.2-rc.5`.
 It looks for initialized profiles in `$DSH_HOME/profiles`, defaulting to
 `~/.dsh/profiles`. A Desktop installation can be detected even when the
@@ -56,9 +57,24 @@ review the indicated line and column when available. DSH expressions can use
 the `!!js` scalar tag. If another process edited the patch, refresh before
 retrying.
 
-**Configured** means the selected profile contains the entry. Restart its DSH
-host, wait for tool discovery, and ask it to run Unfour's read-only
-`unfour.system.health` tool to verify the connection.
+**Configured** means the effective configuration provides the installed
+Unfour stdio command for server `unfour`. Settings shows whether it comes
+from a client or the MCP Manager and identifies the profile or global patch.
+An existing matching registration in either layer satisfies one-click setup.
+
+DSH applies the profile patch first, then `$DSH_HOME/cordis.patch.yml`.
+An ID-targeted override needs a plugin entry that already exists at that
+point, including the built-in `mcp-manager` mount. If the override specifies a
+non-empty plugin name, it must match the target. An unmatched override
+alone creates no registration. A later Manager `config` replaces its entire
+server map. A global disable or conflicting command that would defeat the
+new profile entry is reported before writing. Disabling `unfour-mcp` can
+still leave an independently registered Manager or client effective.
+
+Review the reported path for duplicate registrations, incompatible Manager
+settings or a disabled entry. One-click setup writes only the selected profile
+patch and its backup when needed. Restart that profile's DSH host, wait for
+tool discovery and run `unfour.system.health` to verify the connection.
 
 ## Manual / Advanced configuration
 
