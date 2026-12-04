@@ -18,6 +18,10 @@ This file is the user-facing change history for Unfour, following
 - **API and SQL diagnostics.** See which phase of an API request sent through
   terminal curl took the most time. Expand a SQL history row to read the query,
   inspect its context and copy the recorded error without opening a query tab.
+- **SSH Tasks.** Turn on live progress for a command step to watch downloads
+  such as `docker pull` update in place and see how long the step has been
+  running. In the run dialog, background bastion checks now keep the value,
+  focus and position of the parameter you are editing.
 - **DeepSeek Harness.** Configure an initialized DSH profile from Settings → MCP.
   Settings recognizes effective profile and global registrations and identifies
   disabled entries or Manager conflicts before writing.

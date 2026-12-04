@@ -15,8 +15,10 @@ Unfour opens into a single workspace surface:
 
 ## Current Capabilities
 
-The current download is **v0.15.1 Standard stable**, released 2026-11-30.
-See the [v0.15.1 GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1).
+The latest stable download is **v0.16.0 Standard**, released 2026-12-02.
+**v0.17.0** is a candidate under review.
+[Download v0.16.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) ·
+[v0.17.0 candidate notes](../release/v0.17.0-release-notes.md)
 
 - The workspace shell is usable. API, SSH, and Database sidebars keep
   independent bounded widths and restore their own layout when switching
@@ -66,9 +68,9 @@ SSH/Database connection settings, SSH tasks, Saved SQL, and Flow definitions.
 - **Share definitions:** recognized secrets are removed and device paths are
   omitted by default. Review scripts, SQL, and free text for hardcoded credentials
   before sharing. Fill missing credentials and local paths before using the copy.
-- **Encrypted backup:** the entire export file is password-encrypted. In
-  v0.17.0, enter the same password of at least 8 characters twice. Keep it
-  separately. Earlier backups open with the password used to create them.
+- **Encrypted backup:** the entire export file is password-encrypted. In the
+  v0.17.0 candidate, enter the same password of at least 8 characters twice.
+  Keep it separately. Earlier backups open with the password used to create them.
   You can include saved SSH/Database passwords, SSH key passphrases, secret
   variables, and API authentication values. Paths are included by default and can
   be omitted independently. Literal secrets in bodies, scripts, SQL, and Flow
@@ -158,12 +160,22 @@ re-checking the original symptom after a change in your selected environment.
 
 1. Open the desktop app once. This creates `~/.unfour/unfour.sqlite`.
 2. Open `Settings → MCP`.
-3. Click `Configure Codex` or `Configure Cursor`. In v0.17.0 you can also
-   select an initialized DeepSeek Harness (DSH) profile and configure it.
-4. Wait for configuration to complete.
-5. Restart the corresponding client.
-6. Use `Settings → MCP → Example Prompt`, copy it, and paste it into that
+3. For Codex or Cursor, choose **Configure Codex** or **Configure Cursor**.
+   For DeepSeek Harness in the v0.17.0 candidate, select the profile you use
+   under **DeepSeek Harness (DSH)** and choose **Configure DSH**. A single
+   profile is selected automatically. If none appear, start DSH once and
+   choose **Refresh status** in Unfour.
+4. When Settings shows **Configured**, restart the corresponding client. For
+   DSH, restart the host for that profile, wait for the Unfour tools to appear
+   and run `unfour.system.health` to check the connection.
+5. Use `Settings → MCP → Example Prompt`, copy it, and paste it into that
    client with a description of the issue.
+
+If either the profile or the global DSH configuration already provides the
+installed Unfour command, Settings shows **Configured**. For a disabled or
+conflicting entry, review the configuration at the displayed path, then
+refresh its status.
+[DSH profile setup](../mcp/client-setup.md#deepseek-harness-profiles)
 
 If one-click configuration is unavailable, or a Windows path needs the
 `cmd.exe /c` wrapper, follow
@@ -254,11 +266,16 @@ unlimited timeout uses 30 seconds in terminal curl mode.
 Extra native SSH exec and TCP channels require their own support on the
 bastion. Extra exec can encounter a separate login prompt. Capability
 detection also offers an SFTP probe for authorized testing. Bastion-specific
-SFTP/WinSCP handoff, `rz`/ZMODEM and Flow or K3s deployment on the temporary
-session are outside v0.15.0. Ordinary SSH continues to provide SFTP.
+SFTP/WinSCP handoff and Flow or K3s deployment on the temporary session
+are outside v0.15.0. Ordinary SSH continues to provide SFTP.
 [Launch and capability details](../architecture/bastion-launch-contract.md)
 
-### Upload files in the current terminal (development build)
+<a id="upload-files-in-the-current-terminal-development-build"></a>
+
+### Upload files in the current terminal (v0.16.0)
+
+ZMODEM upload is available in the stable desktop app for both saved SSH
+connections and temporary bastion sessions.
 
 1. In a connected desktop SSH terminal, finish logging in to the target host
    and use `cd` to choose the receiving directory. The host needs a ZMODEM
@@ -383,6 +400,21 @@ If a command has been sent and the connection drops, the command times out, or
 you cancel it before receiving its exit status or termination signal, the Task
 and its parent Flow show **Outcome unknown**. Later steps stop even if you
 enabled continuing after a command failure. Check the remote state before rerunning.
+
+### SSH Tasks
+
+In the v0.17.0 candidate, open **SSH Terminal → Tasks** and edit a task.
+Expand the command step you want to watch, open **Advanced** and select
+**Terminal output (live progress)**. Save the task and run it. The run panel
+shows the step's elapsed time and updates progress lines in place. Tasks
+created from the **Docker Image Export** example enable this option for the
+`docker pull` step.
+
+Command steps use the ordinary log by default. If the server declines a
+terminal (PTY), the command continues with the ordinary log. Choosing
+**Use logged-in terminal (recommended)** also uses the ordinary log. While
+you edit run parameters, background bastion checks keep your entries, focus
+and dialog layout in place.
 
 In v0.12.0, ordinary Task **Run** opens current defaults.
 Choose **Use previous parameters**, or a rerun action from completed history or
