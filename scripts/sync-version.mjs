@@ -43,6 +43,7 @@ const skipDirs = new Set([
   "coverage",
   "test-results",
   ".git",
+  ".worktrees",
 ]);
 function walk(dir) {
   for (const entry of readdirSync(dir)) {
