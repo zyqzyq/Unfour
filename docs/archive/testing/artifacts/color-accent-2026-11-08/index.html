@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Unfour · C 与 C+ 紫色焦点对比</title>
+  <title>Unfour · C 与 C2 紫色强调对比</title>
   <style>
     :root { font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; color: #eceef3; background: #18191d; font-synthesis: none; }
     * { box-sizing: border-box; }
@@ -82,12 +82,12 @@
 </head>
 <body>
   <header>
-    <p class="eyebrow">UNFOUR / LIGHT THEME FOCUS STUDY</p>
-    <h1>C 的中性背景，配上紫色焦点</h1>
-    <p class="intro">C+（C＋紫色焦点）只将浅色 <code>--u-color-focus</code> 从 C 的 <code>#4452b4</code> 换为 B 的 <code>#7640cd</code>。紫色提示沿用现有令牌消费者，包含焦点边框、当前编辑位置、编辑器光标及分割线悬停等小面积提示。默认比较 C 与 C+ 的真实局部截图，也可加入 B 作为参照。</p>
+    <p class="eyebrow">UNFOUR / LIGHT THEME ACCENT STUDY</p>
+    <h1>C 的中性背景，配上紫色交互强调</h1>
+    <p class="intro">C2 保留 C 的中性背景，将紫色扩展到 Send／Run、活动导航、当前标签和选中态。主操作为 <code>#6e40bd</code>，选中底色为浅紫 <code>#eee7fa</code>，焦点沿用较鲜明的 <code>#7640cd</code>。本页默认对照 C 与 C2，也可加入 B 作为参照。</p>
     <div class="scope">
-      <strong>仅浅色焦点令牌改变</strong>
-      <span>背景、文字、主按钮、选中底色、语法色与状态色完全沿用 C。</span>
+      <strong>浅色：主色、悬停、选中底色与焦点</strong>
+      <span>中性背景、文字、普通边框、语法文字与状态色沿用 C；布局和图标不变。</span>
       <span>深色仍是 C，未创建新的深色方案。</span>
     </div>
     <div class="controls">
@@ -101,7 +101,7 @@
       <div class="control-group">
         <span class="control-label" id="view-label">截图范围</span>
         <div class="segments" role="group" aria-labelledby="view-label">
-          <button type="button" data-view="detail" aria-pressed="true">局部焦点放大</button>
+          <button type="button" data-view="detail" aria-pressed="true">交互区域对比</button>
           <button type="button" data-view="full" aria-pressed="false">完整页面</button>
         </div>
       </div>
@@ -109,7 +109,7 @@
         <span class="control-label" id="mode-label">比较方式</span>
         <div class="segments" role="group" aria-labelledby="mode-label">
           <button type="button" data-mode="pair" aria-pressed="true">两套对照</button>
-          <button type="button" data-mode="overview" aria-pressed="false">B / C / C+ 总览</button>
+          <button type="button" data-mode="overview" aria-pressed="false">B / C / C2 总览</button>
           <button type="button" data-mode="overlay" aria-pressed="false">滑动叠加</button>
         </div>
       </div>
@@ -118,16 +118,16 @@
       <label>左侧方案<select id="left-palette" aria-label="左侧方案"></select></label>
       <label>右侧方案<select id="right-palette" aria-label="右侧方案"></select></label>
       <button type="button" class="secondary-button" id="swap">交换左右</button>
-      <button type="button" class="secondary-button" id="reset-pair">回到 C 与 C+</button>
+      <button type="button" class="secondary-button" id="reset-pair">回到 C 与 C2</button>
     </div>
   </header>
   <main>
     <div class="context">
-      <h2 id="scene-summary">API · 浅色 · 局部焦点放大 · 两套对照</h2>
-      <p id="view-note">局部截图纵向展示以保留细边框；完整页面可并排比较。</p>
+      <h2 id="scene-summary">API · 浅色 · 交互区域对比 · 两套对照</h2>
+      <p id="view-note">交互区域纵向对照，比较导航、按钮与选中态；完整页面可并排查看。</p>
     </div>
     <div class="gallery" id="gallery"></div>
-    <section class="overlay-shell" id="overlay" aria-label="同场景焦点颜色滑动叠加" hidden>
+    <section class="overlay-shell" id="overlay" aria-label="同场景强调颜色滑动叠加" hidden>
       <div class="overlay-labels">
         <span><strong id="overlay-left-title"></strong><a id="overlay-left-link" target="_blank" rel="noopener">完整原图</a></span>
         <span><strong id="overlay-right-title"></strong><a id="overlay-right-link" target="_blank" rel="noopener">完整原图</a></span>
@@ -149,7 +149,7 @@
     <p class="sr-only" id="announcement" role="status" aria-live="polite"></p>
   </main>
   <footer>
-    <p>完整截图来自相同 1440 × 900 视口中的真实 React 页面与隔离、确定性的测试数据；局部图直接裁切相同页面区域。C+ 预览参数：<code>?palette=C&amp;focus=violet</code>。</p>
+    <p>完整截图来自相同 1440 × 900 视口中的真实 React 页面与隔离、确定性的测试数据；局部图直接裁切相同页面区域。C2 预览参数：<code>?palette=C&amp;accent=violet</code>。</p>
     <p>这些材料用于视觉比较，不能据此认定原生桌面、真实远程请求或数据库业务已完成验证，也不代表长期舒适度已经实测。</p>
   </footer>
   <dialog id="image-dialog" aria-labelledby="image-title">
@@ -163,15 +163,22 @@
     (() => {
       const palettes = {
         B: { label: 'B', name: '旧版蓝紫', note: '参照方案 · 紫色焦点 #7640cd' },
-        C: { label: 'C', name: '中性灰', note: '原始 C · 蓝紫焦点 #4452b4' },
-        'C-violet': { label: 'C+', name: 'C＋紫色焦点', note: '仅浅色焦点改为 #7640cd' }
+        C: { label: 'C', name: '中性灰', note: '原始 C · 蓝紫强调 #4452b4' },
+        'C-accent': { label: 'C2', name: 'C 的紫色交互强调', note: '紫色操作 #6e40bd · 浅紫选中底色' }
       };
       const scenes = { api: 'API', database: 'Database' };
-      const modes = { pair: '两套对照', overview: 'B / C / C+ 总览', overlay: '滑动叠加' };
-      const views = { detail: '局部焦点放大', full: '完整页面' };
-      const state = { scene: 'api', view: 'detail', mode: 'pair', left: 'C', right: 'C-violet', position: 50 };
+      const modes = { pair: '两套对照', overview: 'B / C / C2 总览', overlay: '滑动叠加' };
+      const views = { detail: '交互区域对比', full: '完整页面' };
+      const state = { scene: 'api', view: 'detail', mode: 'pair', left: 'C', right: 'C-accent', position: 50 };
       const byId = id => document.getElementById(id);
-      const file = (palette, full = false) => `${!full && state.view === 'detail' ? 'detail-' : ''}${state.scene}-${palette}.png`;
+      const originals = {
+        'database-B.png': '../color-experiment-2026-11-08/light/database-B.png',
+        'database-C.png': '../color-experiment-2026-11-08/light/database-C.png'
+      };
+      const file = (palette, full = false) => {
+        const name = `${!full && state.view === 'detail' ? 'detail-' : ''}${state.scene}-${palette}.png`;
+        return originals[name] ?? name;
+      };
       const title = palette => `${palettes[palette].label} · ${palettes[palette].name}`;
       const description = palette => `${title(palette)}，${scenes[state.scene]}，浅色，${views[state.view]}`;
 
@@ -243,7 +250,7 @@
         const summary = `${scenes[state.scene]} · 浅色 · ${views[state.view]} · ${modes[state.mode]}`;
         byId('scene-summary').textContent = summary;
         byId('announcement').textContent = summary;
-        byId('view-note').textContent = state.view === 'detail' ? '局部截图纵向展示以保留细边框；完整页面可并排比较。' : '完整页面均为 1440 × 900；点击图片可放大或打开完整原图。';
+        byId('view-note').textContent = state.view === 'detail' ? '交互区域纵向对照，比较导航、按钮与选中态；完整页面可并排查看。' : '完整页面均为 1440 × 900；点击图片可放大或打开完整原图。';
         const overlay = state.mode === 'overlay';
         byId('gallery').hidden = overlay;
         byId('overlay').hidden = !overlay;
@@ -258,7 +265,7 @@
           updateDivider(state.position);
         } else {
           byId('gallery').className = `gallery${state.mode === 'overview' ? ' overview' : ''}${state.view === 'detail' ? ' detail' : ''}`;
-          byId('gallery').replaceChildren(...(state.mode === 'overview' ? ['B', 'C', 'C-violet'] : [state.left, state.right]).map(card));
+          byId('gallery').replaceChildren(...(state.mode === 'overview' ? ['B', 'C', 'C-accent'] : [state.left, state.right]).map(card));
         }
       }
 
@@ -276,7 +283,7 @@
         document.querySelectorAll(`[data-${key}]`).forEach(button => button.addEventListener('click', () => { state[key] = button.dataset[key]; render(); }));
       }
       byId('swap').addEventListener('click', () => { [state.left, state.right] = [state.right, state.left]; render(); });
-      byId('reset-pair').addEventListener('click', () => { state.left = 'C'; state.right = 'C-violet'; render(); });
+      byId('reset-pair').addEventListener('click', () => { state.left = 'C'; state.right = 'C-accent'; render(); });
       byId('divider-position').addEventListener('input', event => updateDivider(Number(event.target.value)));
       byId('reset-divider').addEventListener('click', () => updateDivider(50));
       const stage = byId('overlay-stage');

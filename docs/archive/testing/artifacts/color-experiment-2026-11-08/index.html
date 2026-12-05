@@ -164,7 +164,13 @@
       const modes = { overview: '四套总览', pair: '两套并排', overlay: '滑动叠加' };
       const state = { scene: 'api', theme: 'dark', mode: 'overview', left: 'A', right: 'B', position: 50 };
       const byId = (id) => document.getElementById(id);
-      const file = (palette) => `${state.theme}/${state.scene}-${palette}.png`;
+      const originals = {
+        'dark/database-C.png': '../../../../testing/artifacts/ui-c2-final-2026-11-08/database-dark.png'
+      };
+      const file = (palette) => {
+        const name = `${state.theme}/${state.scene}-${palette}.png`;
+        return originals[name] ?? name;
+      };
       const themeLabel = () => state.theme === 'dark' ? '深色' : '浅色';
       const title = (palette) => `${palette} · ${palettes[palette].name}`;
       const imageDescription = (palette) => `${title(palette)}，${scenes[state.scene]}，${themeLabel()}，1440 × 900`;
