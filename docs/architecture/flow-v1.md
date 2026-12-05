@@ -5,7 +5,7 @@ It composes existing capabilities; it is not a general workflow platform.
 
 ## Ownership and call path
 
-`packages/flow` owns the vertical step editor and run inspector. It imports
+`packages/flow` owns the canvas editor and run inspector. It imports
 shared command-client and UI contracts, never another feature package.
 App-shell provides navigation, lazy mounting, and a sidebar slot only.
 
@@ -13,7 +13,7 @@ App-shell provides navigation, lazy mounting, and a sidebar slot only.
 is the execution path. `crates/flow-engine` owns validation, expressions,
 serial scheduling, cancellation, and SQLx persistence. Its executor port has
 `prepare` and `execute` methods. CommandBus implements that port using the
-existing API client, SSH task service, and Database query command. No HTTP,
+existing API client, SSH task service, Database query command and Redis key check. No HTTP,
 SSH protocol, credential storage, or database driver was added to Flow.
 The HTTP engine exposes saved-auth materialization for callers without a UI.
 
@@ -52,8 +52,8 @@ Definition-only Cloud Sync ships in v0.12.0 Standard stable (2026-10-23).
 v0.11.0 shipped Workspace exchange without Flow Cloud Sync. Detailed
 deployed-server compatibility and real two-device acceptance without scenario
 evidence remain **NOT VERIFIED**; see the
-[final release verification](../testing/release-verification.md#v0120-final-release-verification-record)
-and the preserved [RC checklist](../testing/v0.12.0-rc-checklist.md).
+[v0.12.0 release verification](../testing/releases/v0.12.0.md)
+and the preserved [RC checklist](../archive/releases/v0.12.0-rc-checklist.md).
 
 ## Invocation and expressions
 
@@ -95,12 +95,19 @@ recorded. Branch arms should explicitly jump to their common continuation or
 `$end` to avoid falling through into the other arm. Backward jumps are rejected.
 The first error stops subsequent scheduling. There are no implicit retries.
 
+Save and run preflight check references against every reachable incoming path.
+A joined step can use a prior step's output only when that step ran on all
+paths reaching the join. An arm that ends at `$end` never reaches the join.
+Self, future and branch-only references fail with `FLOW_UNSAFE_REFERENCE`.
+`/probe` is in scope only in the owning Poll or Wait Until predicates.
+The actual field and value type are resolved at runtime.
+
 | Node | Reference / arguments | Output |
 | --- | --- | --- |
 | API Request | Saved request ID; optional `url`, `body`, legacy `headers`/`query` replacements or `headersPatch`/`queryPatch` | `status`, `headers`, JSON-or-text `body`, `durationMs`, `historyId` |
 | SSH Task | Task ID, explicit connection ID, `inputs` object, opt-in `workspaceDefaults` | `runId`, `status`, timestamps, redacted `log`, `logTruncated` |
 | Database Query | Connection ID; `sql`, optional `catalog`, `schema`, `limit` | Existing Database query result, including columns and rows |
-| Redis key check (development source) | Redis connection ID, exact UTF-8 `key`, optional Hash `field` and expected string `equals` | `exists`, `keyType`, `pttlMs`, `matched`. Supported as an action or a read-only probe. |
+| Redis key check | Redis connection ID, exact UTF-8 `key`, optional Hash `field` and expected string `equals` | `exists`, `keyType`, `pttlMs`, `matched`. Supported as an action or a read-only probe. |
 | Condition | Predicate and forward destinations | `matched` |
 | Wait Until | Probe, success/failure predicates, fixed interval, total timeout, optional attempt limit and probe error policy | `result`, `attempts`, `elapsedMs` |
 | Legacy Poll | Existing probe/predicate/interval/attempt limit | Original matching probe output, preserving old reference paths |
@@ -115,8 +122,9 @@ resource is edited concurrently. Resource locks/versioned execution are future
 work, not a claim of transactional isolation across services.
 
 HTTP status >= 400 produces a typed HTTP status error. Actions and legacy Poll
-fail immediately; Wait Until applies its probe error policy. V1 does not retain the failed response body
-in Flow output. Saved API scripts and multipart requests are rejected rather
+fail immediately. Wait Until applies its probe error policy. Failed HTTP attempts
+can retain bounded, redacted response diagnostics as described below.
+Saved API scripts and multipart requests are rejected rather
 than silently ignored. SSH logs are capped at 64 KiB; they are not a separate
 typed stdout/stderr/exit-code tree.
 
@@ -197,11 +205,11 @@ Later nodes use `{"$ref":"/steps/waitDeployment/result/body/state"}`. The
 existing JSON Pointer reference syntax remains unchanged.
 
 `probeErrorPolicy` defaults to `failImmediately`. `retryTransientErrors`
-retries typed network/timeouts, HTTP 408/429/5xx, and database pool timeouts or
-connection I/O failures. Permanent errors still fail fast. No diagnostic-message
+retries typed network/timeouts, HTTP 408/429/5xx, database pool timeouts or
+transient connection I/O failures, and Redis timeout/connection errors. Permanent errors still fail fast. No diagnostic-message
 parsing is used. Local history/persistence failures are never treated as probe
 failures or retried. Each attempt retains its safe error code, including HTTP
-status; response bodies of failed HTTP probes are not retained by Flow.
+status. Only a fresh successful probe output is evaluated against the predicates.
 
 `intervalStrategy` is currently `fixed`; `intervalMs` is the delay after a
 completed unsuccessful check. `timeoutMs` bounds the whole node, including
@@ -415,3 +423,6 @@ remain secret after expression resolution. Frontend and backend Flow name
 checks normalize separators and recognize common secret-bearing names such as
 `DEPLOY_TOKEN`, `DB_PASSWORD`, `apiKey`, and `privateKey`. Ordinary bindings
 remain visible; this is not blanket masking of SSH inputs.
+
+The [Flow integration checks](../testing/integration/flow.md) cover branch joins,
+legacy definitions, revision-pinned runs and limits of loopback evidence.

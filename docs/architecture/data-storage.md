@@ -12,7 +12,7 @@ Workspace is the top-level product boundary. A workspace owns:
 - Workspace environment variables.
 - Layout and tab restore state.
 - Local activity events.
-- Future sync metadata.
+- Workspace-scoped Cloud Sync ownership and delivery metadata.
 
 Every persisted business record must carry `workspace_id` unless it is truly
 global application configuration.
@@ -218,34 +218,25 @@ field:
 - `sync_status`
 - `device_id` / `origin_device_id`
 
-The first good candidates for future sync are durable workspace business data:
+The [Cloud Sync entity registry](cloud-sync-entities.md#current-entities)
+defines the business records and fields shared by the client. One logical
+connection spans the parent and subtype storage tables. Saved SQL is portable
+through a [workspace bundle](workspace-bundle.md) and has no Cloud Sync entity.
 
-- `workspaces`
-- `workspace_settings`
-- `connections`
-- `ssh_connections`
-- `database_connections`
-- `api_collections`
-- `api_collection_folders`
-- `api_requests`
-- `workspace_variables`
-- `workspace_environments`
-- `workspace_environment_variables`
-- `saved_sql`
-
-Data that can remain local-only for now:
+Local records include:
 
 - `api_history`
 - `db_query_history`
 - `ssh_terminal_history`
 - `ssh_command_history` (local-only, 200 rows per connection, echoed commands only)
 - `activity_events`
+- Flow run history, runtime inputs and outputs
 - diagnostics logs
 - cache
 - temporary runtime state
 
-Future sync behavior must remain workspace-scoped and must not overwrite
-secrets automatically.
+Cloud Sync keeps a workspace's local secret values when an incoming projection
+omits them. See the [sync invariants](cloud-sync-invariants.md).
 
 ## Connection Subtype Tables
 
@@ -327,6 +318,13 @@ SQLite. API Auth, Headers and Query sensitive values also keep their existing
 SQLite storage. Secret flags and hidden inputs control presentation and outbound
 redaction; they do not encrypt local SQLite fields. Encrypted backups protect
 export, transfer and restore without changing this storage model.
+
+Credential-like values entered as ordinary variables remain a known storage
+gap against the repository credential-reference rule. Disabling or soft-deleting
+a variable leaves its value in the row. The [storage audit](../archive/testing/2026-11-15-environment-secret-storage-audit.md)
+documents the existing legacy rows and migration considerations. Use the
+[API and workspace baseline](../testing/integration/api-and-workspace.md)
+to check execution, masking, sharing and local storage independently.
 
 ## Credential Boundary
 

@@ -169,7 +169,9 @@ history, SQL drafts/results, schema/catalog requests, credentials, layout and
 execution commands are outside this refresh contract. The Rust Worker remains
 the sole cloud request scheduler.
 
-See [UI refresh verification](../testing/cloud-sync-ui-refresh.md).
+Use the [workspace and sync integration checks](../testing/integration/api-and-workspace.md).
+The [original UI refresh report](../archive/testing/cloud-sync-ui-refresh.md) records
+the observed cache and draft behavior.
 
 ## Command bus and MCP
 

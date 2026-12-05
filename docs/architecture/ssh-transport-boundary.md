@@ -1,8 +1,9 @@
 # SSH transport and session ownership
 
-Reviewed on 2026-11-07 for v0.13.0 hardening. Direct SSH remains the only
-implemented route. This document describes current ownership and the next
-Bastion design constraints; it does not introduce routing configuration.
+Saved SSH connections can establish a direct terminal or reach the target
+through a selected temporary bastion session. A temporary session also has its
+own launch, trust and PTY lifecycle. See the [launch contract](bastion-launch-contract.md)
+and [shared SSH tunnel routes](shared-ssh-tunnels.md).
 
 ## Current call chain
 
@@ -20,10 +21,10 @@ CommandBus / MCP paths. The transport module does not replace those checks.
 | `task/native.rs` and step drivers | A fresh task transport using the same dial/auth capability; serial exec/upload/download steps, cached task SFTP and task-owned disconnect. |
 | `ssh/diagnostic_execution.rs` | Fresh authenticated transport, validated one-shot exec, bounded output and diagnostics timeout. |
 
-Terminal/SFTP share a session transport. A Task or diagnostic uses its own
-transport; sharing the **connection capability** does not mean pooling all these
-consumers onto one physical connection. There is no new public trait or proxy
-configuration, and no additional dependency.
+Terminal and SFTP share their saved session transport. An ordinary saved-target
+Task or diagnostic owns its transport. A Task explicitly targeting a temporary
+session can use its native extra channels or reserve the logged-in PTY for
+command steps. The chosen mode determines its confirmation and cleanup rules.
 
 ## Teardown and workspace isolation
 
@@ -45,41 +46,22 @@ closed in the meantime. Installing a replacement invalidates cached SFTP state
 and cancels transfers from the previous connection. This round preserves the
 existing generation and reconnect policy rather than adding a new lifecycle.
 
-## Next Bastion / Jump Host phase
+## Routes, keys and transfer ownership
 
-1. Extend the internal dial boundary first. Keep endpoint authentication and
-   channel consumers separate from how the endpoint byte stream is obtained.
-   Do not add route fields to today's records until persistence, export and sync
-   compatibility have an explicit design.
-2. Define ownership of the entire hop chain. A successful connection must retain
-   every parent hop required by the final stream; failure, cancellation and
-   reconnect must close child channels and their parent handles in reverse order.
-3. Keep host-key identities and credential references per hop, scoped to the
-   workspace. A proxy address must never substitute for the destination identity.
-   Do not persist resolved secrets or log private keys, tokens or passwords.
-4. Establish cancellation and time budgets for dial, each authentication phase,
-   channel setup and teardown. Today the shared 15-second budget covers connect,
-   not the entire authenticated session setup. Task cancellation is observed by
-   step execution after driver connection; making connection setup cancellable
-   needs dedicated lifecycle tests.
-5. Preserve reconnect generation semantics for Terminal/SFTP and isolated Task
-   run ownership. Prefer a concrete direct-plus-one-hop implementation before a
-   general multi-hop abstraction; introduce a transport owner only when needed.
-6. Add local SSH server fixtures for host-key mismatch at each hop, partial
-   authentication, cancellation during handshake, dropped parent transports,
-   concurrent terminal/SFTP use, reconnect and Task cleanup. Then test authorized
-   real hosts and packaged native clients.
+For a forwarded SSH target, Rust verifies the target's pinned identity and
+authenticates with the target's credentials before opening its PTY. Closing the
+temporary parent invalidates its forwarding route. Its launch credential is
+never reused for an independent login. The native OpenSSH private-key path can
+decrypt an encrypted key with a transient passphrase or a workspace credential
+reference. Agent forwarding, interactive MFA, arbitrary ProxyCommand and
+general multi-hop routing require separate support.
 
-## Known limits
+ZMODEM uploads reserve the terminal's existing byte stream on saved and temporary
+sessions. Receiver offers may span SSH messages. Ordinary terminal input resumes
+after transfer completion or cancellation recovery. A customer bastion must pass
+binary control bytes transparently. The [SSH integration checks](../testing/integration/ssh-and-bastion.md)
+link the independent receiver fixture, PTY recovery checks and on-site evidence matrix.
 
-The existing encrypted-private-key path reads a credential reference but does
-not pass a passphrase into a decryption operation. This round moves that code
-unchanged; encrypted-key support is not newly claimed. Authentication and
-teardown cancellation/timeouts, along with this compatibility question, must be
-resolved explicitly before promising Bastion support. Agent forwarding,
-interactive MFA, arbitrary ProxyCommand and multi-hop configuration are outside
-this round.
-
-Automated SFTP fixtures and workspace-state tests do not establish live SSH
-interoperability. See [hardening verification](../testing/release-hardening-2026-11-07.md)
-for executed results and remaining manual acceptance.
+See the [native transport](../../crates/ssh-engine/src/ssh/native_transport.rs)
+and [key authentication](../../crates/ssh-engine/src/ssh/native_auth.rs) for the
+route and authentication boundaries.

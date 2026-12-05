@@ -15,7 +15,7 @@ library was introduced. `src/index.ts` retains the transitional workspace-core
 re-export for existing consumers.
 
 See [Workspace bundle V1](../../docs/architecture/workspace-bundle.md) for the
-format and backend boundaries, and [verification](../../docs/testing/workspace-bundle.md).
+format and backend boundaries, and [verification](../../docs/architecture/workspace-bundle.md).
 
 Checks:
 

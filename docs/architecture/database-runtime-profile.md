@@ -1,6 +1,6 @@
 # Database runtime compatibility
 
-Database connection configuration continues to store only the transport driver:
+SQL connection configuration stores the transport driver:
 `sqlite`, `postgres`, or `mysql`. There is no persisted product hint, flavor,
 runtime profile, dialect, or capability set. Existing connection rows, advanced
 configuration JSON, domain snapshots and Cloud Sync payloads require no migration.
@@ -96,16 +96,17 @@ introduced. Probe failures/timeouts still use the unknown-compatible fallback.
 | Catalogs, schemas, columns | Enabled using the existing catalog-scoped pools |
 | Query/execute, row mutation, data export | Existing PostgreSQL transport and safety gates |
 | Generated columns | `pg_attrdef.adgencol` metadata |
-| Indexes, foreign keys, DDL | Disabled; empty lists / absent DDL in table structure |
+| Indexes | Read primary and unique flags and ordered index expressions from `pg_index` with the three-argument `pg_get_indexdef` |
+| DDL and structure exports | Read the table's server-generated DDL with `pg_get_tabledef(oid)` |
+| Foreign-key metadata | Disabled in the openGauss profile |
 
 `postgres_columns_sql` keeps three strategies at the PostgreSQL metadata boundary:
 PostgreSQL's original SQL, openGauss catalog SQL, and the conservative standard
 information-schema query for unknown products. The openGauss query uses
 `pg_attribute`, `pg_class`, `pg_namespace`, `format_type`, `pg_constraint` primary
 keys, and `pg_attrdef.adsrc/adgencol`. It does not reference `attidentity`,
-`attgenerated`, information-schema identity/generated fields, `pg_get_expr`,
-`pg_index`, or `pg_get_indexdef`. The existing PostgreSQL optional index/FK/DDL
-implementations remain unchanged and are not invoked for openGauss.
+`attgenerated`, information-schema identity/generated fields or `pg_get_expr`.
+Index and DDL reads use the openGauss-specific metadata queries above.
 
 Data-only export requests basic table metadata (existence, kind and columns),
 skipping optional metadata for all drivers. Structure export still requires DDL.
@@ -117,9 +118,24 @@ Editing begins from the persisted driver; no product selection is reconstructed.
 Connection results show protocol, backend-detected product and original banner.
 MCP/Flow continue resolving connections by connection ID without product branches.
 
-This implementation has protocol-fixture/unit coverage, not real openGauss
-integration certification. See [openGauss verification](../testing/database-opengauss.md)
-for evidence and real-server work still required.
+The [openGauss 6.0.3 verification](../archive/testing/database-opengauss.md)
+records live MCP reads, observed indexes and SQL structure exports on selected
+tables. Production mutations, other server versions and unobserved index forms
+require their own evidence.
+
+## Execution context and exports
+
+Query tabs, Saved SQL and query history retain the connection and optional
+catalog/schema. Legacy rows without a known context use the service default.
+Schema discovery leaves explicit and unknown selections intact. A MySQL script
+records the active catalog per statement after a successful `USE`. These fields
+describe the execution context and do not restrict qualified references.
+
+Desktop and MCP share the engine's staged single-table export. Rows stream into a
+temporary file beside the destination and replace the destination only on successful
+completion. MCP chooses the path under its managed exports directory. Repeatable
+checks and the boundaries of live restore evidence are in the
+[Database and MCP baseline](../testing/integration/database-and-mcp.md).
 
 ## Changed files
 
@@ -135,6 +151,7 @@ Paths below are relative to `crates/database-engine/src/` unless qualified.
 | `database_tests/mod.rs`, `database_tests/runtime_profile.rs`, `database_tests/profile_server.rs` | Detection, protocol fixture, runtime lifecycle, standard metadata, storage/snapshot regression coverage |
 | `database_tests/scripts.rs`, `database_tests/sqlite.rs` | Existing tests adapted to typed dialect/runtime pools |
 | `crates/unfour-cloud-sync/src/canonical/tests.rs` | Runtime field exclusion assertions |
-| `docs/architecture/database-runtime-profile.md`, `docs/testing/database-runtime-profile.md` | Design, extension guidance and verification evidence |
+| `docs/architecture/database-runtime-profile.md` | Design and extension guidance |
 
-See [verification evidence](../testing/database-runtime-profile.md).
+The [original runtime-profile checks](../archive/testing/database-runtime-profile.md)
+identify the fixtures and server-detection limits at the time of implementation.

@@ -2,13 +2,13 @@
 
 This document is the authority for Unfour MCP capability boundaries, environment
 permissions, confirmation, non-goals, and the troubleshooting method. Tool
-arguments and outputs stay in [MCP Tools](tools.md). Installed Codex and Cursor
-configuration stays in [client setup](client-setup.md). A development build and
+arguments and outputs stay in [MCP Tools](tools.md). Installed Codex, Cursor
+and DeepSeek Harness (DSH) configuration stays in [client setup](client-setup.md). A development build and
 smoke check stay in [Codex setup](codex-setup.md).
 
 `unfour-mcp` is a local stdio Model Context Protocol server. It exposes
 workspace, API Client, database, SSH, Flow, activity, and system-health tools
-to Codex and Cursor. Flow tools can save, run, cancel, and query local
+to Codex, Cursor and DSH. Flow tools can save, run, cancel, and query local
 runbooks. They do not generate a troubleshooting playbook.
 
 ## Coding Tools and Runtime Tools
@@ -36,7 +36,7 @@ The user controls the workspace, environment, risky actions, and final decision.
 ## Architecture
 
 ```text
-Codex or Cursor
+Codex, Cursor or DeepSeek Harness
   -> unfour-mcp stdio server
   -> MCP tool handler
   -> command-bus adapter
@@ -59,8 +59,9 @@ that state atomically. See [tool contracts](tools.md#workspace-creation-and-orga
 The single server applies the unified core + Cloud Sync migration chain and
 installs `SyncOutboxHook` on its writable Command Bus. MCP mutations therefore
 reach the same Workspace Domain Command coordinator as desktop and enqueue
-outbox rows inside the Command Bus-owned SQLite transaction when the workspace
-has Cloud Sync enabled. Local-only workspaces remain local-only.
+outbox intent inside the business transaction for a bound workspace's durable
+sync owner, including while signed out, paused or offline. See the
+[Cloud Sync invariants](../architecture/cloud-sync-invariants.md).
 
 ## Protocol Shape
 
@@ -286,9 +287,8 @@ workspace. The real tool registry still handles `initialize`,
 to the normal command-bus policy and may still reach external services when a
 tool is explicitly called.
 
-Do not set this variable for normal Codex or Cursor usage. Codex and Cursor
-should use the default mode so MCP can read the desktop's real,
-workspace-scoped data.
+For daily client use, leave the storage mode at its default so MCP can read
+the desktop's workspace-scoped data.
 
 ## Current Non-Goals
 
@@ -311,7 +311,7 @@ transactional mutation hooks, including saves/deletes made through MCP; see the
 [Flow sync contract](../architecture/flow-definition-cloud-sync.md). The client
 ships in Standard stable; detailed deployed-server compatibility and real
 two-device acceptance without scenario evidence remain **NOT VERIFIED** in the
-[final verification record](../testing/release-verification.md#v0120-final-release-verification-record).
+[v0.12.0 verification record](../testing/releases/v0.12.0.md).
 Scheduler, webhook, subflow, and automatic
 playbook authoring remain outside Flow V1; see
 [Flow V1](../architecture/flow-v1.md).
@@ -319,7 +319,7 @@ playbook authoring remain outside Flow V1; see
 See also:
 
 - [MCP Tools](tools.md) — tool contracts
-- [Client setup](client-setup.md) — installed Codex and Cursor configuration
+- [Client setup](client-setup.md) — installed Codex, Cursor and DSH configuration
 - [Codex setup](codex-setup.md) — development build and smoke check
 - [Security model](../architecture/security-model.md)
 - [User guide](../user/USER_GUIDE.md#connect-codex-or-cursor-mcp)

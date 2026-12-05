@@ -18,6 +18,10 @@ Do not store these in SQLite plaintext:
 Persist only credential references. Raw secret reads belong behind
 `crates/secret-store` and should happen only where required for execution.
 
+The [storage model](data-storage.md) documents an open gap for workspace and
+environment variables and sensitive API fields persisted in SQLite. A masked UI
+value or a redacted MCP response gives no assurance about the stored bytes.
+
 SSH command history is not a credential store. It persists only interactive
 lines that were echoed by the remote PTY, then applies conservative marker
 redaction. Password-prompt input is not stored in SQLite.

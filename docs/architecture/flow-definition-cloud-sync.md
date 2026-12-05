@@ -5,9 +5,9 @@ registers `flow` without a feature flag. This document specifies the client and
 required server contract. Server implementation/deployment remains separately
 managed. During v0.12.0 RC preparation the user reported completing Flow Sync
 manual validation; detailed service/device/scenario rows without evidence remain
-NOT VERIFIED in the [RC checklist](../testing/v0.12.0-rc-checklist.md).
+NOT VERIFIED in the [RC checklist](../archive/releases/v0.12.0-rc-checklist.md).
 The client ships in v0.12.0 Standard stable, released on 2026-10-23. Its
-[final verification record](../testing/release-verification.md#v0120-final-release-verification-record)
+[final verification record](../testing/releases/v0.12.0.md)
 adds publication evidence without changing those scenario results.
 
 ## Ownership and activation boundary
@@ -242,4 +242,4 @@ scenario evidence remain **NOT VERIFIED**. For released-artifact acceptance, che
    Protocol 5 requirements above; this repository's tests do not prove that.
 
 Verification evidence is in
-[the client test report](../testing/flow-definition-cloud-sync-client.md).
+[the client test report](../archive/testing/flow-definition-cloud-sync-client.md).

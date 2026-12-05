@@ -82,3 +82,20 @@ request while snapshots, History, diagnostics, and Activity use the existing saf
 projections. Completion Activity obtains the method from the sanitized executed
 snapshot. Cancellation cleanup, timeout defaults, warning codes, and the order
 of these paths are compatibility constraints, not consolidation opportunities.
+
+## Request history and exchange
+
+The HTTP engine derives the optional executed-request snapshot from the built
+request. Older responses may have no snapshot. History readers accept both
+legacy URL-embedded query parameters and the separately recorded query rows.
+A history entry omits auth, script state and original variable bindings.
+Reusing it requires review. A saved-template rerun resolves the current saved
+definition and selected environment. Execution rejects redaction placeholders.
+
+Collection and environment exchange have separate preview and commit steps.
+Preview uses the same decoder as import. Commit validates again, allocates IDs
+and resolves copy-name conflicts inside the business transaction. Collection
+imports preserve request and folder relationships. An environment import
+creates a new environment. It preserves the secret flag for a redacted variable
+and imports its value as empty. Multipart file bindings must be reselected
+locally. See the [API/workspace integration checks](../testing/integration/api-and-workspace.md).

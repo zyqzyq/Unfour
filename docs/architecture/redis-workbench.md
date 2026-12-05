@@ -3,7 +3,7 @@
 v0.15.0 的连接配置、键浏览和本机写入步骤见
 [用户指南](../user/USER_GUIDE.md#redis-workbench-v0150)。
 单实例、模拟传输和真实服务的证据范围见
-[Redis 验证记录](../testing/redis-workbench.md)。
+[Redis 验证记录](../archive/testing/redis-workbench.md)。
 
 ## 用户入口
 
