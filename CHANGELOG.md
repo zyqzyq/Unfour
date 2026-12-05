@@ -6,7 +6,14 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
-### v0.17.0 · Standard candidate
+## [0.17.0] - 2026-12-04
+
+Standard stable release.
+[Release Notes](docs/release/v0.17.0-release-notes.md) ·
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0) ·
+[Final release verification](docs/testing/release-verification.md#v0170-final-release-verification-record)
+
+### Added and improved
 
 - **Flow canvas.** Follow condition branches through shared successors, insert a
   step on a connection, or highlight just the selected node's immediate neighbors.
@@ -28,9 +35,6 @@ This file is the user-facing change history for Unfour, following
 - **Encrypted backups.** New backups accept matching passwords of eight or more
   characters. Existing backups open with their original passwords. Workspace
   import and export retain the formats shipped in v0.16.0.
-
-[Candidate release notes](docs/release/v0.17.0-release-notes.md) ·
-[Preparation and RC checklist](docs/testing/v0.17.0-release-preparation-2026-12-04.md)
 
 ## [0.16.0] - 2026-12-02
 
@@ -1100,7 +1104,8 @@ First public release.
 - Linux artifacts remain experimental/unverified until real-device smoke checks
   are complete.
 
-[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/zyqzyq/Unfour/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zyqzyq/Unfour/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zyqzyq/Unfour/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/zyqzyq/Unfour/compare/v0.14.0...v0.15.0

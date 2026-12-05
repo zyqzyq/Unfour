@@ -1,10 +1,11 @@
 # Release checklist
 
-## v0.17.0 Standard preparation
+## v0.17.0 released status
 
-Review the [candidate notes](v0.17.0-release-notes.md) and
-[local results and RC acceptance](../testing/v0.17.0-release-preparation-2026-12-04.md)
-before the manual [Release Candidate](#release-candidate) workflow.
+Standard stable was published on **2026-12-04**. CI, the four-platform RC
+and formal publication succeeded on `74262b2db4cf77d2e9aee400736382904aa5b6b6`.
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0) ·
+[Final release verification and outstanding acceptance](../testing/release-verification.md#v0170-final-release-verification-record)
 
 ## v0.16.0 released status
 

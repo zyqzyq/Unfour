@@ -15,10 +15,9 @@ Unfour opens into a single workspace surface:
 
 ## Current Capabilities
 
-The latest stable download is **v0.16.0 Standard**, released 2026-12-02.
-**v0.17.0** is a candidate under review.
-[Download v0.16.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) ·
-[v0.17.0 candidate notes](../release/v0.17.0-release-notes.md)
+The latest stable download is **v0.17.0 Standard**, released 2026-12-04.
+[Download v0.17.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0) ·
+[Release notes](../release/v0.17.0-release-notes.md)
 
 - The workspace shell is usable. API, SSH, and Database sidebars keep
   independent bounded widths and restore their own layout when switching
@@ -68,8 +67,8 @@ SSH/Database connection settings, SSH tasks, Saved SQL, and Flow definitions.
 - **Share definitions:** recognized secrets are removed and device paths are
   omitted by default. Review scripts, SQL, and free text for hardcoded credentials
   before sharing. Fill missing credentials and local paths before using the copy.
-- **Encrypted backup:** the entire export file is password-encrypted. In the
-  v0.17.0 candidate, enter the same password of at least 8 characters twice.
+- **Encrypted backup:** the entire export file is password-encrypted.
+  To create a backup, enter the same password of at least 8 characters twice.
   Keep it separately. Earlier backups open with the password used to create them.
   You can include saved SSH/Database passwords, SSH key passphrases, secret
   variables, and API authentication values. Paths are included by default and can
@@ -161,7 +160,7 @@ re-checking the original symptom after a change in your selected environment.
 1. Open the desktop app once. This creates `~/.unfour/unfour.sqlite`.
 2. Open `Settings → MCP`.
 3. For Codex or Cursor, choose **Configure Codex** or **Configure Cursor**.
-   For DeepSeek Harness in the v0.17.0 candidate, select the profile you use
+   For DeepSeek Harness, select the profile you use
    under **DeepSeek Harness (DSH)** and choose **Configure DSH**. A single
    profile is selected automatically. If none appear, start DSH once and
    choose **Refresh status** in Unfour.
@@ -403,7 +402,7 @@ enabled continuing after a command failure. Check the remote state before rerunn
 
 ### SSH Tasks
 
-In the v0.17.0 candidate, open **SSH Terminal → Tasks** and edit a task.
+Open **SSH Terminal → Tasks** and edit a task.
 Expand the command step you want to watch, open **Advanced** and select
 **Terminal output (live progress)**. Save the task and run it. The run panel
 shows the step's elapsed time and updates progress lines in place. Tasks

@@ -36,7 +36,7 @@ and changes during installation and Store upgrades.
 
 ### DeepSeek Harness profiles
 
-One-click DSH setup is available in the v0.17.0 candidate.
+One-click DSH setup is available starting with Unfour v0.17.0.
 Unfour supports the MCP client bundled with `@deepseek-ai/dsh@0.2.2-rc.5`.
 It looks for initialized profiles in `$DSH_HOME/profiles`, defaulting to
 `~/.dsh/profiles`. A Desktop installation can be detected even when the

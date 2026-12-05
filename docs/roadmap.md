@@ -7,19 +7,21 @@ Versioned sections record what each release shipped. Historical entries do not
 describe the latest release, and they do not change any `NOT VERIFIED` result.
 
 The latest Standard stable release is
-[v0.16.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0), published
-on **2026-12-02**.
+[v0.17.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0), published
+on **2026-12-04**.
 
-## v0.17.0 (Candidate under review)
+## v0.17.0 (Published)
 
 - Follow branches, look up variable sources and inspect individual Wait Until
   checks alongside the recorded Flow revision.
 - Inspect terminal curl timing by phase and copy SQL errors from history.
+- Watch live progress for SSH Task command steps and keep editing run
+  parameters while bastion sessions refresh.
 - Connect a DeepSeek Harness profile from Settings and create encrypted
   workspace backups with passwords of eight or more characters.
 
-[Candidate notes](release/v0.17.0-release-notes.md) ·
-[Preparation record](testing/v0.17.0-release-preparation-2026-12-04.md)
+[Release notes](release/v0.17.0-release-notes.md) ·
+[Release verification](testing/release-verification.md#v0170-final-release-verification-record)
 
 ## v0.16.0 (Published)
 
