@@ -150,7 +150,8 @@ UPDATE/DELETE confirmation checks the parsed outer WHERE.
 
 ## Screenshots
 
-Captured in Unfour v0.14.0 on Windows using synthetic data in the Demo Lab.
+Captured on Windows with Demo Lab data. The SSH Task and Flow screenshots show
+v0.17.0. The overview, API Client, SSH Terminal, and Database screenshots show v0.14.0.
 
 **App overview — API collection and the three baseline orders**
 
@@ -171,13 +172,13 @@ ordinary-account SFTP permissions or transfer acceptance.
 
 ![Database](docs/screenshots/database.png)
 
-**SSH Task — saved baseline check, completed with exit code 0**
+**SSH Task — Docker Image Export pulling two image layers in parallel, seven seconds into the step**
 
 ![SSH Task](docs/screenshots/ssh-task.png)
 
-**Flow — API health, SSH deployment, readiness, version, and database query**
+**Flow — the paid and unpaid order branches converge at the same reconciliation step**
 
-![Successful Flow run](docs/screenshots/flow-success.png)
+![Successful reconciliation run with the payment condition and its direct connections highlighted](docs/screenshots/flow-success.png)
 
 ## Local Development
 

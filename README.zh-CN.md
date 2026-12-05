@@ -120,7 +120,7 @@ guarded 模式的 UPDATE/DELETE 确认使用解析后的最外层 WHERE 判断�
 
 ## 截图
 
-截图采自 Windows 上的 Unfour v0.14.0，使用 Demo Lab 中的合成演示数据。
+截图采自 Windows 上的 Demo Lab。SSH Task 和 Flow 使用 v0.17.0。应用总览、API Client、SSH 终端和数据库使用 v0.14.0。
 
 **应用总览 — API 集合与三条固定基线订单**
 
@@ -140,13 +140,13 @@ guarded 模式的 UPDATE/DELETE 确认使用解析后的最外层 WHERE 判断�
 
 ![数据库](docs/screenshots/database.png)
 
-**SSH Task — 保存的基线检查任务，执行成功且退出码为 0**
+**SSH Task — Docker Image Export 拉取镜像第 7 秒，两个镜像层正在并行下载**
 
 ![SSH Task](docs/screenshots/ssh-task.png)
 
-**Flow — API 存活检查、SSH 发布、就绪等待、版本与数据库查询**
+**Flow — 已付款与未付款两条订单分支汇合到同一个「等待对账窗口」步骤**
 
-![Flow 成功运行](docs/screenshots/flow-success.png)
+![成功的对账流程，已选中付款条件并高亮其直接连接](docs/screenshots/flow-success.png)
 
 ## 本地开发
 
