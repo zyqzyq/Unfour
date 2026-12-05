@@ -1,5 +1,7 @@
 # CI / Build warning cleanup — 2026-10-22
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ci-build-warning-cleanup-2026-10-22.md).
+
 Scope: local `main` at `ff2fab5e508b595504c3c61c84c99beaa0358714`;
 working tree initially clean. Reviewed ordinary CI and the reusable Standard
 build configuration. No release, deployment or dependency update.

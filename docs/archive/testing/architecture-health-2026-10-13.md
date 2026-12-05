@@ -1,5 +1,7 @@
 # 第二轮可维护性重构：Workspace mock 与 Flow 资源校验
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/architecture-health-2026-10-13.md).
+
 ## 基线与选择依据
 
 延续 [2026-10-12 评估](architecture-health-2026-10-12.md) 的模块边界、行为兼容和验证要求。

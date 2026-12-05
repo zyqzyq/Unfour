@@ -11,7 +11,7 @@ This file is the user-facing change history for Unfour, following
 Standard stable release.
 [Release Notes](docs/release/v0.17.0-release-notes.md) ·
 [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0) ·
-[Final release verification](docs/testing/release-verification.md#v0170-final-release-verification-record)
+[Final release verification](docs/testing/releases/v0.17.0.md)
 
 ### Added and improved
 
@@ -41,7 +41,7 @@ Standard stable release.
 Standard stable release.
 [Release Notes](docs/release/v0.16.0-release-notes.md) ·
 [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.16.0) ·
-[Preparation and RC checklist](docs/testing/v0.16.0-release-preparation-2026-12-02.md)
+[Preparation and RC checklist](docs/archive/releases/v0.16.0-release-preparation-2026-12-02.md)
 
 ### Added
 
@@ -58,7 +58,7 @@ Standard stable release.
   Switching themes takes less time on the measured Windows development PC
   (31.58 GiB RAM, 16 logical processors, WebView2). Performance on a real
   4 GB Windows bastion over RDP still needs verification.
-  [Performance measurements](docs/testing/windows-bastion-performance-round2-2026-12-01.md)
+  [Performance measurements](docs/archive/testing/windows-bastion-performance-round2-2026-12-01.md)
 
 ### Fixed
 
@@ -114,7 +114,7 @@ Standard stable release.
 Standard stable release.
 [Release Notes](docs/release/v0.15.0-release-notes.md) ·
 [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.0) ·
-[final release verification](docs/testing/release-verification.md#v0150-final-release-verification-record)
+[final release verification](docs/testing/releases/v0.15.0.md)
 
 ### Added
 
@@ -165,7 +165,7 @@ Standard stable release.
 Standard stable release after v0.13.0.
 [Release Notes](docs/release/v0.14.0-release-notes.md) ·
 [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.14.0) ·
-[release verification](docs/testing/release-verification.md#v0140-final-release-verification-record)
+[release verification](docs/testing/releases/v0.14.0.md)
 
 ### Added
 
@@ -206,7 +206,7 @@ Standard stable release after v0.13.0.
 
 Standard stable release after `v0.12.0`. See the
 [Release Notes](docs/release/v0.13.0-release-notes.md) and
-[final release verification](docs/testing/release-verification.md#v0130-final-release-verification-record).
+[final release verification](docs/testing/releases/v0.13.0.md).
 CI, four-platform RC and formal publication passed on the same tagged source.
 Remaining native installation/update and live-service checks without evidence
 remain **NOT VERIFIED**; the recorded Windows native checks used RC artifacts.
@@ -247,7 +247,7 @@ remain **NOT VERIFIED**; the recorded Windows native checks used RC artifacts.
 
 Standard stable release after `v0.11.0`. See the
 [Release Notes](docs/release/v0.12.0-release-notes.md) and
-[final release verification](docs/testing/release-verification.md#v0120-final-release-verification-record).
+[final release verification](docs/testing/releases/v0.12.0.md).
 Native install/update and detailed live-service/manual checks without evidence
 remain **NOT VERIFIED**. The original RC checklist retains its preparation scope.
 

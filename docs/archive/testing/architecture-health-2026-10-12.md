@@ -1,5 +1,7 @@
 # 仓库可维护性评估与 Database 重构验证（2026-10-12）
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/architecture-health-2026-10-12.md).
+
 ## 基线与评估方法
 
 - 分支：直接在 `main` 修改；开始时工作区干净。

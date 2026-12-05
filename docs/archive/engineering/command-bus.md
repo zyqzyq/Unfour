@@ -1,5 +1,7 @@
 # Command Bus
 
+> Archived 2026-07-02. Superseded project guidance. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/engineering/command-bus.md).
+
 The Command Bus is the stable backend contract for manual UI actions and future automated actions.
 
 The reusable Rust entry point is `crates/unfour-command-bus`. Tauri commands

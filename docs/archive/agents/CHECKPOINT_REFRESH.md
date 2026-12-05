@@ -1,5 +1,7 @@
 # Checkpoint Refresh
 
+> Archived 2026-07-02. Superseded project guidance. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/agents/CHECKPOINT_REFRESH.md).
+
 Use this procedure to refresh repository progress documents after several completed task batches or after significant cross-layer changes.
 
 ## Read First

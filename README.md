@@ -258,6 +258,8 @@ the links below are the detailed sources.
 | What shipped, and what is only planned? | [Roadmap](docs/roadmap.md) |
 | Where are the release notes? | [GitHub release notes](https://github.com/zyqzyq/Unfour/releases) |
 | How are releases verified? | [Release verification](docs/testing/release-verification.md), [release checklist](docs/release/release-checklist.md) |
+| Where are the tests and live acceptance scenarios? | [Test layout](docs/testing/testing-layout.md), [feature regressions](docs/testing/integration/README.md), [manual scenarios](docs/testing/manual-test-cases.md) |
+| Where are earlier decisions and raw evidence? | [Documentation archive](docs/archive/README.md) |
 | How is the repository split? | [Package boundaries](docs/architecture/package-boundaries.md), [project structure](docs/architecture/project-structure.md) |
 | How are secrets and local data stored? | [Data storage](docs/architecture/data-storage.md), [security model](docs/architecture/security-model.md) |
 | How do Flow and Workspace exchange work? | [Flow V1](docs/architecture/flow-v1.md), [Workspace bundle](docs/architecture/workspace-bundle.md) |

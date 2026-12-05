@@ -133,5 +133,4 @@ these as passing unless they have been run for the target release:
 - database live checks for any driver path changed since the last verified
   release candidate.
 
-Use `docs/testing/release-verification.md` and
-`docs/testing/manual-test-cases.md` for the active verification matrix.
+Use the [manual scenarios](../testing/manual-test-cases.md) for procedures and the [version record](../testing/release-verification.md) for observed outcomes.

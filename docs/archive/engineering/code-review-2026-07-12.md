@@ -1,5 +1,7 @@
 # Unfour 代码 Review 报告
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/review/code-review-2026-07-12.md).
+
 - 日期：2026-07-12
 - 范围：当前工作区未提交改动 + 架构/安全/规模抽查
 - 模式：**仅 review，未修改任何代码**

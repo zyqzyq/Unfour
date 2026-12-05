@@ -221,6 +221,8 @@ pnpm run test:rust      # cargo test --workspace
 | 已发布什么，哪些只是计划？ | [路线图](docs/roadmap.md) |
 | 发布说明在哪里？ | [GitHub 发布说明](https://github.com/zyqzyq/Unfour/releases) |
 | 如何验证发布？ | [发布验证](docs/testing/release-verification.md)、[发布检查清单](docs/release/release-checklist.md) |
+| 测试在哪，如何做实机验收？ | [测试布局和命令](docs/testing/testing-layout.md)、[功能回归](docs/testing/integration/README.md)、[人工场景库](docs/testing/manual-test-cases.md) |
+| 去哪里查找历史决策和原始证据？ | [文档归档](docs/archive/README.md) |
 | 仓库如何划分？ | [包边界](docs/architecture/package-boundaries.md)、[项目结构](docs/architecture/project-structure.md) |
 | 密钥与本地数据如何存储？ | [数据存储](docs/architecture/data-storage.md)、[安全模型](docs/architecture/security-model.md) |
 | Flow 与工作区交换如何工作？ | [Flow V1](docs/architecture/flow-v1.md)、[工作区包](docs/architecture/workspace-bundle.md) |

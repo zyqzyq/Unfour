@@ -1,5 +1,7 @@
 # 第三轮可维护性重构：API 集合组织与 SSH 任务日志
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/architecture-health-2026-10-13-round-3.md).
+
 ## 基线与优先级
 
 延续 [全仓评估](architecture-health-2026-10-12.md) 和

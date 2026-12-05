@@ -1,5 +1,7 @@
 # Architecture
 
+> Archived 2026-07-02. Superseded project guidance. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/engineering/architecture.md).
+
 Unfour is a local-first Tauri 2 app built around a shared Workspace model. SSH, database, and API workflows reuse the same resource tree, tab system, credential boundary, local activity trail, and future sync model.
 
 ## Runtime Split

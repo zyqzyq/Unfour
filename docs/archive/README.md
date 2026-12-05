@@ -16,4 +16,11 @@ Use the [context map](../agents/START_HERE.md) for current architecture, the [te
 
 The date in an archive notice records the move. Dates, SHAs, test counts and environment descriptions inside the report describe the original work. “Current” and “remaining” in the historical body refer to that checkpoint. For example, a previously successful Windows upgrade and an untested release artifact can both be accurate for their respective builds. Compare the artifact and the scenario before carrying a conclusion forward.
 
+Four bastion reports cite twelve build-local ZIP, executable, hash or QA files
+under `target/` that were absent from the source tree at consolidation. Their
+paths and recorded checksums are retained in the [capability probe](testing/bastion-capability-probe-2026-11-16.md),
+[curl timing](testing/bastion-curl-latency-2026-11-18.md), [TCP task](testing/bastion-task-tcp-2026-11-16.md)
+and [terminal task](testing/bastion-terminal-task-2026-11-17.md) reports. Recovering
+the original downloads requires locating an operator copy with a matching hash.
+
 When archiving, keep the title, verification scope, original outcomes, evidence and limitations. Record why and when the document was retired, link the current owner and keep a path to the original revision. Keep original samples with their hashes. An original local-only output path documents provenance; it supplies no downloadable backup. If moving an attachment outside Git, verify the backup's access and checksum first. For duplicate images, retain the surviving bytes and repoint viewers before removing a redundant copy.

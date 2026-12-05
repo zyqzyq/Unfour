@@ -1,19 +1,11 @@
 # Testing Layout
 
-This document defines where tests live in the Unfour monorepo, what each
-location is for, and how to decide where a new test should go. The goal is to
-keep small unit/component tests close to the source they exercise while giving
-cross-module, business-flow, database, command-bus, and desktop smoke/e2e
-tests a separate, discoverable home.
+Use this map to locate a test or choose a runner. For checks by capability, use
+the [functional regression index](integration/README.md). For native and live
+checks, use the [manual scenarios](manual-test-cases.md). Release-specific
+outcomes belong in [release verification](release-verification.md).
 
-For release-candidate verification, use `docs/testing/release-verification.md`
-and `docs/testing/manual-test-cases.md`. This file explains test placement; it
-does not define release readiness.
-
-The layout is intentionally asymmetric: most tests stay near source, only the
-ones that cross module boundaries move out.
-
-## TL;DR
+## Test locations
 
 | Test kind | Location | Runner | File pattern |
 | --- | --- | --- | --- |
@@ -55,7 +47,7 @@ ones that cross module boundaries move out.
 
 ### `packages/*/src/**/*.test.{ts,tsx}` — unit & component tests
 
-Default location for tests that exercise a single hook, component, model
+Tests under `apps/*/src/` follow the same discovery pattern. This is the default location for tests that exercise a single hook, component, model
 function, or utility in isolation. Dependencies on other packages are mocked
 with `vi.mock`. These tests:
 
@@ -85,13 +77,7 @@ tests:
 - Are picked up by vitest's include pattern
   `packages/*/tests/integration/**/*.test.{ts,tsx}`.
 
-Examples:
-
-- `packages/api-client/tests/integration/collection-flow.test.tsx` — exercises
-  sidebar + tabs + save dialog together.
-- `packages/database/tests/integration/query-roundtrip.test.tsx` — exercises
-  SQL editor + result panel + history hook together with a mocked command
-  layer.
+The [desktop integration tests](../../apps/desktop/tests/integration) provide examples of cross-module refresh and workspace-scoped reads.
 
 ### `packages/*/tests/fixtures/` — test data and mocks
 
@@ -109,10 +95,9 @@ tests:
 - Use `@playwright/test`.
 - Are discovered via `playwright.config.ts` `testDir:
   "./apps/desktop/tests/smoke"`.
-- Should stay small and stable; treat them as a deployment gate, not a
-  feature regression suite.
+- Should stay small and stable; treat them as focused on observable browser behavior. The [smoke suite](../../apps/desktop/tests/smoke) includes feature regressions.
 
-Current files:
+Examples:
 
 - `apps/desktop/tests/smoke/ui-smoke.spec.ts` — app shell renders and module
   switching stays stable.
@@ -155,7 +140,7 @@ the crate's public API as an external consumer would, or that require
 external resources (live DB, OS keychain, real SSH server). Each file is a
 separate crate that can only see the target crate's public API.
 
-Current files:
+Examples:
 
 - `crates/secret-store/tests/os_keychain_release_smoke.rs` — release smoke
   test for the platform credential store. Marked `#[ignore]` because it

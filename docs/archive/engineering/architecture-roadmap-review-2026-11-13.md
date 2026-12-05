@@ -1,6 +1,6 @@
 # Unfour 架构与后续模块评审
 
-> **2026-11-18 归档说明**　以下结论和测试数字记录于 11 月 13 日。随后已实现 SSH Task 派发后结果未知的处理，以及在已登录堡垒机终端上运行 Task 和 API curl。Flow 接入临时堡垒机目标已暂缓。后续状态见[结果处理提交](https://github.com/zyqzyq/Unfour/commit/a6ed0d1ff172f928ad6ecee112d42e6a7ce31291)、[终端复用提交](https://github.com/zyqzyq/Unfour/commit/d9001d20584a84d71d767f008e7b4d84c5862660)和[现场交接记录](../../testing/bastion-offline-handoff.md)。
+> **2026-11-18 归档说明**　以下结论和测试数字记录于 11 月 13 日。随后已实现 SSH Task 派发后结果未知的处理，以及在已登录堡垒机终端上运行 Task 和 API curl。Flow 接入临时堡垒机目标已暂缓。后续状态见[结果处理提交](https://github.com/zyqzyq/Unfour/commit/a6ed0d1ff172f928ad6ecee112d42e6a7ce31291)、[终端复用提交](https://github.com/zyqzyq/Unfour/commit/d9001d20584a84d71d767f008e7b4d84c5862660)和[现场交接记录](../testing/bastion-offline-handoff.md)。
 
 评审基线为 2026-11-13 的本地 `main`，提交 `49f96a43f6cba2aaf52a9f44135d72b9e4bbe880`。近期需求以 [GitHub 总任务 #3](https://github.com/zyqzyq/Unfour/issues/3) 和[现场验收 #7](https://github.com/zyqzyq/Unfour/issues/7) 为准。数据库结果交互、插件、敏感数据同步和系统签名在[路线图](../../roadmap.md)中仍属候选方向。
 
@@ -34,7 +34,7 @@
 
 ## 连接归属和部署顺序
 
-Windows 打包记录已经验证两次独立的临时交互终端。真实网页到 Unfour 的完整链路、重新登录、同一连接的并发与顺序通道、原生 exec 的退出码、SFTP 上传完整性，仍需分别取证。临时终端建立连接后会释放原始启动请求；普通 Task 则在结束时断开自己建立的连接。[打包证据](../../testing/bastion-xshell-url-a2-2026-11-11.md) · [启动请求生命周期](../../../crates/ssh-engine/src/ssh/temporary/native.rs) · [Task 连接清理](../../../crates/ssh-engine/src/task/mod.rs) · [现场验收 #7](https://github.com/zyqzyq/Unfour/issues/7)
+Windows 打包记录已经验证两次独立的临时交互终端。真实网页到 Unfour 的完整链路、重新登录、同一连接的并发与顺序通道、原生 exec 的退出码、SFTP 上传完整性，仍需分别取证。临时终端建立连接后会释放原始启动请求；普通 Task 则在结束时断开自己建立的连接。[打包证据](../testing/bastion-xshell-url-a2-2026-11-11.md) · [启动请求生命周期](../../../crates/ssh-engine/src/ssh/temporary/native.rs) · [Task 连接清理](../../../crates/ssh-engine/src/task/mod.rs) · [现场验收 #7](https://github.com/zyqzyq/Unfour/issues/7)
 
 | #7 的现场结论 | 第二阶段设计决定 |
 | --- | --- |

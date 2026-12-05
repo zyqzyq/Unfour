@@ -42,11 +42,13 @@ Unfour/
     agents/                  AI agent onboarding and execution protocol
     architecture/            package, storage, security, and structure docs
     mcp/                     MCP overview, tool contract, and client setup
-    testing/                 release verification and manual test cases
+    testing/                 test layout, manual cases and release status
+      integration/           repeatable feature and performance checks
+      releases/              version-specific verification evidence
     release/                 release checklist, distribution, signing
     ui/                      active design-system and interaction docs
     user/                    user-facing guide
-    archive/                 historical progress, checkpoint, and task docs
+    archive/                 retired investigations, RC handoffs and design evidence
 ```
 
 ## Frontend Packages

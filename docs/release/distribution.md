@@ -244,7 +244,7 @@ existing Linux updater smoke. See
 The published v0.9.0 AppImage predates this fix and is not rebuilt or replaced.
 Its Ubuntu 20.04 runtime failure and the still-unverified Ubuntu 22.04+
 regression are recorded in
-[release verification](../testing/release-verification.md#linux-appimage-compatibility).
+[release verification](../testing/releases/v0.9.0.md#linux-appimage-compatibility).
 
 ## Microsoft Store
 

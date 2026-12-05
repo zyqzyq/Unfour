@@ -1,5 +1,7 @@
 # ESLint warning cleanup / lint hardening
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/eslint-warning-cleanup.md).
+
 日期：2026-08-30。审计基准为 `zyqzyq/Unfour main` 的
 `7392f741db300174bf2214af2dfd57ca739be5d8`，GitHub main commit 与本地 HEAD 已核对一致。
 工作区起始无未提交改动。最先执行了完整 `pnpm lint`，随后用同一配置的 JSON formatter 保存逐项基线。

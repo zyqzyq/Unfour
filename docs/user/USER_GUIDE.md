@@ -134,7 +134,7 @@ Flow definition sync ships in **v0.12.0**. The user's general manual confirmatio
 and successful release workflows do not establish individual service/device
 scenarios. v0.11.0 keeps Flow outside Cloud Sync; upgrades and cross-device
 acceptance without evidence remain **NOT VERIFIED** in the
-[final verification record](../testing/release-verification.md#v0120-final-release-verification-record).
+[final verification record](../testing/releases/v0.12.0.md).
 
 After remote changes commit locally, already-open API, SSH, Database, Flow and
 variables/environment views refresh saved data, including the workspace switcher.
@@ -356,7 +356,7 @@ references.
 These describe the implemented client contract. The user reports completing
 Flow Sync manual validation. Specific server, device, offline recovery, conflict,
 deletion and upgrade rows without scenario evidence remain **NOT VERIFIED**;
-the [RC checklist](../testing/v0.12.0-rc-checklist.md) records them separately.
+the [RC checklist](../archive/releases/v0.12.0-rc-checklist.md) records them separately.
 
 ## API Client
 

@@ -21,6 +21,9 @@ affected behavior, and validation needs are clear.
 | MCP tool names, schemas, or behavior | [MCP tools](../mcp/tools.md) |
 | Connecting Codex to Unfour MCP | [Codex setup](../mcp/codex-setup.md) |
 | Choosing checks or deciding whether work is complete | [Execution protocol](EXECUTION_PROTOCOL.md) |
+| Using a current feature | [User guide](../user/USER_GUIDE.md) |
+| Finding tests, running a regression or choosing a real environment | [Test layout](../testing/testing-layout.md) and [functional regression checks](../testing/integration/README.md) |
+| Historical decisions, reports and attachments | [Archive index](../archive/README.md) |
 | Release readiness or release claims | [Release verification](../testing/release-verification.md) and [release checklist](../release/release-checklist.md) |
 | Manual coverage for an affected UI, platform, or live service | Relevant cases in [manual tests](../testing/manual-test-cases.md) |
 

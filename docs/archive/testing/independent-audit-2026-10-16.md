@@ -1,5 +1,7 @@
 # Independent global audit — 2026-10-16
 
+> Archived 2026-12-05. Completed investigation. Current reference: [risk-based regression guidance](../../testing/risk-based-test-hardening.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/independent-audit-2026-10-16.md).
+
 ## Follow-up status — 2026-10-19
 
 F-02 and F-03 have now been repaired following the user's explicit authorization. See [the follow-up report](p1-follow-up-2026-10-19.md) for implementation, compatibility, regression evidence and the current recommendation to proceed to release regression. The findings and results below retain the state observed during the original audit.

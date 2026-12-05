@@ -1,10 +1,12 @@
 # Large File Audit
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/architecture/large-file-audit.md).
+
 Updated on **2026-11-07 (Asia/Shanghai)** against the v0.13.0 hardening tree.
 Entry baseline: `48df06828de6a642ca4b195bf56692fd0835e8d8` on `main`;
 previous release: `v0.12.0` (`4883df8dbfaf4d9d69c94ed5bae75c627d146e34`).
 This replaces the stale 2026-07-05 inventory; earlier splits remain in Git history.
-See [verification and audit decisions](../testing/release-hardening-2026-11-07.md).
+See [verification and audit decisions](../releases/release-hardening-2026-11-07.md).
 
 ## Method and baseline
 
@@ -42,14 +44,14 @@ The extracted SQL classifier, SSH authentication and MCP registration definition
 retain their bodies; visibility/import wiring changes only. The existing engine
 facades, CommandBus trait and public exports remain. Authentication, host-key
 identity, timeout policy and per-consumer error messages are preserved.
-See [SSH transport ownership](ssh-transport-boundary.md).
+See [SSH transport ownership](../../architecture/ssh-transport-boundary.md).
 
 ## Remaining priorities
 
 | Area | Current decision | Next useful boundary / risk |
 | --- | --- | --- |
 | MCP `command_bus_adapter.rs` (1158) | Keep the trait implementation and bounded runtime facade | Forwarders are repetitive but splitting one trait impl would need delegation or macros; do not add indirection just for size. Revisit with an actual adapter capability change. |
-| CommandBus `api_commands.rs` (906 at audit baseline) | Split into private responsibility modules on 2026-11-15; see [API CommandBus structure](api-command-bus.md) | Keep the existing transactional orchestration, Activity, outbox, credential, and execution boundaries; the inventory below remains the historical audit snapshot. |
+| CommandBus `api_commands.rs` (906 at audit baseline) | Split into private responsibility modules on 2026-11-15; see [API CommandBus structure](../../architecture/api-command-bus.md) | Keep the existing transactional orchestration, Activity, outbox, credential, and execution boundaries; the inventory below remains the historical audit snapshot. |
 | Database export (820), Postgres (780) | Retain driver/stream ownership | Export cancellation, rollback and cursor disposal need protocol fixtures before changes. Pools are per-operation, not a shared cache. |
 | SSH SFTP (799), session (current count above) | Retain session/generation ownership | Transfer registration and reconnect cleanup have race-sensitive shared state; next split must preserve lock ordering and stale-generation rejection. |
 | HTTP OpenAPI import (823), collection domain (786) | Keep existing service/domain boundary | Parser/collection normalization can be isolated when behavior fixtures establish compatibility; do not remove legacy inputs by assumption. |

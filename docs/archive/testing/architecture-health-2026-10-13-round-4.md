@@ -1,5 +1,7 @@
 # 第四轮可维护性重构：SSH 任务输出生命周期
 
+> Archived 2026-12-05. Completed investigation. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/architecture-health-2026-10-13-round-4.md).
+
 ## 基线和范围选择
 
 延续 [全仓评估](architecture-health-2026-10-12.md) 和

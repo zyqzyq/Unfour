@@ -1,8 +1,7 @@
 # Codex MCP Setup
 
 Use this guide to build and inspect the local Unfour MCP server for development.
-For an installed release, use [`client-setup.md`](client-setup.md), which
-provides the Codex and Cursor configuration entries.
+For an installed release, use the [Codex, Cursor and DeepSeek Harness setup guide](client-setup.md).
 
 ## Build
 
@@ -81,12 +80,14 @@ MCP messages use standard input/output.
 Use the command shown automatically in the app under **Settings → MCP** (the
 "MCP command" value). A Microsoft Store/MSIX release uses the stable
 `unfour-mcp.exe` execution alias. A Standard release uses the absolute path to
-the installed sidecar, and a dev build uses the `target/debug` binary. A dev
-build looks like:
+the installed sidecar. The repository-root Cargo build above normally writes the
+binary to `target/debug`. A custom Cargo target directory changes that path.
+For example, a Windows checkout at `D:\project\Unfour` with Cargo's default
+target directory would use this entry.
 
 ```toml
 [mcp_servers.unfour]
-command = "D:\\project\\Unfour\\apps\\desktop\\target\\debug\\unfour-mcp.exe"
+command = "D:\\project\\Unfour\\target\\debug\\unfour-mcp.exe"
 args = []
 ```
 

@@ -1,5 +1,7 @@
 # Security
 
+> Archived 2026-07-02. Superseded project guidance. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/engineering/security.md).
+
 Unfour handles credentials, remote command execution, database access, and HTTP tokens. The default posture is local-first and least privilege.
 
 ## Sensitive Data

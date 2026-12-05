@@ -1,5 +1,7 @@
 # Project State
 
+> Archived 2026-07-02. Superseded project guidance. Current reference: [current engineering guidance](../../agents/START_HERE.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/agents/PROJECT_STATE.md).
+
 ## Scan Metadata
 
 - **Scanned at:** 2026-06-14 (release readiness smoke verification pass)

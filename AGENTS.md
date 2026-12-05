@@ -44,8 +44,9 @@ Database, and Workspace.
   Use relevant sections for UI work; do not generate a competing design system.
 - Add dependencies only when the task requires them and document the reason.
   Keep changes scoped and preserve uncommitted user work.
-- Current release readiness and verification evidence belong in
-  `docs/release/` and `docs/testing/`; `docs/archive/` is historical context.
+- Find current release status and versioned evidence in the
+  [release verification index](docs/testing/release-verification.md). Find feature checks in the
+  [test layout](docs/testing/testing-layout.md) and past investigations in the [archive](docs/archive/README.md).
   Internal engineering and agent docs do not need translations unless requested.
 
 ## Context entry points

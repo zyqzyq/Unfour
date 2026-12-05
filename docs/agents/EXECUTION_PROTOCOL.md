@@ -48,7 +48,7 @@ remains. Once these conditions are met, stop rather than expanding the task.
 Run commands from the repository root. Use actual scripts in
 [package.json](../../package.json) and the relevant Cargo manifest; placeholders
 below must be replaced with the affected file, directory, or crate name.
-`git diff --check` applies to all edits.
+`git diff --check` applies to all edits. The [test layout](../testing/testing-layout.md) lists the runners and the [feature index](../testing/integration/README.md) links their targeted checks.
 
 | Change | Smallest useful verification; expand when indicated |
 | --- | --- |
