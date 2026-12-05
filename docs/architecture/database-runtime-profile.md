@@ -126,10 +126,20 @@ require their own evidence.
 ## Execution context and exports
 
 Query tabs, Saved SQL and query history retain the connection and optional
-catalog/schema. Legacy rows without a known context use the service default.
-Schema discovery leaves explicit and unknown selections intact. A MySQL script
-records the active catalog per statement after a successful `USE`. These fields
-describe the execution context and do not restrict qualified references.
+catalog/schema. The [SQL context migration](../../crates/local-storage/migrations/20260927000000_core_sql_execution_context.sql)
+backfills the catalog of an existing Saved SQL or history row only when its
+original connection in the same workspace has a `postgres` or `mysql` driver
+and a nonblank configured database name. All other legacy catalogs and all
+legacy schemas remain `NULL`, regardless of SQL text or schema discovery order.
+
+[Query history](../../crates/database-engine/src/database/query_history.rs)
+returns the stored context when listing records. When recording a new entry,
+it keeps an explicit catalog. If the caller omits it, the service uses the
+nonblank database configured on the same workspace's non-SQLite connection
+when available. Otherwise the omitted catalog stays `NULL`. An omitted
+or blank schema stays `NULL`. Schema discovery preserves the tab's selection.
+A successful MySQL `USE` sets the catalog for subsequent statements in that
+script. MySQL queries can still use qualified names in other databases.
 
 Desktop and MCP share the engine's staged single-table export. Rows stream into a
 temporary file beside the destination and replace the destination only on successful

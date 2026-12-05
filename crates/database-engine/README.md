@@ -47,11 +47,14 @@ results include the default catalog, updated after a successful MySQL `USE`, so
 a later history entry reopens against that database. Catalog means the default execution
 database, not a restriction on SQL references: MySQL can use qualified references
 to other databases, while PostgreSQL/openGauss connect to the selected database.
-Missing fields remain accepted for older command clients. The SQL-context
-migration backfills only a nonblank configured database on the owning connection
-in the same workspace; unresolved records and SQLite records remain nullable.
-No SQL-text or server-tree inference is used. Query UI preserves explicit context
-when discovery is unavailable and never chooses the first discovered schema.
+When a caller omits the catalog on a new save or history entry, the service
+uses the configured database of the same workspace's non-SQLite connection if
+available. The [SQL context migration](../../docs/architecture/database-runtime-profile.md#execution-context-and-exports)
+backfills legacy catalogs only from a nonblank database configured on the
+original PostgreSQL or MySQL driver connection in the same workspace.
+Unresolved catalogs and all legacy schemas remain `NULL`. Query UI preserves
+explicit context when discovery is unavailable and never chooses the first
+discovered schema.
 
 Runtime pools/profiles, schema/table inspection, row mutations, export, and
 PostgreSQL/MySQL/SQLite drivers retain their existing modules. openGauss remains

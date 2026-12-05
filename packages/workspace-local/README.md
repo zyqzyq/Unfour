@@ -14,8 +14,9 @@ local interaction state and workspace-list invalidation. No new third-party
 library was introduced. `src/index.ts` retains the transitional workspace-core
 re-export for existing consumers.
 
-See [Workspace bundle V1](../../docs/architecture/workspace-bundle.md) for the
-format and backend boundaries, and [verification](../../docs/architecture/workspace-bundle.md).
+See the [Workspace bundle architecture](../../docs/architecture/workspace-bundle.md)
+for the format and backend boundaries. The [Workspace bundle verification report](../../docs/archive/testing/workspace-bundle.md)
+records the fixtures, commands and observed results.
 
 Checks:
 
