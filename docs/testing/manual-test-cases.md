@@ -1,340 +1,93 @@
-# Manual Test Cases
+# Manual test cases
 
-These manual cases supplement automated tests for release candidates. Record
-`PASS`, `FAIL`, `NOT RUN`, or `NOT VERIFIED` for each relevant platform.
+Use these cases on the exact artifact under review. An RC, extracted executable, browser fixture and installed Standard or Store package each have a different evidence scope. In the [version record][record], identify the case, artifact type, tag or commit, SHA-256, OS/build/architecture, tool or server version, date, actual result and a sanitized evidence link. Use `PASS` or `FAIL` for observed outcomes, `NOT RUN` for an unexecuted check and `NOT VERIFIED` for a claim without sufficient evidence. Include the reason for a gap. Use disposable data, test credentials and authorized services.
 
-> The recorded status below is for the published `v0.9.0` release. `v0.10.0`
-> was published on 2026-09-30; its unrecorded manual regressions remain
-> `NOT VERIFIED`. Do not inherit v0.9.0 results automatically. See the
-> [v0.10.0 final record](release-verification.md#v0100-final-release-verification-record).
+## Windows installation and updater
 
-The v0.10.0 Flow, Collection/Environment exchange, table export,
-openGauss, and SQL/Saved SQL context gates are listed in
-[release verification](release-verification.md#v0100-candidate-scope).
-Their release-level native/manual results remain `NOT VERIFIED`; the scoped
-implementation reports, automated publication, and historical v0.9.6 checks
-do not replace testing of the released artifacts.
-
-## v0.9.0 recorded manual status
-
-These results come from completed real-environment testing and were not inferred
-from automation:
-
-| Area | v0.9.0 status |
-| --- | --- |
-| Windows NSIS install, installed launch, and uninstall | VERIFIED |
-| Windows previous-Stable-to-new-Stable updater journey | VERIFIED |
-| GitHub browser OAuth, Desktop login, `unfour://auth/callback`, and basic account state | VERIFIED |
-| Creem Test checkout, webhook, entitlement, and billing portal | VERIFIED |
-| PostgreSQL and MySQL | VERIFIED |
-| SSH Terminal, SFTP, and SSH Tasks | VERIFIED |
-| macOS arm64 install and run | VERIFIED |
-| macOS x64 install and run | VERIFIED |
-| Real Codex and Cursor MCP clients: start, `initialize`, `tools/list`, `tools/call`, and real Unfour data/tools | VERIFIED |
-
-Historical live multi-device Cloud Sync verification exists, but the v0.9.0
-unified-client multi-device regression remains `NOT VERIFIED`. Single-device
-v0.9.0 coverage can be recorded as part of that same regression rather than as
-a separate large verification task.
-
-Creem Production is not failed and does not require a repeat of the verified
-Test flow. Record Production only after the first successful real checkout ->
-production webhook -> active entitlement -> Desktop account refresh -> Cloud
-Sync entitlement -> billing portal journey.
-
-## Account, Billing, And Cloud Sync
-
-- Complete GitHub browser sign-in and confirm the real Desktop receives the
-  `unfour://auth/callback` and refreshes its basic signed-in account state.
-- In Creem Test, complete checkout, receive the webhook, confirm the entitlement,
-  and open the billing portal.
-- For the first real Creem Production transaction, record the complete checkout,
-  webhook, entitlement, Desktop refresh, Cloud Sync entitlement, and billing
-  portal chain. Until that first flow occurs, keep Production `NOT VERIFIED`.
-- On the v0.9.0 unified client, exercise Cloud Sync on multiple real devices,
-  including push/pull, conflicts, snapshots, and second-device behavior. Record
-  single-device coverage during this regression. Until then, keep the v0.9.0
-  regression `NOT VERIFIED` while retaining the historical live result.
-
-## Workspace
-
-- Launch the app with no existing local database and confirm a default workspace
-  is available.
-- Create a workspace.
-- Switch workspaces.
-- Rename a workspace.
-- Attempt to delete the only/default workspace and confirm the app blocks or
-  explains the restriction.
-- Delete a non-default workspace and confirm local state updates.
-- Change layout state, restart, and confirm layout restores.
-- Resize the API, SSH, and Database sidebars independently, switch modules,
-  restart, and confirm each module restores its own bounded width. Open a
-  legacy layout containing only the former single `sidebarWidth` and confirm
-  it migrates without losing a usable sidebar.
-- Upgrade an existing `v0.2.0` database and confirm Workspace, environment, and
-  variable records remain available.
-- Confirm create/update/delete operations increment revisions and a failed
-  transactional hook rolls back both business data and mutation output.
-- Apply external Workspace/environment changes and confirm active Workspace,
-  active environment, last-opened time, and default Workspace remain local.
-- Start desktop and MCP with the same storage profile and confirm they resolve
-  the same database; confirm `dev`/`test` profiles do not open stable data.
-
-## Anonymous usage telemetry
-
-These checks apply to Stable Desktop builds. Test/dev builds should have
-telemetry network access disabled and should not show the production notice.
-
-- On first entry into the normal workbench, confirm the non-blocking notice
-  explains anonymous usage statistics and offers Learn more and Turn off.
-- Confirm the first send waits through the notice grace period, and turning
-  telemetry off during that period cancels the pending attempt.
-- In `Settings -> Privacy`, turn anonymous usage statistics off and on again;
-  confirm the preference persists and a successful installation sends at most
-  one `app_active` event per UTC day.
-- Inspect a test payload or server-side capture and confirm it contains only
-  the documented allowlisted fields, with no account, workspace, feature-usage,
-  or credential data.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Install, relaunch and remove Standard | Clean user profile, identified NSIS package | Verify checksum, install, open the four modules, quit, relaunch and uninstall. | Installed version and modules render, relaunch restores the workbench and uninstall removes the application. | Windows x64 | [Version record][record] · installer hash, Windows/WebView2 build, launch and removal observations |
+| Upgrade with an active MCP sidecar | Previous Stable installed, disposable workspace and a client holding the sidecar open | Start the installer, follow the in-use prompt, stop the sidecar, finish the upgrade and rediscover tools. Repeat the in-use check during uninstall. | Installer handles the running sidecar, the upgraded client finds its matching binary and prior workspace data is usable. | Windows x64 | [Version record][record] · both versions, dialog and sidecar handshake |
+| Signed Standard updater and rejection | Installed previous Stable, authorized update feed or isolated candidate fixture | Apply a signed update and restart. On a fresh copy exercise an invalid signature. | First installation reaches the expected version. The rejected payload cannot install and the earlier version still launches. | Windows x64 | [Version record][record] · source/destination versions, feed, valid and invalid outcomes separately |
 
 ## API Client
 
-- Create a new request.
-- Add query parameters and headers.
-- Add a JSON body.
-- Use workspace environment variables in URL, headers, query, and body.
-- Send a successful request.
-- Send a request that returns 4xx/5xx.
-- Send a request to an unavailable host and confirm error display.
-- Save a request, reopen it, edit it, and confirm dirty/saved behavior.
-- Duplicate and delete a saved request.
-- Create folders or collections where supported.
-- Import/export a collection and verify secrets are not exported in usable form.
-- Confirm history masks sensitive headers and body fields.
-- Save and reopen pre-request and post-response scripts.
-- Use a pre-request script to change the URL/header and temporary variables;
-  confirm only that send is affected where expected.
-- Read and update the active environment from a script, then confirm the
-  persisted environment and subsequent request resolution.
-- Record passing and failing post-response tests and inspect Tests/Console.
-- Trigger a pre-request error and timeout and confirm the HTTP request is not
-  sent; trigger a post-response error and confirm the response remains visible.
-- Export and re-import scripted requests through OpenAPI and confirm both
-  script definitions survive the round trip.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Request lifecycle and transport errors | Test HTTP endpoint and environment variables | Create and save a request with templated URL, headers, query and JSON body. Reopen, edit, duplicate and delete the copy. Run success, HTTP error and unreachable-host cases. | Dirty state follows edits, substitution reaches the endpoint and transport errors remain distinguishable from HTTP responses. | Desktop | [Version record][record] · masked request, server observation, response and history |
+| Scripts and execution history | Disposable environment with secret sentinels, test endpoint | Have a pre-script change a temporary header and an environment value. Run passing and failing post-tests, pre-script error/timeout and post-script error. Inspect Console, Tests, saved history and diagnostic exports. | Temporary changes stay scoped, explicit environment writes persist, a failed pre-script prevents sending, and a post-script failure retains the response. Sensitive headers, values and diagnostics are redacted. | Desktop | [Version record][record] · sanitized transcript and history snapshot |
+| Collection and environment exchange | Scripted request, nested collection and secret variables | Export selected supported formats, preview then import into a separate workspace. For scripted OpenAPI round-trip check both scripts. Inspect files before sharing any free-form content. | Supported structure and script definitions survive. Structured credentials are redacted and secret variables require a local value. | Desktop | [Version record][record] · source format, redacted export and preview |
 
-## SSH Terminal
+## SSH Terminal, tasks and ZMODEM
 
-Requires a reachable test SSH server. Do not run against production hosts.
-
-- Create a password-auth connection.
-- Create a private-key connection.
-- Verify passphrase credential behavior for encrypted keys when supported by the
-  current SSH key format.
-- Connect and run basic commands.
-- Verify PTY input/output and resize.
-- Use search in terminal output.
-- Use the context menu to copy, paste clipboard text, paste selected text, and
-  select all; confirm disconnected/read-only states disable unsafe paste.
-- Close and reopen a session and confirm history restore when expected.
-- Trigger first-use host-key trust and confirm the fingerprint is shown.
-- Simulate a host-key mismatch and confirm the connection is rejected.
-- Reset trusted fingerprint and reconnect.
-- Test keepalive/reconnect behavior with a controlled disconnect.
-- Copy and export logs and confirm secrets are redacted.
-- Close an active connected session and confirm the warning/confirmation flow.
-- Browse, upload, download, rename, and delete disposable remote files over
-  SFTP, including cancellation and overwrite handling.
-- Run a disposable serial task containing command, upload, and download steps;
-  inspect its transcript and persisted run summary.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Session trust, PTY and recovery | Controlled SSH server, password and encrypted key fixtures, trusted fingerprint | Connect with each auth method, verify initial trust and changed-key rejection, reset trust explicitly. Resize, type, search, copy/paste, disconnect, reconnect and close an active session. | Input/output and resize reach the PTY, mismatch stops the connection, paste follows writable state, close prompts as applicable and exported logs mask credentials. | Desktop with real SSH peer | [Version record][record] · host implementation, trust and reconnect observations |
+| SFTP and serial task rerun | Disposable remote directory and saved multi-step task | Upload/download, compare bytes, rename, cancel and delete test files. Run command/upload/download steps, cancel or fail a run, recall parameters, edit and run again. | Transfers respect overwrite/cancel decisions. Rerun uses the current definition and creates a separate run and log. Sensitive inputs stay masked, missing sources block execution. | Desktop with SSH/SFTP | [Version record][record] · checksums, run IDs and masked transcripts |
+| Bastion terminal curl and task output | Authorized bastion with working real login/handoff, controlled HTTP destination, test hosts with and without PTY support | Send a terminal-curl request on the supported curl baseline, exercise cancellation and regain the prompt. Edit a task input during session refresh, run a progress-producing task, and reopen its log. Repeat on a host declining PTY. | The request uses its selected transport, terminal input ownership is restored, and credentials stay out of logs. Task edits survive refresh, progress and final output belong to the same run and the non-PTY path returns ordinary output. | Windows bastion field setup | [Version record][record] · client/curl version, transport, phase timings, sanitized log |
+| ZMODEM upload and cancellation | Native desktop, writable SSH terminal, known receiver version, disposable files | Use picker and native drop. Send binary and empty files, a Unicode name and an existing protected file. Cancel a large transfer, then use the original shell. Repeat through the customer bastion when available. | Received bytes and filenames match, protected files survive, cancellation releases terminal input, and commands run on the original channel. | Native desktop with receiver, separately on customer bastion | [Version record][record] · receiver version, hashes, skip/cancel and recovery observations |
+| Low-memory operation over RDP | Actual 4 GB Windows host, remote desktop session and representative workspace | Start the packaged app, open and switch modules, use the terminal and exercise the affected interactions; collect CPU, process memory and interaction timings with the machine idle and loaded. | Interactions complete on the measured setup; compare raw timings and process samples to the performance report under matching conditions. | Windows 4 GB over RDP | [Version record][record] · machine/RDP details, trace, native samples and summary |
 
 ## Database
 
-Use disposable local or test databases only.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Connection, context and export | Disposable SQLite file, PostgreSQL and MySQL instances with named catalogs/tables | Test connections independently. Browse tables, select database/schema, run and reopen Saved SQL and history, paginate, review row edit/delete actions, copy TSV, export SQL/CSV/JSON and compare rows/columns. For MySQL exercise a script with `USE`. | Selected catalog/schema reaches execution, export matches the requested structure/data scope, and errors are sanitized. Record each engine/version separately. MariaDB through the MySQL driver has its own observed scope. | Desktop on named engines | [Version record][record] · server versions, selected contexts, sanitized queries and export sample |
+| SQL batch, selection and confirmation | Disposable SQLite/PostgreSQL/MySQL objects and read-only connection | Run All with a TEMP table, transaction, two inserts, SELECT, rollback and count. Run Selected on multiple statements, edit the selection/context during confirmation, then include an intentional failure mid-batch and repeat. | A single confirmed run uses one session, sees two rows then zero, and fresh runs start new sessions. Old approval cannot execute edited SQL. Prefix results remain, failure identifies its statement and the suffix is skipped. | Desktop, each engine | [Version record][record] · exact SQL, confirmations, results/messages and failing ordinal |
+| SQL dialect, Stop and history isolation | Engine-specific test data and a controllable slow statement | Exercise quoted semicolons, PostgreSQL dollar quotes, a SQLite trigger and rejected MySQL client directives. Test RETURNING above the display cap where supported and guarded SELECT INTO. Stop a slow batch and change workspace before completion. | Safety preflight precedes execution; row mutation is independent of display limits. Actual server errors surface. Stop prevents scheduling later statements after the in-flight one returns, and history stays in its original workspace. | Desktop, applicable SQL engines | [Version record][record] · engine/version, read-only and stop outcomes |
+| openGauss compatibility | Authorized openGauss instance via PostgreSQL transport | Test connection and product banner, browse catalogs/schema/columns/keys/indexes, inspect DDL, execute a bounded read and export structure/data. | Metadata, selected context, rows and exported DDL agree with that server. Capture unsupported operations against their actual version. | Desktop with openGauss | [Version record][record] · version/banner, schema and export sample |
+| Redis workbench | Isolated Redis database with typed keys, TTLs and a disposable write-enabled connection | Inspect exact keys including binary keys, scan several pages, browse collections and TTLs. Confirm a supported edit, change the value concurrently and retry from the stale preview. Repeat under read-only configuration. | Browse respects cursor/byte limits, conditional edits reject stale values, TTL follows the selected operation and read-only mode blocks mutation. | Desktop with Redis | [Version record][record] · server version, key types, redacted before/after state |
 
-- Create and test a SQLite connection.
-- Browse schemas/tables.
-- Run a read-only query.
-- Run a query that returns no rows.
-- Run invalid SQL and confirm error detail is useful and sanitized.
-- Run mutation SQL and confirm explicit confirmation is required.
-- Confirm mutation execution works only after confirmation.
-- SQL execution baseline (2026-09-11; use fresh disposable table names):
-  - Run All `CREATE TEMPORARY TABLE batch_tmp(n INT); BEGIN; INSERT INTO
-    batch_tmp VALUES (1),(2); SELECT * FROM batch_tmp; ROLLBACK; SELECT
-    count(*) FROM batch_tmp;`. Confirm once before any execution. The in-batch
-    SELECT sees two rows and the final count is zero on PostgreSQL/MySQL/SQLite.
-    A new run has a new session; no TEMP or session state is promised across runs.
-  - Put valid reads before a duplicate CREATE or invalid statement. Verify the
-    failed statement number and SQL, retained earlier results, and skipped suffix
-    in Results, Messages, and Logs. Repeat the script: legitimate duplicate-object
-    errors must remain errors, not be swallowed or trigger automatic retry.
-  - Run Selected with a multi-statement selection. Verify only the selected
-    SQL is shown before confirmation, and that Run Selected stays disabled when
-    nothing is selected. Run All with a selection still executes the full
-    editor script. Edit the SQL or connection context while awaiting
-    confirmation; the old approval must not apply and must not fall back to
-    another run mode.
-  - Check quoted semicolons/comments, PostgreSQL tagged dollar strings, and a
-    SQLite trigger containing CASE/END and several inner statements. MySQL
-    DELIMITER and executable-comment scripts are explicitly rejected before any
-    execution; they are not supported as client scripts in this baseline.
-  - On PostgreSQL/SQLite, verify INSERT/UPDATE/DELETE RETURNING and WITH followed
-    by UPDATE/DELETE affect every matching row even above the display row cap.
-    On MySQL, unsupported RETURNING syntax must remain a statement-specific server
-    error. Verify SELECT INTO table / INTO OUTFILE requires confirmation and is
-    blocked on a read-only connection, with no SQL LIMIT rewrite.
-  - Stop a script during a slow statement: Run All and Run Selected remain
-    disabled until that statement completes or times out; later statements are
-    skipped, and the actual completed result is retained. Stop does not promise
-    immediate server cancellation or undo committed changes. Open transactions
-    end with the session.
-  - Switch workspace/module while a query is pending. Verify its history remains
-    in the original workspace, returning to the SQL tab shows the pending run,
-    and a late response cannot overwrite a newer execution.
-  - For procedures with multiple result sets, verify only the first set is shown,
-    later sets are not merged into it, and the omission warning is visible.
-- Preview table data with pagination.
-- Enter table editing after the initial preview loads and confirm both edit and
-  delete row actions remain visible.
-- Copy results as TSV and export CSV.
-- Repeat applicable cases for PostgreSQL and MySQL when those drivers are part
-  of the release claim. If a compatible MariaDB server is exercised through the
-  MySQL driver, record it as compatibility-path evidence rather than a separate
-  MariaDB verification matrix.
+## Flow
 
-## MCP
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Branches, joins and references | Two branches with explicit forward edges to one successor, disposable API, SSH and SQL resources | Validate and run each condition, pass typed input/output references to later nodes, then remove a required resource or reference. Inspect the recorded step statuses. | Only the chosen arm runs, the shared successor runs once, skipped steps are identifiable and references preserve the expected types. Invalid resources or missing outputs produce scoped errors. | Desktop and MCP, independently | [Version record][record] · flow revision, path taken, masked step detail |
+| Wait Until timing and errors | Controlled read-only probe with scripted pending/success, failure and transient outcomes | Exercise success and failure predicates, fail-immediately and transient-retry policies, timeout, attempt limit and cancellation during a wait. Compare slow-probe durations and timestamps. | Interval starts after an unsuccessful check. The whole node shares one deadline. Retriable probes follow policy, permanent errors stop, and attempts and elapsed time are recorded. | Desktop and MCP, independently | [Version record][record] · policy, attempt timeline, safe error codes |
+| History, revisions and secrets | Saved Flow with an existing run and a secret sentinel | Open a summary, inspect the full run, modify the definition and inspect the old run again. Try starting from a stale revision, then confirm the reviewed revision. Compare behavior after deleting the definition in a disposable workspace. | Historical snapshots keep their original step settings and masked values. A stale execution cannot silently run a newer revision. MCP can read retained history after definition deletion within the live workspace. | Desktop and MCP | [Version record][record] · run IDs, revisions, summary/detail and redaction |
 
-The real Codex and Cursor client journeys are `VERIFIED` for v0.9.0 and cover
-server start, `initialize`, `tools/list`, `tools/call`, and access to real
-Unfour data/tools. The basic protocol smoke below remains a reusable diagnostic
-and future-regression procedure, not a separate outstanding v0.9.0 item.
+## MCP clients and policy
 
-- Build `unfour-mcp`.
-- Run the initialize and tools/list smoke check from `docs/mcp/codex-setup.md`.
-- Call `unfour.system.health`.
-- Call workspace read tools.
-- Call API list/read tools against saved requests.
-- Create and update one API environment variable with
-  `unfour.api.set_environment_variable`; confirm empty values work, omitted
-  secret/description metadata is preserved on update, and explicit or
-  sensitive-key secrets are masked in the result.
-- Delete an API environment variable by key. In a guarded workspace, confirm
-  the first call returns `CONFIRMATION_REQUIRED`, an exact confirmed retry
-  succeeds, and a missing key returns stable `NOT_FOUND` output.
-- Prepare active `env-dev` and non-active `env-test` values for the same URL
-  variable. Call `unfour.api.send_request` with `environmentId=env-test` for
-  both an ad-hoc request and a saved request; confirm the test URL is used and
-  the Desktop active environment remains `env-dev`.
-- Replay a saved request whose pre-request script changes a header/environment
-  value and whose post-response script records a test/environment value.
-  Confirm both scripts execute and, with `environmentId`, both use the same
-  per-call environment.
-- Pass a missing, deleted, or cross-workspace `environmentId` and confirm the
-  send fails without falling back to the active environment.
-- Call database list/schema/read-only query tools against a disposable test
-  database.
-- Call `unfour.activity.list`.
-- If a test SSH server is available, run an allowlisted diagnostic command.
-- Attempt a forbidden database write and confirm it is rejected.
-- Attempt a forbidden SSH command shape and confirm it is rejected.
-- Inspect returned data for secret masking.
-- On Windows, install under a path containing spaces, configure Cursor from
-  Settings, and confirm the generated `cmd.exe /c` command starts Unfour MCP
-  successfully.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Codex and Cursor discovery | Installed sidecar, real clients, disposable workspace | Configure each client, restart it, initialize, list tools, call health and read a known real workspace object. On Windows include a path containing spaces. | Each client independently launches its intended executable, discovers tools and reads the expected data. | Installed OS for each tested client | [Version record][record] · client/version, distribution and redacted handshake |
+| DSH profile restart and alias | Initialized DSH profiles, known DSH host/client version and installed sidecar | Choose a profile in Settings, configure twice, inspect the backup, restart the selected DSH host, enumerate tools and call health. Exercise a conflicting profile/global patch and test the Store alias separately. | Configuration is repeatable and preserves unrelated content. Conflicts identify their source. On the tested host restart, discovery and the real health call reach the intended sidecar. | DSH host/OS under test; Windows Standard and Store separately | [Version record][record] · host/profile/version, backup checksum, discovery and health |
+| Workspace policy and per-call environment | Disposable dev/guarded/prod-policy workspaces with known resources and two distinct environments | Read a permitted resource. Try a blocked write and a disallowed SSH command, confirm an eligible guarded operation, then change its payload and retry. Set/delete a test variable under permitted policy; send a saved scripted request against an explicit environment and a missing environment. | Denied calls have no effect, confirmation binds to exact inputs, secret responses are masked. Explicit environment applies to both scripts and send, missing/cross-workspace IDs fail, and desktop active selection stays local. | Desktop-supported host with MCP client | [Version record][record] · policy, tool name, masked parameters and stable codes |
 
-The following production-policy journey remains `NOT VERIFIED` for v0.9.0:
+## Workspace and exchange
 
-- In a prod workspace, confirm permitted read-only MCP operations work.
-- Confirm forbidden write operations cannot execute directly.
-- Confirm environment-variable set/delete and scripted saved-request replay
-  cannot execute in prod/read-only policy.
-- Confirm applicable high-risk operations return `CONFIRMATION_REQUIRED`.
-- Confirm `confirmation_text` is bound to the exact payload being authorized.
-- Retry after confirmation and confirm execution follows the current policy.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Lifecycle, layout and migration | Clean and representative historical workspace DBs, isolated profiles | Create/switch/rename/delete workspaces, attempt removal of the only/default workspace, resize each module sidebar, restart and upgrade the historical fixture. Open Desktop and MCP on the same storage profile, then compare isolated profiles. | Workspace guards and module widths persist, legacy records and layout migrate, and each client opens only the intended data. | Desktop and matching sidecar | [Version record][record] · fixture version, profile, visible records and layout |
+| Portable sharing and encrypted restore | Plain V1–V5 fixtures, encrypted backups with supported V2–V5 inner payloads, source secrets and disposable destination | Export with and without collections, inspect the file, preview and import in another workspace. Restore the encrypted fixture with a wrong then correct password. Verify remapped references and API collection order. | Shared export redacts sensitive fields, preview exposes metadata only, failed decryption leaves no partial import, and successful restore preserves supported objects/order. Runtime history and credentials follow the bundle format. | Desktop | [Version record][record] · format/envelope versions, redacted preview and ordered records |
 
-## Installer And Startup
+## Cloud Sync, account and privacy
 
-Download the four `release-candidate-*` Actions artifacts from the exact
-reviewed commit. For each target platform:
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Bound-workspace sync and recovery | Authorized test service/account with entitlement, two devices, bound workspace | Change a supported record offline or signed out, resume under its owner, inspect the other device, resolve a conflict and restore a snapshot. Repeat while paused and check isolation under a second account. | Local intent survives offline/pause, resumes for its owner and reaches the peer. Local active workspace/environment and credentials remain scoped. Record conflict and first-device evidence independently. | Two real desktop devices | [Version record][record] · server/client versions, masked device timeline and final state |
+| Definition-only Flow sync | Two entitled devices with supported resources and a previous-version dataset for upgrade | Save, edit offline on both devices, reconcile a whole-definition conflict, delete and verify tombstone propagation. Inspect backfill after upgrade and compare local run histories. | Definition changes converge under the owning workspace. Runtime inputs, outputs, logs, run history and credentials remain local. | Two real desktop devices and deployed service | [Version record][record] · revisions, conflict resolution, deletion, history isolation |
+| OAuth and billing | Authorized accounts, named Creem environment and a legitimate transaction when exercising Production | Sign in through the browser callback. Follow checkout, webhook, entitlement refresh in Desktop, Cloud Sync availability and billing portal. | Callback returns to the intended installation and the entitlement chain is observable for the selected environment. Record Test and Production as separate journeys. | Browser and installed desktop | [Version record][record] · environment, callback and sanitized entitlement transitions |
+| Telemetry consent and payload | Stable installation, fresh privacy settings and controlled capture | Inspect the first workbench notice, disable sending during the grace period, restart, then re-enable and examine one UTC day's sends. Check dev/test configuration separately. | Choice persists, disabling cancels the pending send, Stable sends at most one allowlisted daily activity event, and dev/test stays disabled. | Desktop | [Version record][record] · channel, settings and allowlisted field names |
 
-Recorded v0.9.0 scope: Windows install/launch/uninstall and real Stable upgrade
-are `VERIFIED`; macOS arm64 and x64 install/run are `VERIFIED`. The v0.9.0 Linux
-AppImage failed on Ubuntu 20.04 (outside the current supported baseline);
-new-artifact Ubuntu 22.04+ runtime regression and real Microsoft Store/MSIX
-journeys remain `NOT VERIFIED`.
+## macOS startup
 
-- Install from the release artifact.
-- Launch the installed app.
-- Confirm the first viewport renders.
-- Switch between API Client, SSH Terminal, and Database modules.
-- Quit and relaunch.
-- Upgrade over a previous release candidate if available.
-- Confirm the installed architecture matches its RC artifact label; test both
-  macOS arm64 and x64 artifacts on appropriate hardware or virtualization.
-- On Windows, keep `unfour-mcp.exe` open through an MCP client during install
-  and uninstall; confirm the NSIS prompt appears and the operation completes
-  after the sidecar is stopped.
-- Uninstall and confirm the app is removed cleanly.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Native installation and launch | Matching DMG and machine/VM for each architecture | Verify checksum, install, launch, switch modules, quit, relaunch and inspect the sidecar. Exercise a previous-Stable upgrade where available. | The workbench renders on the tested architecture, relaunch succeeds, and the installed app discovers the matching sidecar. | macOS arm64 and x64, separately | [Version record][record] · OS/architecture, DMG digest, launch and upgrade observations |
 
 ## Linux AppImage (Experimental)
 
-Linux support is x86_64 (x64) only, AppImage only, and Experimental. Ubuntu
-22.04+ is the current runtime/test baseline. Ubuntu 20.04 is not supported;
-glibc version alone does not establish compatibility with other distributions.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| Ubuntu runtime and desktop integration | Same identified x86_64 AppImage, Ubuntu 22.04 and 24.04 desktop sessions | Make the artifact executable, start it from a terminal, open API/SSH/Database/Flow, quit, relaunch and exercise desktop integration. | First and relaunched windows render. Record terminal/loader output and desktop integration separately on each OS. Other distributions require their own evidence. | Ubuntu 22.04 and 24.04 x64 | [Version record][record] · artifact SHA-256, OS/session, loader output and window |
+| AppImage updater | Runnable previous AppImage and safe signed update feed | Update, restart, check version, then try an invalid signature on an isolated copy. | Valid update launches the target version and invalid bytes cannot replace the runnable installation. | Ubuntu x64 on the measured host | [Version record][record] · source/destination versions, feed, signatures and outcomes |
 
-For v0.9.0, artifact build is `PASS`, but Ubuntu 20.04 runtime is `FAIL` due to
-Ubuntu 24.04-era GLIBC/GLIBCXX requirements from the former `ubuntu-latest`
-release runner. The supplied error evidence is retained in
-[release verification](release-verification.md#linux-appimage-compatibility).
-The Ubuntu 22.04+ regression stays `NOT VERIFIED` until a new artifact is built
-on the pinned `ubuntu-22.04` runner and tested. Do not rebuild or replace the
-published v0.9.0 files; Windows/macOS VERIFIED results remain unchanged.
+## Signing, OS trust and Microsoft Store
 
-Use the same new `release-candidate-x86_64-unknown-linux-gnu` artifact on both
-Ubuntu versions. Record its source commit, Actions run, filename, SHA-256,
-Ubuntu version, architecture (`uname -m`), desktop session, and startup output.
+| Test objective | Prerequisites | Steps | Expected result | Platform | Evidence entry |
+| --- | --- | --- | --- | --- | --- |
+| OS trust and signing | Unmodified installer or DMG, known release digest and clean OS trust state | Verify checksum and signing/notarization state. Open the artifact using its normal download path; record the exact SmartScreen or Gatekeeper prompt and launch outcome. | Observed OS behavior is recorded against the actual signing state. Updater signature verification has its own result. | Windows x64, macOS arm64/x64 | [Version record][record] · digest, signer/notarization details, OS prompt |
+| MSIX installation and Store servicing | Exact Partner Center identity, disposable Windows machine, signed test or delivered Store package | Validate, install, start closed/running-app callbacks, discover the execution alias and call health, exercise Store upgrade, uninstall and coexistence with Standard in both orders. Check the Store submission/publication state separately. | Package identity matches, callbacks and alias target the intended app, updates are Store-managed, and the Standard internal updater stays disabled. Publication requires its own Partner Center evidence. | Windows x64, Store channel | [Version record][record] · package identity/hash, servicing result and submission record |
 
-### Ubuntu 22.04 x64 minimum runtime check
-
-All items below are currently `NOT VERIFIED` for the new artifact:
-
-- Run `chmod +x ./Unfour_X.Y.Z_linux_x64.AppImage` on the actual candidate file.
-- Launch that AppImage from a terminal and retain any loader/GLIBC/GLIBCXX errors.
-- Confirm the first window renders, not merely that a process starts.
-- Open API Client, SSH Terminal, and Database; confirm each module renders.
-- Quit completely, relaunch the same AppImage, and confirm the window renders.
-- Record desktop integration behavior separately; it is not implied by launch.
-
-### Ubuntu 24.04 x64 launch smoke
-
-- Make the same candidate executable, launch it, and confirm the first window
-  renders. Record the result independently; currently `NOT VERIFIED`.
-
-### Linux Standard updater smoke
-
-The `linux-x86_64` signed AppImage is still a formal Standard updater target.
-Currently `NOT VERIFIED`:
-
-- From a runnable earlier AppImage on Ubuntu 22.04 x64, exercise a signed update
-  using an approved test setup; confirm download, installation, restart, and
-  the expected version after relaunch.
-- Record invalid-signature rejection separately; it must not install the
-  rejected artifact.
-- Record source/destination versions and feed context. If a runnable earlier
-  build or safe update feed is unavailable, record the limitation as
-  `NOT VERIFIED`. Do not overwrite v0.9.0 assets or promote stable manifests to
-  create test evidence. No new Release is needed for the startup checks above.
-
-## Signing And Trust Prompts
-
-Apple signing and notarization are not enabled for v0.9.0 and therefore are not
-failed tests. Without a separately recorded Gatekeeper warning/trust result,
-that scoped item remains `NOT VERIFIED`; this does not downgrade the verified
-macOS arm64/x64 install and run results.
-
-- Record whether the artifact is signed.
-- Record the exact OS warning shown for unsigned or unnotarized artifacts.
-- Verify checksums before launch.
-- On macOS, record notarization and Gatekeeper behavior.
-- On Windows, record SmartScreen or certificate trust behavior.
-- On Linux, follow the Experimental x64 AppImage Ubuntu 22.04/24.04 cases above
-  and record launch, desktop integration, and updater behavior independently.
+[record]: release-verification.md

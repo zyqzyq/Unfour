@@ -1,8 +1,10 @@
 # v0.13.0 release hardening — 2026-11-07
 
+> Archived on 2026-12-05 as preparation and scoped RC evidence. The [version record](../../testing/releases/v0.13.0.md) owns final release status.
+
 Historical checkpoint: v0.13.0 subsequently shipped on 2026-11-07 from
 `e9fd2f7189e2569f9710588e5330a6da287e3cc3`. See the
-[final release verification](release-verification.md#v0130-final-release-verification-record).
+[final release verification](../../testing/releases/v0.13.0.md).
 The status, source and test scope below describe this earlier checkpoint;
 publication does not convert its unverified scenarios to PASS.
 
@@ -85,7 +87,7 @@ The new files hold coherent responsibilities, not arbitrary line chunks:
 SQL safety, MCP registration, SSH authentication and SSH supervision.
 The full scan moves from **95 to 93** files over 500 lines, **24 to 22 P0**, with
 **0 Critical / 0 blocking / 0 exceptions** throughout. Existing thresholds and
-exclusions are unchanged. See the [complete inventory](../architecture/large-file-audit.md).
+exclusions are unchanged. See the [complete inventory](../engineering/large-file-audit.md).
 
 ## Reliability regressions
 
@@ -216,7 +218,7 @@ smoke remains a separate manual gate; it must not be reported as executed.
 For Bastion, extend the shared dial boundary, define lifetime ownership of parent
 hops, keep host-key/credentials per hop and test cancellation/partial failure
 before adding persisted routing fields. Full guidance and preserved boundaries
-are in [SSH transport ownership](../architecture/ssh-transport-boundary.md).
+are in [SSH transport ownership](../../architecture/ssh-transport-boundary.md).
 
 Local automated source gates are complete. Release readiness remains conditional
 on the manual/native gates above and subsequent exact-SHA hosted CI/RC.
