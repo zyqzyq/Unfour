@@ -1,5 +1,7 @@
 # Sidebar creation and interaction consistency
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/sidebar-creation-consistency.md).
+
 Date: 2026-10-12.
 
 Reviewed resource creation and sidebar lists in Flow, API collections/request
@@ -20,7 +22,7 @@ The existing design and interaction documents remain the design authority.
 | SSH connection creation scrolled out of view with a long list | Keep the header fixed and scroll the connection tree independently, matching Flow, Database, and Task lists |
 
 The sidebar creation convention is recorded in
-[`interaction-guidelines.md`](../ui/interaction-guidelines.md#trees).
+[`interaction-guidelines.md`](../../ui/interaction-guidelines.md#trees).
 Changes are limited to frontend presentation and selection feedback; no
 dependencies, package ownership, command protocols, persistence, or execution
 policies changed. Empty-state creation calls to action remain available where

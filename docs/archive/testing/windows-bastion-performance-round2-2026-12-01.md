@@ -1,16 +1,18 @@
 # Unfour Windows 堡垒机性能复查 · 2026-12-01
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/windows-bastion-performance-round2-2026-12-01.md).
+
 ## 连续导航的复测结论
 
 静默开发机上，旧版 A 和首轮优化版 B 各完成 384 次热导航。两版的页面呈现机会耗时 P50 都为 12.4 ms，P95 为 20.5 / 20.6 ms。完成一次导航的应用 CPU 时间均值由 **41.44 增至 44.98 ms（+8.55%）**。其中 3.19 CPU ms 来自 WebView2 renderer。第二轮完成后，相对 B 的正式交替复测中，每次导航的应用 CPU 下降 34.8%，首次主题切换由 187.7–197.6 ms 降至 71.4–77.7 ms。真实 4 GB 堡垒机上的 CPU、内存、RDP 显示延迟和流畅度仍待验收。[首轮审计报告](windows-bastion-performance-2026-12-01.md)
 
 ### 版本、负载和计时
 
-A 对应提交 `0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81`，B 对应首轮完成后的实现。两组均在同一台 31.58 GiB、16 逻辑处理器 Windows 开发机以 A1 → B1 → B2 → A2 顺序重新启动应用。原生程序为 debug 构建，WebView2 版本为 158.0.4370.45，使用生产前端资源，视口为 1920 × 1032 CSS px，缩放倍率为 2。每次使用独立应用数据目录与 WebView2 profile。版本身份与第一组文件哈希见归档。[首轮证据清单](artifacts/windows-bastion-performance-2026-12-01/summary.json)
+A 对应提交 `0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81`，B 对应首轮完成后的实现。两组均在同一台 31.58 GiB、16 逻辑处理器 Windows 开发机以 A1 → B1 → B2 → A2 顺序重新启动应用。原生程序为 debug 构建，WebView2 版本为 158.0.4370.45，使用生产前端资源，视口为 1920 × 1032 CSS px，缩放倍率为 2。每次使用独立应用数据目录与 WebView2 profile。版本身份与第一组文件哈希见归档。[首轮证据清单](../../testing/artifacts/windows-bastion-performance-2026-12-01/summary.json)
 
-每轮先完成本机 HTTP 请求，保留 28,590 字节的 JSON 响应与已显示的 Monaco 编辑器，再访问 SSH、Database、Flow。导航测量包含 48 组连续的 API → SSH → Database → Flow，共 192 次点击。SSH 没有已连接会话，Database 和 Flow 处于首页。表中的操作耗时从浏览器收到点击开始，到导航按钮被选中、页面标志可见后的下一次动画帧为止。每轮耗时包含 Playwright 发起及确认操作的间隔，**吞吐量和单次页面耗时是两个指标**。[原生采集脚本](../../scripts/bastion/measure-desktop.mjs)
+每轮先完成本机 HTTP 请求，保留 28,590 字节的 JSON 响应与已显示的 Monaco 编辑器，再访问 SSH、Database、Flow。导航测量包含 48 组连续的 API → SSH → Database → Flow，共 192 次点击。SSH 没有已连接会话，Database 和 Flow 处于首页。表中的操作耗时从浏览器收到点击开始，到导航按钮被选中、页面标志可见后的下一次动画帧为止。每轮耗时包含 Playwright 发起及确认操作的间隔，**吞吐量和单次页面耗时是两个指标**。[原生采集脚本](../../../scripts/bastion/measure-desktop.mjs)
 
-应用 CPU 合并原生主进程和本实例的 WebView2 子进程。每对样本取 Windows 进程 CPU 时间差，除以墙钟差和逻辑处理器数，以整机 100% 为分母。平均值按有效区间长度加权，峰值取场景内 PID 集合稳定的完整区间最大值。DWM 属于整个桌面会话，单列。每次导航的 CPU 毫秒为场景内应用累计 CPU 时间除以 192。首尾跨界样本按覆盖的时长比例分摊。多核并行、渲染和自动化带来的 WebView 工作都可计入，单击的独占成本不能从该值反推。[进程采样器](../../scripts/bastion/sample-desktop-processes.ps1) · [导航分析脚本](../../scripts/bastion/analyze-navigation.mjs)
+应用 CPU 合并原生主进程和本实例的 WebView2 子进程。每对样本取 Windows 进程 CPU 时间差，除以墙钟差和逻辑处理器数，以整机 100% 为分母。平均值按有效区间长度加权，峰值取场景内 PID 集合稳定的完整区间最大值。DWM 属于整个桌面会话，单列。每次导航的 CPU 毫秒为场景内应用累计 CPU 时间除以 192。首尾跨界样本按覆盖的时长比例分摊。多核并行、渲染和自动化带来的 WebView 工作都可计入，单击的独占成本不能从该值反推。[进程采样器](../../../scripts/bastion/sample-desktop-processes.ps1) · [导航分析脚本](../../../scripts/bastion/analyze-navigation.mjs)
 
 ### 首轮四次录制
 
@@ -23,7 +25,7 @@ A 对应提交 `0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81`，B 对应首轮完成
 | B2 | 192 | 13.678 | 14.04 | 17.5 / 24.4 | 71.43 | 6.32% / 9.68% | 11 |
 | A2 | 192 | 7.956 | 24.13 | 13.0 / 20.6 | 46.15 | 6.95% / 8.09% | 6 |
 
-A1 与 A2 运行的是同一个旧版，A2 吞吐量仍达到 A1 的 2.72 倍。B1 的 11.63% 峰值出现于场景开始后 0.16–1.31 秒，WebView2 PID 55728 和 29900 分别贡献应用 CPU 时间的 65.7% 和 27.7%，Unfour 主进程贡献 0.7%。这批记录只有 PID 和每次导航耗时，无法把该峰值对应到具体子进程角色或某一次点击。[首轮原始采样](artifacts/windows-bastion-performance-2026-12-01/native-samples.zip)
+A1 与 A2 运行的是同一个旧版，A2 吞吐量仍达到 A1 的 2.72 倍。B1 的 11.63% 峰值出现于场景开始后 0.16–1.31 秒，WebView2 PID 55728 和 29900 分别贡献应用 CPU 时间的 65.7% 和 27.7%，Unfour 主进程贡献 0.7%。这批记录只有 PID 和每次导航耗时，无法把该峰值对应到具体子进程角色或某一次点击。[首轮原始采样](../../testing/artifacts/windows-bastion-performance-2026-12-01/native-samples.zip)
 
 ### 静默开发机四次录制
 
@@ -60,7 +62,7 @@ $base = '.codex-target-perf-20261201/round2'
 node scripts/bastion/analyze-navigation.mjs "$base/A1.json" "$base/B1.json" "$base/B2.json" "$base/A2.json"
 ```
 
-诊断选项会改变负载。上述两张导航对比表均采用连续点击。`--paced` 在自动化端把相邻点击指令的目标间隔设为 100 ms，实际到达页面的间隔可由 `actualClickGapMs` 复核。`--trace` 在前三组导航及首次主题切换期间录制 Chromium trace 和 CPU profile，还会添加页面时间标记。`--short-setup` 缩短导航前的待机窗口。`--settled-dialog` 等待设置弹窗动画结束再切换主题，`--no-blur` 对该次诊断窗口的遮罩应用取消模糊的样式。各诊断变体带来的开销或变化需在相同条件下比较。[测量选项实现](../../scripts/bastion/measure-desktop.mjs)
+诊断选项会改变负载。上述两张导航对比表均采用连续点击。`--paced` 在自动化端把相邻点击指令的目标间隔设为 100 ms，实际到达页面的间隔可由 `actualClickGapMs` 复核。`--trace` 在前三组导航及首次主题切换期间录制 Chromium trace 和 CPU profile，还会添加页面时间标记。`--short-setup` 缩短导航前的待机窗口。`--settled-dialog` 等待设置弹窗动画结束再切换主题，`--no-blur` 对该次诊断窗口的遮罩应用取消模糊的样式。各诊断变体带来的开销或变化需在相同条件下比较。[测量选项实现](../../../scripts/bastion/measure-desktop.mjs)
 
 ### 连续切页中实际执行的工作
 
@@ -139,7 +141,7 @@ C2 的单个峰值仍达 10.19%，出现在场景开始后的第一个完整区�
 
 ## 原始记录与复现
 
-[各轮计量、构建与原始文件哈希](artifacts/windows-bastion-performance-2026-12-01/round2/summary.json) · [22 次原生采样](artifacts/windows-bastion-performance-2026-12-01/round2/native-samples.zip) · [GPU、导航 trace 与 JS profiles](artifacts/windows-bastion-performance-2026-12-01/round2/interaction-traces.zip) · [主题对照分段](artifacts/windows-bastion-performance-2026-12-01/round2/theme-diagnosis.json) · [最终构建首切分段](artifacts/windows-bastion-performance-2026-12-01/round2/final-theme-trace.json)
+[各轮计量、构建与原始文件哈希](../../testing/artifacts/windows-bastion-performance-2026-12-01/round2/summary.json) · [22 次原生采样](../../testing/artifacts/windows-bastion-performance-2026-12-01/round2/native-samples.zip) · [GPU、导航 trace 与 JS profiles](../../testing/artifacts/windows-bastion-performance-2026-12-01/round2/interaction-traces.zip) · [主题对照分段](../../testing/artifacts/windows-bastion-performance-2026-12-01/round2/theme-diagnosis.json) · [最终构建首切分段](../../testing/artifacts/windows-bastion-performance-2026-12-01/round2/final-theme-trace.json)
 
 原生采样包中的 A1/B1/B2/A2 为本轮重新测量。首轮压缩包保留有编译干扰的历史同名样本。下面的命令使用未占用的输出文件名。每轮使用一个独立进程，debug 程序配同版本生产前端目录，发布程序使用内嵌前端。运行 CPU 基准时停止本机的编译和测试。
 

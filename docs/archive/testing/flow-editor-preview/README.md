@@ -1,5 +1,7 @@
 # Flow 编辑器交互预览
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/flow-editor-preview/README.md).
+
 | 同一场景 | 改前 | 改后 |
 | --- | --- | --- |
 | 分支全图，选中「服务已就绪？」 | [![改前分支](branch-before.png)](branch-before.png) | [![改后分支](branch-after.png)](branch-after.png) |
@@ -31,6 +33,6 @@
 
 ## 验证结果
 
-- Chromium 在 900 × 760 窗口完成失败定位、查看记录、展开 JSON、切回草稿、从不满足出口插入并保存到 r4。新步骤继续指向原失败节点，满足出口仍指向「等待流量稳定」。[窄窗口回归](../../../apps/desktop/tests/smoke/flow-editor-preview.spec.ts)
-- 实际鼠标覆盖两种出口、从长弯线斜穿空白到按钮、进入菜单后选择。键盘覆盖 Tab、Enter、Escape 与焦点回到触发按钮。另验证拖动后整理并刷新，坐标仍然保留。[连线回归](../../../apps/desktop/tests/smoke/flow-canvas.spec.ts) · [布局回归](../../../apps/desktop/tests/smoke/flow-canvas-layout.spec.ts)
+- Chromium 在 900 × 760 窗口完成失败定位、查看记录、展开 JSON、切回草稿、从不满足出口插入并保存到 r4。新步骤继续指向原失败节点，满足出口仍指向「等待流量稳定」。[窄窗口回归](../../../../apps/desktop/tests/smoke/flow-editor-preview.spec.ts)
+- 实际鼠标覆盖两种出口、从长弯线斜穿空白到按钮、进入菜单后选择。键盘覆盖 Tab、Enter、Escape 与焦点回到触发按钮。另验证拖动后整理并刷新，坐标仍然保留。[连线回归](../../../../apps/desktop/tests/smoke/flow-canvas.spec.ts) · [布局回归](../../../../apps/desktop/tests/smoke/flow-canvas-layout.spec.ts)
 - Flow 与浏览器 mock 的 229 项单测通过，桌面 TypeScript、前端构建和大文件检查通过。额外单独对整个 Flow 包运行 `tsc` 会报告 110 条既有诊断，与基线逐项一致。

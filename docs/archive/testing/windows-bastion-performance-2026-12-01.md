@@ -1,5 +1,7 @@
 # Unfour Windows 堡垒机性能审计 · 2026-12-01
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/windows-bastion-performance-2026-12-01.md).
+
 连续切页的 CPU 峰值、首次主题切换的 GPU 时间线和第二轮优化结果见[第二轮复查与回归](windows-bastion-performance-round2-2026-12-01.md)。
 
 基线为 `0f7a7fb97aa7cf53174fc358b54d71d22a4e0b81`（0.15.1），优化版为同一工作树的改动。现场反馈是 4 GB Windows 堡垒机待机 CPU 约 22%、内存约 59%，主题切换和日常操作卡顿。反馈未附采样时长、进程归属、活动会话数或内存指标口径。**真实 4 GB / RDP 的前后差值待实机验收。**
@@ -50,7 +52,7 @@ Windows 10.0.26200，Ryzen 7 7700，16 个逻辑处理器，总物理内存 31.5
 
 常规模块按旧版 A1 → 新版 B1 → 新版 B2 → 旧版 A2 顺序测量，每次重启应用并使用新 profile。相同视口、输入、版本和采样器。开发机同时承担了部分编译/回归任务，桌面合成负载与内存回收时机会变化。每版本两轮、每个静止场景每轮 15 秒，适合交叉检查代码发现；低于一个百分点的小差值不能用于推算现场 CPU 降幅。
 
-汇总文件含各场景样本数、工作集、CPU 与交互分位数，以及两套原生二进制、前端入口和样本文件的 SHA-256。压缩包保留按时间与 PID 的六份原始记录、临时 SSH 专项采样脚本及原生功能回归夹具。常规四轮每个静止场景实际取得 12–13 个样本。[结构化对比](artifacts/windows-bastion-performance-2026-12-01/summary.json) · [原始样本与夹具](artifacts/windows-bastion-performance-2026-12-01/native-samples.zip)
+汇总文件含各场景样本数、工作集、CPU 与交互分位数，以及两套原生二进制、前端入口和样本文件的 SHA-256。压缩包保留按时间与 PID 的六份原始记录、临时 SSH 专项采样脚本及原生功能回归夹具。常规四轮每个静止场景实际取得 12–13 个样本。[结构化对比](../../testing/artifacts/windows-bastion-performance-2026-12-01/summary.json) · [原始样本与夹具](../../testing/artifacts/windows-bastion-performance-2026-12-01/native-samples.zip)
 
 每个进程单元格依次是 **平均 CPU %（前 → 后） / 平均工作集 MiB（前 → 后）**。最后一列为同一时间区间内 Unfour 与本实例 WebView2 的合计 CPU 峰值，DWM 单列。
 

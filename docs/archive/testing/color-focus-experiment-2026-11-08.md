@@ -1,8 +1,10 @@
 # C 与紫色焦点微调对比
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/color-focus-experiment-2026-11-08.md).
+
 > 历史比较记录：后续已采用 C2（C 中性底色＋浅色紫色交互强调；深色保留 C）。
 > 临时 URL 配色切换已移除；以下分支状态、预览方式与结论均保留实验当时语境。
-> 本文和截图用于历史对比，当前规范见[设计系统](../ui/design-system.md)。
+> 本文和截图用于历史对比，当前规范见[设计系统](../../ui/design-system.md)。
 
 日期：2026-11-08。分支：`codex/ui-redesign-experiment`。未提交、未合并。
 
@@ -40,7 +42,7 @@ API 点击 Send 显示相同 200 响应，URL 保持焦点；Database 在 Monaco
 [焦点色计算与源文件哈希](artifacts/color-focus-2026-11-08/focus-contrast.json)。
 
 本轮开始前保存了两个接入文件和所有 184 个已有改动文件的哈希：
-`artifacts/color-focus-2026-11-08/baseline/manifest.json`。
+`docs/testing/artifacts/color-focus-2026-11-08/baseline/manifest.json`。
 该 `baseline/` 目录仅保留为原工作区的本地恢复副本，不纳入 Git 交付。
 旧候选 CSS 与截图未覆盖。
 

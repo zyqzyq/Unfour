@@ -1,5 +1,7 @@
 # UI shortcut and tab-close regression verification
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-shortcuts-tabs-2026-10-29.md).
+
 Date: 2026-10-29 (Asia/Shanghai)
 Base: local `main`, `78830dd3`.
 

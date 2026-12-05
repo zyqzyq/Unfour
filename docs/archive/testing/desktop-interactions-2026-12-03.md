@@ -1,13 +1,15 @@
 # 桌面交互验收 · 2026-12-03
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/desktop-interactions-2026-12-03.md).
+
 在 Windows 上使用 Chromium 操作桌面端 React 界面。Flow 使用录制的运行记录，API 使用分段计时样例，SQL 使用工作区历史 fixture 和浏览器剪贴板。
 
 | 场景 | 验收结果 |
 | --- | --- |
 | Flow 变量 | 两个 API 均提供 `status`。用方向键选择第二个来源，保存后重新打开流程，能定位同一节点。连续查看两层来源再返回，恢复原字段焦点和未保存输入。900px 窗口下可手填长路径。 |
-| Flow 关联 | 从分支和汇合点分别查看，只有直接相连的节点和边高亮。退出后选中项与视口变换一致。键盘切换、拖动、选边和边上插入通过。[深色画布](artifacts/desktop-interactions/flow-relations.png) |
-| Wait Until | 在折叠行直接读出 `pending → pending → ready` 和 `503 → pending → ready`。单行可用 Enter 展开、空格收起。缺失的上游输出和对象内的显式 `null` 分别展示。[运行记录](artifacts/desktop-interactions/wait-attempts.png) |
-| API 耗时 | 两条样例的四个主阶段各合计 1000 ms。第一条输入占 780 ms，第二条远端执行与回传占 880 ms。展开明细可读 ACK 和 curl 时间。已验证直连、零耗时、缺失字段和窄窗口。[远端执行慢的样例](artifacts/desktop-interactions/api-terminal-timing.png) |
+| Flow 关联 | 从分支和汇合点分别查看，只有直接相连的节点和边高亮。退出后选中项与视口变换一致。键盘切换、拖动、选边和边上插入通过。[深色画布](../../testing/artifacts/desktop-interactions/flow-relations.png) |
+| Wait Until | 在折叠行直接读出 `pending → pending → ready` 和 `503 → pending → ready`。单行可用 Enter 展开、空格收起。缺失的上游输出和对象内的显式 `null` 分别展示。[运行记录](../../testing/artifacts/desktop-interactions/wait-attempts.png) |
+| API 耗时 | 两条样例的四个主阶段各合计 1000 ms。第一条输入占 780 ms，第二条远端执行与回传占 880 ms。展开明细可读 ACK 和 curl 时间。已验证直连、零耗时、缺失字段和窄窗口。[远端执行慢的样例](../../testing/artifacts/desktop-interactions/api-terminal-timing.png) |
 | SQL 历史 | 依次展开三条失败记录，复制的错误与原文逐字一致，查询标签保持 1 个。打开第二条后变为 2 个，恢复的 SQL、连接、数据库与 schema 均匹配。 |
 
 ## 复跑 Chromium 验收

@@ -1,12 +1,14 @@
 # Graphite / Jade — independent UI experiment
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/ui/redesign-experiment.md).
+
 **Historical record — C2 adopted.** The redesigned workbench layout was adopted
 with the later C2 palette: neutral surfaces, violet light-mode interaction
 accents, and neutral/periwinkle dark mode. Temporary palette URL switches have
 been removed. This document preserves the original Graphite / Jade proposal
 and its conclusions for comparison; current rules live in
-[design-system.md](design-system.md) and
-[interaction-guidelines.md](interaction-guidelines.md).
+[design-system.md](../../ui/design-system.md) and
+[interaction-guidelines.md](../../ui/interaction-guidelines.md).
 
 This branch implements the independently authorized November 8, 2026 visual
 experiment. It intentionally replaces the previous visual direction for this

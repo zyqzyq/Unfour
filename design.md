@@ -30,14 +30,9 @@ style is fixed. Use this entry for orientation,
 Read the sections affected by the task; a small copy fix does not require a
 full design review. Do not generate a replacement design system from a skill.
 
-Historical UI audit, token, component, layout, and refactor-plan documents live
-under `docs/archive/ui/`. They are preserved for context but are no longer the
-active source of truth.
-
-The November 2026 redesign and palette comparison records in `docs/ui/` and
-`docs/testing/` are also historical evidence. C2 is now the default design;
-the temporary palette URL switches are removed. Use the canonical documents
-below for current rules, not the earlier Graphite / Jade or A–D proposals.
+The [archive](docs/archive/README.md) indexes earlier guidelines and experiments.
+The [C2 adoption record](docs/archive/testing/ui-c2-final-2026-11-08.md) retains
+the comparison screenshots and the decision to remove the temporary palette switches.
 
 ## Document Responsibilities
 

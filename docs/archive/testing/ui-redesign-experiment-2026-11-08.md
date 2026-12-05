@@ -1,9 +1,11 @@
 # Independent UI redesign — verification record
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-redesign-experiment-2026-11-08.md).
+
 **Historical record — C2 adopted.** The workbench redesign was adopted with
 the later C2 palette; temporary palette URL switches are removed. Branch status,
 screenshots, and conclusions below describe their original verification stage.
-Use the [canonical design system](../ui/design-system.md) for current visual
+Use the [canonical design system](../../ui/design-system.md) for current visual
 rules and the final integration record for adoption checks.
 
 Date: November 8, 2026. Branch: `codex/ui-redesign-experiment`.

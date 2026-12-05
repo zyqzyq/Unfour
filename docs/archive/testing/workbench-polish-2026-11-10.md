@@ -1,5 +1,7 @@
 # Workbench polish verification — 2026-11-10
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/workbench-polish-2026-11-10.md).
+
 ## Scope
 
 Unified the resource sidebar and editor into one rounded workspace frame for
@@ -8,7 +10,7 @@ independent widths, collapse behavior, and scrollable lists. Document tabs use
 a shared flat rail; the API method and URL share one address outline.
 
 No backend, persistence, command contracts, dependencies, or security policies
-changed. Visual rules are recorded in [the design system](../ui/design-system.md).
+changed. Visual rules are recorded in [the design system](../../ui/design-system.md).
 
 ## Review and correction
 

@@ -1,5 +1,7 @@
 # Desktop UI/UX round 2 — 2026-10-14
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-ux-audit-2026-10-14.md).
+
 基线 `f611957e`：fetch 后确认与 `origin/main` 一致，工作区干净。沿用[第一轮审计](ui-ux-audit-2026-10-13.md)及既有三份 UI 设计规范，直接在 main 实施。
 
 ## 本轮问题、优先级与收益

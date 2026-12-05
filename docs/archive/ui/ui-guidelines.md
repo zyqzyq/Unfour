@@ -1,5 +1,7 @@
 # UI Guidelines
 
+> Archived 2026-07-02. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/ui/ui-guidelines.md).
+
 ## Product Style
 
 - Lightweight IDE / desktop developer tool.

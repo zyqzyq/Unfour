@@ -1,5 +1,7 @@
 # Scoped UI surface polish — 2026-10-28
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-surface-polish-2026-10-28.md).
+
 Base: local `main` at `d0a97a60` (clean working tree before changes).
 Style: existing Catppuccin Latte / Mocha. No business logic, keyboard bindings,
 data structures, dependencies, density settings, or feature ownership changed.

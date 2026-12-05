@@ -1,8 +1,10 @@
 # C2：中性背景与紫色交互强调
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/color-accent-experiment-2026-11-08.md).
+
 > 已采用 C2 为默认设计；临时 URL 配色切换已移除，原有明暗主题设置保持不变。
 > 以下内容保留本轮比较时的分支状态、预览方式和结论，截图继续用于历史对比。
-> 当前规范见[设计系统](../ui/design-system.md)，最终合入验证另行记录。
+> 当前规范见[设计系统](../../ui/design-system.md)，最终合入验证另行记录。
 
 日期：2026-11-08。分支：`codex/ui-redesign-experiment`。未提交、未合并。
 
@@ -52,7 +54,7 @@ API 实际点击 Send 并展示相同响应；Database 在 Monaco 编辑后 Run 
 [测量结果](artifacts/color-accent-2026-11-08/measurements.json)。
 
 本轮开始前已备份两个接入文件，并记录全部 216 个已有改动文件的哈希，
-保存在 `artifacts/color-accent-2026-11-08/baseline/manifest.json`。
+保存在 `docs/testing/artifacts/color-accent-2026-11-08/baseline/manifest.json`。
 该 `baseline/` 目录仅保留为原工作区的本地恢复副本，不纳入 Git 交付。
 旧配色实现与比较测试已另存为[历史代码快照](artifacts/color-accent-2026-11-08/source-archive/)，
 与原始截图一起保留；当前产品不加载这些实验文件。

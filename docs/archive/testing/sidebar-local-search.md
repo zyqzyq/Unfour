@@ -1,5 +1,7 @@
 # Database and SSH sidebar local search
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/sidebar-local-search.md).
+
 ## Design and scope
 
 Based on local `main` at `c693bf82`. API Collection Tree uses trimmed, case-insensitive

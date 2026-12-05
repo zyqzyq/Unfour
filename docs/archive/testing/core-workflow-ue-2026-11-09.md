@@ -1,5 +1,7 @@
 # 核心工作流 UE 检查与修复 — 2026-11-09
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/core-workflow-ue-2026-11-09.md).
+
 后续收尾状态见 [Flow 离开保护与环境切换一致性](ui-ue-workspace-leave-2026-11-09.md)。下文保留上一轮的原始验证边界和当时未修复项。
 
 本轮完成 **3 项已复现问题的修复**，保留 C2 配色、字体、导航和组件语言。

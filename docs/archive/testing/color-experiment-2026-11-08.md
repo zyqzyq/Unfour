@@ -1,8 +1,10 @@
 # Unfour 配色实验 · 2026-11-08
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/color-experiment-2026-11-08.md).
+
 > 历史比较记录：后续已采用 C2（C 中性底色＋浅色紫色交互强调；深色保留 C）。
 > 临时 URL 配色切换已移除；以下分支状态、预览方式与结论均保留实验当时语境。
-> 本文和截图用于历史对比，当前规范见[设计系统](../ui/design-system.md)。
+> 本文和截图用于历史对比，当前规范见[设计系统](../../ui/design-system.md)。
 
 分支：`codex/ui-redesign-experiment`。所有修改仍未提交、未合并。
 
@@ -63,9 +65,9 @@ pnpm --filter @unfour/desktop dev --host 127.0.0.1 --port 1428
 
 开始配色实验前，已保存全部 133 个改版相关未提交/未跟踪文件及其 SHA-256 清单：
 
-- 完整基线快照：`artifacts/color-experiment-2026-11-08/baseline/working-tree.zip`
-- 文件清单与哈希：`artifacts/color-experiment-2026-11-08/baseline/manifest.json`
-- 相对于 Git HEAD 的基线补丁：`artifacts/color-experiment-2026-11-08/baseline/working-tree.patch`
+- 完整基线快照：`docs/testing/artifacts/color-experiment-2026-11-08/baseline/working-tree.zip`
+- 文件清单与哈希：`docs/testing/artifacts/color-experiment-2026-11-08/baseline/manifest.json`
+- 相对于 Git HEAD 的基线补丁：`docs/testing/artifacts/color-experiment-2026-11-08/baseline/working-tree.patch`
 
 这些 `baseline/` 文件是当前工作区保留的本地恢复副本，已从版本跟踪中排除；
 不属于可从 Git 获取的交付证据。上述相对路径仅供原工作区恢复时定位。

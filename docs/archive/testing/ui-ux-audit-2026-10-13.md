@@ -1,5 +1,7 @@
 # Desktop UI/UX audit — 2026-10-13
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-ux-audit-2026-10-13.md).
+
 基线：`88793e0f`（开始时 fetch 后的最新 `origin/main`），直接在 main 修改。开始时工作区干净。
 
 本轮完成三组优化：全局功能发现、Flow 首次使用状态、MCP 状态恢复。没有新增依赖，没有更改 Rust、CommandBus、MCP 权限、Cloud Sync 协议或业务持久化。

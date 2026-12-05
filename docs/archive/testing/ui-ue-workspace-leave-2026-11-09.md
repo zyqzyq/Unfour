@@ -1,5 +1,7 @@
 # UI/UE 收尾：Flow 离开保护与环境切换一致性 — 2026-11-09
 
+> Archived 2026-12-05. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/testing/ui-ue-workspace-leave-2026-11-09.md).
+
 本轮承接 [核心工作流 UE 检查](core-workflow-ue-2026-11-09.md)，保留 C2 配色、布局、组件及交互语言。
 开始时分支为 `main`，工作区干净；修复阶段未切分支、提交或推送。后续按用户指示完成提交前审核，在 `main` 提交，不推送。没有增加依赖、Rust 命令、数据库结构或草稿持久化。
 

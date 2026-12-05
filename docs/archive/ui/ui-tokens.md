@@ -1,5 +1,7 @@
 # Unfour UI Tokens
 
+> Archived 2026-07-02. Historical design or measurement record. Current reference: [design and desktop regressions](../../testing/integration/desktop-performance.md). [Source at 58787930](https://github.com/zyqzyq/Unfour/blob/587879303b98e8e16b289cf9c8c3464888e8c972/docs/archive/ui/ui-tokens.md).
+
 These tokens are the source of truth for the desktop shell and shared UI
 components. Implement them as CSS custom properties in the app stylesheet and
 consume them through shared components in `packages/ui`.
