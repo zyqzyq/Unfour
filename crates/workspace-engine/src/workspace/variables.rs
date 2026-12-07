@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use sqlx::SqliteConnection;
 use unfour_core::models::{
@@ -7,7 +7,7 @@ use unfour_core::models::{
 };
 use unfour_core::{AppError, AppResult};
 
-use super::{get_workspace_on, WorkspaceService};
+use super::{get_workspace_on, WorkspaceService, WorkspaceVariableResolver};
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct WorkspaceEnvironmentRow {
@@ -19,65 +19,6 @@ pub(crate) struct WorkspaceEnvironmentRow {
     pub updated_at: String,
     pub deleted_at: Option<String>,
     pub revision: i64,
-}
-
-/// Ephemeral values and secret provenance from one SQLite read snapshot.
-/// This is request preparation state, never a new persistence layer.
-pub struct WorkspaceVariableResolver {
-    values: HashMap<String, String>,
-    secrets: Vec<String>,
-}
-
-impl WorkspaceVariableResolver {
-    pub(super) fn from_values(values: HashMap<String, (String, bool)>) -> Self {
-        let secrets = values
-            .iter()
-            .filter(|(key, (value, secret))| {
-                !value.is_empty()
-                    && unfour_core::redaction::is_sensitive_workspace_variable(key, value, *secret)
-            })
-            .map(|(_, (value, _))| value.clone())
-            .collect();
-        Self {
-            values: values
-                .into_iter()
-                .map(|(key, (value, _))| (key, value))
-                .collect(),
-            secrets,
-        }
-    }
-
-    pub fn resolve(&self, input: &str) -> AppResult<String> {
-        resolve_template(input, &self.values)
-    }
-    pub fn secret_values(&self) -> &[String] {
-        &self.secrets
-    }
-    pub fn resolve_json(&self, input: &str) -> AppResult<String> {
-        fn resolve(
-            value: &mut serde_json::Value,
-            resolver: &WorkspaceVariableResolver,
-        ) -> AppResult<()> {
-            match value {
-                serde_json::Value::String(text) => *text = resolver.resolve(text)?,
-                serde_json::Value::Object(fields) => {
-                    for child in fields.values_mut() {
-                        resolve(child, resolver)?;
-                    }
-                }
-                serde_json::Value::Array(items) => {
-                    for child in items {
-                        resolve(child, resolver)?;
-                    }
-                }
-                _ => {}
-            }
-            Ok(())
-        }
-        let mut json = serde_json::from_str(input)?;
-        resolve(&mut json, self)?;
-        Ok(serde_json::to_string(&json)?)
-    }
 }
 
 impl WorkspaceService {
@@ -136,36 +77,9 @@ impl WorkspaceService {
         active_environment_id: Option<&str>,
         overrides: &[KeyValue],
     ) -> AppResult<WorkspaceVariableResolver> {
-        let mut connection = self.db.pool().begin().await?;
-        get_workspace_on(&mut connection, workspace_id, false).await?;
-        let mut values = HashMap::new();
-        for variable in list_variables_on(&mut connection, workspace_id, false)
-            .await?
-            .into_iter()
-            .filter(|variable| variable.is_enabled)
-        {
-            values.insert(variable.key, (variable.value, variable.is_secret));
-        }
-
-        if let Some(environment_id) = active_environment_id.filter(|id| !id.trim().is_empty()) {
-            get_environment_on(&mut connection, workspace_id, environment_id, false).await?;
-            for variable in
-                list_environment_variables_on(&mut connection, workspace_id, environment_id, false)
-                    .await?
-                    .into_iter()
-                    .filter(|variable| variable.is_enabled)
-            {
-                values.insert(variable.key, (variable.value, variable.is_secret));
-            }
-        }
-
-        for variable in overrides.iter().filter(|variable| variable.enabled) {
-            let secret = values.get(&variable.key).is_some_and(|(_, secret)| *secret);
-            values.insert(variable.key.clone(), (variable.value.clone(), secret));
-        }
-
-        connection.rollback().await?;
-        Ok(WorkspaceVariableResolver::from_values(values))
+        let environment_id = active_environment_id.filter(|id| !id.trim().is_empty());
+        let snapshot = self.variable_snapshot(workspace_id, environment_id).await?;
+        Ok(snapshot.resolver_with_overrides(true, overrides))
     }
 }
 
@@ -449,29 +363,4 @@ fn environment_from_row(
         deleted_at: row.deleted_at,
         revision: row.revision,
     }
-}
-
-fn resolve_template(input: &str, values: &HashMap<String, String>) -> AppResult<String> {
-    let mut output = String::with_capacity(input.len());
-    let mut rest = input;
-    while let Some(start) = rest.find("{{") {
-        output.push_str(&rest[..start]);
-        let after_start = &rest[start + 2..];
-        let Some(end) = after_start.find("}}") else {
-            output.push_str(&rest[start..]);
-            rest = "";
-            break;
-        };
-        let key = after_start[..end].trim();
-        if key.is_empty() {
-            output.push_str("{{}}");
-        } else if let Some(value) = values.get(key) {
-            output.push_str(value);
-        } else {
-            return Err(AppError::Validation(format!("unresolved variable: {key}")));
-        }
-        rest = &after_start[end + 2..];
-    }
-    output.push_str(rest);
-    Ok(output)
 }

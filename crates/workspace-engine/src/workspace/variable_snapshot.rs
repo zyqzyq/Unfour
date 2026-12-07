@@ -1,6 +1,9 @@
-use super::variables::{get_environment_on, list_variables_on};
+use super::variables::{active_environment_id_on, get_environment_on, list_variables_on};
 use super::*;
-use unfour_core::models::{WorkspaceEnvironment, WorkspaceVariable};
+use unfour_core::models::{
+    KeyValue, WorkspaceEnvironment, WorkspaceVariable, WorkspaceVariablePreview,
+    WorkspaceVariablePreviewInput,
+};
 
 /// Ephemeral metadata and values from one SQLite read transaction. Never persisted.
 pub struct WorkspaceVariableSnapshot {
@@ -10,28 +13,25 @@ pub struct WorkspaceVariableSnapshot {
 
 impl WorkspaceVariableSnapshot {
     pub fn resolver(&self, include_environment: bool) -> WorkspaceVariableResolver {
-        let mut values = std::collections::HashMap::new();
-        for variable in self.variables.iter().filter(|v| v.is_enabled) {
-            values.insert(
-                variable.key.clone(),
-                (variable.value.clone(), variable.is_secret),
-            );
-        }
-        if include_environment {
-            for variable in self
-                .environment
-                .iter()
-                .flat_map(|env| &env.variables)
-                .filter(|v| v.is_enabled)
-            {
-                values.insert(
-                    variable.key.clone(),
-                    (variable.value.clone(), variable.is_secret),
-                );
-            }
-        }
-        WorkspaceVariableResolver::from_values(values)
+        self.resolver_with_overrides(include_environment, &[])
     }
+
+    pub(super) fn resolver_with_overrides(
+        &self,
+        include_environment: bool,
+        overrides: &[KeyValue],
+    ) -> WorkspaceVariableResolver {
+        WorkspaceVariableResolver::new(
+            &self.variables,
+            self.environment.as_ref().filter(|_| include_environment),
+            overrides,
+        )
+    }
+}
+
+enum EnvironmentSelection<'a> {
+    Explicit(Option<&'a str>),
+    Active,
 }
 
 impl WorkspaceService {
@@ -41,8 +41,43 @@ impl WorkspaceService {
         workspace_id: &str,
         environment_id: Option<&str>,
     ) -> AppResult<WorkspaceVariableSnapshot> {
+        self.read_variable_snapshot(workspace_id, EnvironmentSelection::Explicit(environment_id))
+            .await
+    }
+
+    pub async fn preview_variable(
+        &self,
+        input: WorkspaceVariablePreviewInput,
+    ) -> AppResult<WorkspaceVariablePreview> {
+        // Capture the active environment selection and its values in the same read transaction.
+        let snapshot = self
+            .read_variable_snapshot(&input.workspace_id, EnvironmentSelection::Active)
+            .await?;
+        let mut resolver = snapshot.resolver(true);
+        resolver.overlay_preview_variables(&input.temporary_variables);
+        Ok(resolver.preview(
+            &input.key,
+            input.field_key.as_deref(),
+            input.sensitive_field_key.as_deref(),
+            input.sensitive_field,
+        ))
+    }
+
+    async fn read_variable_snapshot(
+        &self,
+        workspace_id: &str,
+        selection: EnvironmentSelection<'_>,
+    ) -> AppResult<WorkspaceVariableSnapshot> {
         let mut transaction = self.db.pool().begin().await?;
         get_workspace_on(&mut transaction, workspace_id, false).await?;
+        let active_id;
+        let environment_id = match selection {
+            EnvironmentSelection::Active => {
+                active_id = active_environment_id_on(&mut transaction, workspace_id).await?;
+                active_id.as_deref()
+            }
+            EnvironmentSelection::Explicit(id) => id,
+        };
         let variables = list_variables_on(&mut transaction, workspace_id, false).await?;
         let environment = match environment_id {
             Some(id) => Some(get_environment_on(&mut transaction, workspace_id, id, false).await?),

@@ -403,6 +403,7 @@ macro_rules! generate_handlers {
             unfour_app::commands::workspace_variable_update,
             unfour_app::commands::workspace_variable_delete,
             unfour_app::commands::workspace_variables_resolve,
+            unfour_app::commands::workspace_variable_preview,
             unfour_app::commands::workspace_environments_list,
             unfour_app::commands::workspace_environment_create,
             unfour_app::commands::workspace_environment_update,

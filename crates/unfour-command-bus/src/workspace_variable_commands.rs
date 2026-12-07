@@ -1,6 +1,7 @@
 use super::*;
 use crate::transaction::CommandActivity;
 use unfour_core::domain::CommandContext;
+use unfour_core::models::{WorkspaceVariablePreview, WorkspaceVariablePreviewInput};
 
 impl CommandBus {
     pub async fn workspace_environment_import_preview(
@@ -589,6 +590,13 @@ impl CommandBus {
         self.workspace
             .resolve_variables(&workspace_id, active_environment_id.as_deref(), &input)
             .await
+    }
+
+    pub async fn workspace_variable_preview(
+        &self,
+        input: WorkspaceVariablePreviewInput,
+    ) -> AppResult<WorkspaceVariablePreview> {
+        self.workspace.preview_variable(input).await
     }
 
     #[cfg(test)]

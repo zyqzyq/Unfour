@@ -151,6 +151,61 @@ fn default_enabled() -> bool {
     true
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TemporaryVariablePreviewInput {
+    pub key: String,
+    pub enabled: bool,
+    pub empty: bool,
+    pub contains_secret_reference: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceVariablePreviewInput {
+    pub workspace_id: String,
+    pub key: String,
+    pub temporary_variables: Vec<TemporaryVariablePreviewInput>,
+    pub field_key: Option<String>,
+    pub sensitive_field_key: Option<String>,
+    #[serde(default)]
+    pub sensitive_field: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VariableScope {
+    Workspace,
+    Environment,
+    Temporary,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VariableSource {
+    pub source: VariableScope,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub environment_name: Option<String>,
+}
+
+/// The masked variants cannot carry the secret, even across the desktop IPC boundary.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum WorkspaceVariablePreview {
+    Undefined,
+    Value {
+        #[serde(flatten)]
+        origin: VariableSource,
+        value: String,
+    },
+    TemporaryValue {
+        index: usize,
+    },
+    Empty(VariableSource),
+    MaskedSet(VariableSource),
+    MaskedEmpty(VariableSource),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSidebarWidths {

@@ -1,4 +1,85 @@
 use super::*;
+use unfour_core::models::WorkspaceVariablePreviewInput;
+
+#[tokio::test]
+async fn variable_preview_matches_encoded_query_and_authorization_at_loopback_echo() {
+    let bus = test_bus().await;
+    let workspace_id = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let (echo_url, received) = spawn_api_test_server_with_body(|raw| {
+        let target = raw.split_ascii_whitespace().nth(1).unwrap();
+        serde_json::json!({ "target": target }).to_string()
+    });
+    let credential = unfour_core::id::new_id();
+    let environment = create_environment(
+        &bus,
+        &workspace_id,
+        "Echo",
+        vec![
+            ("BASE_URL", echo_url.trim_end_matches("/echo").into()),
+            ("ORDER_ID", "42".into()),
+            ("rowKey", "alias".into()),
+            ("v", credential.clone()),
+        ],
+    )
+    .await;
+    bus.workspace_environment_set_active(workspace_id.clone(), Some(environment.id))
+        .await
+        .unwrap();
+    for (key, field_key, expected) in [
+        (
+            "ORDER_ID",
+            "order",
+            serde_json::json!({"state": "value", "value": "42", "source": "environment", "environmentName": "Echo"}),
+        ),
+        (
+            "v",
+            "Authorization",
+            serde_json::json!({"state": "maskedSet", "source": "environment", "environmentName": "Echo"}),
+        ),
+    ] {
+        let preview = bus
+            .workspace_variable_preview(WorkspaceVariablePreviewInput {
+                workspace_id: workspace_id.clone(),
+                key: key.into(),
+                temporary_variables: vec![],
+                field_key: Some(field_key.into()),
+                sensitive_field: false,
+                sensitive_field_key: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(serde_json::to_value(preview).unwrap(), expected);
+    }
+
+    // The URL and decoded rows are the tabToInput output in variable-tokens.test.ts.
+    let mut input = api_script_test_input(
+        workspace_id,
+        "{{BASE_URL}}/orders/{{ORDER_ID}}/%7B%7BORDER_ID%7D%7D".into(),
+    );
+    let row = |key: &str, value: &str| KeyValue {
+        key: key.into(),
+        value: value.into(),
+        enabled: true,
+    };
+    input.query = vec![
+        row("order", "{{ORDER_ID}}"),
+        row("literal", "%7B%7BORDER_ID%7D%7D"),
+        row("{{rowKey}}", "{{ORDER_ID}}"),
+    ];
+    input.headers = vec![row("Authorization", "Bearer {{v}}")];
+    let response = bus.send_api_request(input).await.unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&response.body).unwrap()["target"],
+        "/orders/42/%7B%7BORDER_ID%7D%7D?order=42&literal=%257B%257BORDER_ID%257D%257D&alias=42"
+    );
+    let wire = received
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert!(wire
+        .lines()
+        .any(|line| line.eq_ignore_ascii_case(&format!("Authorization: Bearer {credential}"))));
+}
 
 async fn create_environment(
     bus: &CommandBus,

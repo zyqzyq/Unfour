@@ -3,7 +3,8 @@ use tauri::State;
 use unfour_core::{
     models::{
         Workspace, WorkspaceEnvironment, WorkspaceEnvironmentVariable, WorkspaceLayout,
-        WorkspaceState, WorkspaceVariable, WorkspaceVariableInput,
+        WorkspaceState, WorkspaceVariable, WorkspaceVariableInput, WorkspaceVariablePreview,
+        WorkspaceVariablePreviewInput,
     },
     AppResult,
 };
@@ -322,6 +323,14 @@ pub async fn workspace_environment_variable_delete(
         .command_bus
         .workspace_environment_variable_delete(workspace_id, environment_id, variable_id)
         .await
+}
+
+#[tauri::command]
+pub async fn workspace_variable_preview(
+    input: WorkspaceVariablePreviewInput,
+    state: State<'_, AppState>,
+) -> AppResult<WorkspaceVariablePreview> {
+    state.command_bus.workspace_variable_preview(input).await
 }
 
 #[tauri::command]

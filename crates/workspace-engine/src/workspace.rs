@@ -8,11 +8,12 @@ mod snapshot;
 mod variable_executor;
 mod variable_expectations;
 mod variable_persistence;
+mod variable_resolver;
 mod variable_secrets;
 mod variable_snapshot;
 mod variables;
+pub use variable_resolver::WorkspaceVariableResolver;
 pub use variable_snapshot::WorkspaceVariableSnapshot;
-pub use variables::WorkspaceVariableResolver;
 
 use chrono::Utc;
 use sqlx::SqliteConnection;

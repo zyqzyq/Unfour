@@ -20,6 +20,7 @@ export function exportEnvironment(workspaceId: string, environmentId: string, fo
   return call<{saved: boolean}>("workspace_environment_export", {workspaceId, environmentId, format});
 }
 import type {
+  KeyValue,
   Workspace,
   WorkspaceEnvironment,
   WorkspaceEnvironmentVariable,
@@ -263,6 +264,46 @@ export function resolveWorkspaceVariables(
     activeEnvironmentId,
     input,
   });
+}
+
+export interface WorkspaceVariablePreviewInput {
+  workspaceId: string;
+  key: string;
+  temporaryVariables: KeyValue[];
+  fieldKey?: string;
+  sensitiveFieldKey?: string;
+  sensitiveField?: boolean;
+}
+
+interface VariablePreviewSource {
+  source: "workspace" | "environment" | "temporary";
+  environmentName?: string;
+}
+
+export type WorkspaceVariablePreview =
+  | { state: "undefined"; source?: never }
+  | (VariablePreviewSource & { state: "value"; value: string })
+  | (VariablePreviewSource & { state: "empty" | "maskedSet" | "maskedEmpty"; value?: never });
+
+export type WorkspaceVariablePreviewWireInput = Omit<WorkspaceVariablePreviewInput, "temporaryVariables"> & {
+  temporaryVariables: { key: string; enabled: boolean; empty: boolean; containsSecretReference: boolean }[];
+};
+
+export type WorkspaceVariablePreviewWireResult = WorkspaceVariablePreview | { state: "temporaryValue"; index: number };
+
+export async function previewWorkspaceVariable(input: WorkspaceVariablePreviewInput): Promise<WorkspaceVariablePreview> {
+  const { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables } = input;
+  const metadata = temporaryVariables.map(({ key, enabled, value }) => ({
+    key, enabled, empty: value === "", containsSecretReference: value.includes("@unfour-secret:"),
+  }));
+  const result = await call<WorkspaceVariablePreviewWireResult>("workspace_variable_preview", {
+    input: { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables: metadata } satisfies WorkspaceVariablePreviewWireInput,
+  });
+  if (result.state !== "temporaryValue") return result;
+  // Only an ordinary winning temporary binding gets an index back from Rust.
+  const local = temporaryVariables[result.index];
+  if (!local?.enabled || local.key !== input.key || local.value.includes("@unfour-secret:")) return { state: "undefined" };
+  return { state: "value", value: local.value, source: "temporary" };
 }
 export interface WorkspaceBundlePreview {
   name: string;

@@ -38,6 +38,8 @@ mod script_diagnostics;
 mod script_rollback;
 #[path = "lib_tests/ssh_activity_completion.rs"]
 mod ssh_activity_completion;
+#[path = "lib_tests/variable_preview.rs"]
+mod variable_preview;
 use unfour_core::models::{
     ApiClientPreferences, ApiCollectionExportFormat, ApiRequestInput, DatabaseConnectionInput,
     ScriptExecutionStatus, SshConnectionInput, WorkspaceVariableInput,
@@ -73,6 +75,12 @@ fn api_script_test_input(workspace_id: String, url: String) -> ApiRequestInput {
 }
 
 fn spawn_api_test_server() -> (String, std::sync::mpsc::Receiver<String>) {
+    spawn_api_test_server_with_body(|_| r#"{"ok":true}"#.to_string())
+}
+
+fn spawn_api_test_server_with_body(
+    response_body: impl FnOnce(&str) -> String + Send + 'static,
+) -> (String, std::sync::mpsc::Receiver<String>) {
     use std::io::{Read, Write};
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test server");
@@ -95,10 +103,9 @@ fn spawn_api_test_server() -> (String, std::sync::mpsc::Receiver<String>) {
                 break;
             }
         }
-        sender
-            .send(String::from_utf8_lossy(&request).into_owned())
-            .expect("capture API request");
-        let body = r#"{"ok":true}"#;
+        let raw = String::from_utf8_lossy(&request).into_owned();
+        let body = response_body(&raw);
+        sender.send(raw).expect("capture API request");
         write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",

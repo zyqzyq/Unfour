@@ -26,6 +26,7 @@ const handlers = new Map<string, (args?: Record<string, unknown>) => unknown>([
   ["workspace_variable_update", variables.updateMockWorkspaceVariable],
   ["workspace_variable_delete", variables.deleteMockWorkspaceVariable],
   ["workspace_variables_resolve", variables.resolveMockWorkspaceVariables],
+  ["workspace_variable_preview", variables.previewMockWorkspaceVariable],
   ["workspace_environments_list", environments.listMockWorkspaceEnvironments],
   ["workspace_environment_create", environments.createMockWorkspaceEnvironment],
   ["workspace_environment_update", environments.updateMockWorkspaceEnvironment],

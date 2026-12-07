@@ -7,6 +7,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 use unfour_command_bus::CommandBus;
+use unfour_core::models::WorkspaceVariablePreviewInput;
 use unfour_local_storage::LocalDb;
 
 struct Mcp {
@@ -128,6 +129,14 @@ async fn independent_mcp_commits_refreshable_clocks_for_child_variables_and_othe
         .await
         .unwrap();
     let mut mcp = Mcp::start(&root);
+    let preview_input = || WorkspaceVariablePreviewInput {
+        workspace_id: ws.clone(),
+        key: "BASE_URL".into(),
+        field_key: None,
+        temporary_variables: vec![],
+        sensitive_field_key: None,
+        sensitive_field: false,
+    };
     let before = clock(&desktop, &ws, "environments").await;
     for value in ["first", "updated"] {
         mcp.call(
@@ -139,6 +148,16 @@ async fn independent_mcp_commits_refreshable_clocks_for_child_variables_and_othe
             .await
             .unwrap();
         assert_eq!(read[0].variables[0].value, value);
+        let preview = desktop
+            .workspace_variable_preview(preview_input())
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(preview).unwrap(),
+            json!({
+                "state": "value", "source": "environment", "environmentName": "Local", "value": value,
+            })
+        );
         assert_eq!(
             read[0].updated_at, environment.updated_at,
             "child mutation must not rely on parent timestamp"
@@ -156,6 +175,14 @@ async fn independent_mcp_commits_refreshable_clocks_for_child_variables_and_othe
         .unwrap()[0]
         .variables
         .is_empty());
+    let preview = desktop
+        .workspace_variable_preview(preview_input())
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(preview).unwrap(),
+        json!({"state":"undefined"})
+    );
     assert_ne!(clock(&desktop, &ws, "environments").await, before);
 
     let collection = mcp.call(
