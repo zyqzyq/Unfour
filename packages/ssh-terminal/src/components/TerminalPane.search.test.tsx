@@ -56,3 +56,12 @@ it("keeps a later Cmd+F focused when an earlier clipboard write settles", async 
   await act(async () => finishWrite());
   expect(search).toHaveFocus();
 });
+
+it("invalidates A's screen-copy menu when a newly connected B becomes active", () => {
+  const view = render(<TerminalPane active session={session} events={[]} />);
+  fireEvent.contextMenu(terminalState.inputElement!);
+  const copy = screen.getByText("ssh.actions.copyScreen");
+  view.rerender(<TerminalPane active session={{ ...session, sessionId: "connected-b" }} events={[]} />);
+  fireEvent.click(copy);
+  expect(clipboardWriteMock).not.toHaveBeenCalled();
+});

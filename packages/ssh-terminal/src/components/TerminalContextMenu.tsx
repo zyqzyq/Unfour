@@ -149,7 +149,7 @@ export function TerminalContextMenu({
       }}>
         <ContextMenuItem
           disabled={!hasSelection || !canWrite || clipboardPending}
-          onSelect={copySelection}
+          onSelect={() => { if (menuEpoch.current === targetEpochRef.current) copySelection(); }}
           shortcut={copyShortcut}
         >
           <Copy size={13} />{t("ssh.actions.copySelection")}
@@ -173,11 +173,11 @@ export function TerminalContextMenu({
           <Search size={13} />{t(searchSeed ? "ssh.actions.findSelection" : "ssh.actions.find")}
         </ContextMenuItem>
         <ContextMenuItem disabled={!canWrite || clipboardPending} onSelect={() => {
-          if (terminalRef.current) copyText(visibleTerminalText(terminalRef.current));
+          if (menuEpoch.current === targetEpochRef.current && terminalRef.current) copyText(visibleTerminalText(terminalRef.current));
         }}>
           <Monitor size={13} />{t("ssh.actions.copyScreen")}
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => terminalRef.current?.selectAll()}>
+        <ContextMenuItem onSelect={() => { if (menuEpoch.current === targetEpochRef.current) terminalRef.current?.selectAll(); }}>
           <Scan size={13} />{t("ssh.actions.selectAll")}
         </ContextMenuItem>
       </ContextMenuContent>

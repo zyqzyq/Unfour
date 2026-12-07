@@ -141,6 +141,15 @@ mockStore.sshCommandHistory.push(
   await expect(tasks).toHaveAttribute("aria-selected", "true");
   await connections.click();
   await expect(connections).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  const search = pane.getByRole("textbox", { name: "Search terminal output" });
+  await expect(search).toBeFocused();
+  await page.evaluate(() => { (window as typeof window & { __sshFixtureInputs: SshFixtureInput[] }).__sshFixtureInputs.length = 0; });
+  await page.keyboard.type("test");
+  await expect(search).toHaveValue("test");
+  await page.keyboard.press("Escape");
+  await expect(input).toBeFocused();
+  expect(await page.evaluate(() => (window as typeof window & { __sshFixtureInputs: SshFixtureInput[] }).__sshFixtureInputs)).toEqual([]);
   const collapseSidebar = page.getByRole("button", { name: "Collapse sidebar", exact: true });
   await collapseSidebar.click();
   const expandSidebar = page.getByRole("button", { name: "Expand sidebar", exact: true });

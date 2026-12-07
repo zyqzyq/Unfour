@@ -380,13 +380,15 @@ export function TerminalPane({
     const focusFrame = window.requestAnimationFrame(() => {
       const shouldFocus = !pendingFocus.signal.aborted && document.activeElement === focusedElement;
       cancelFocus();
-      if (shouldFocus) terminalRef.current?.focus();
+      if (shouldFocus && !focusedElement?.closest(".ssh-terminal-pane input")) {
+        (searchInputRef.current ?? terminalRef.current)?.focus();
+      }
     });
     return () => {
       window.cancelAnimationFrame(focusFrame);
       cancelFocus();
     };
-  }, [active, focusRequest, paintActive]);
+  }, [active, focusRequest, paintActive, searchInputRef]);
 
   // ------------------------------------------------------------------
   // Re-fit on active / session changes

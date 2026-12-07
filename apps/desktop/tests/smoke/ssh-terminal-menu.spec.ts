@@ -54,6 +54,17 @@ for (const theme of ["light", "dark"] as const) {
 
 test("find and copy in the read-only split use the clicked terminal", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const inputs: unknown[] = [];
+  await page.exposeFunction("recordSplitInput", (input: unknown) => inputs.push(input));
+  await page.route("**/browser-mocks/ssh.ts*", async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const inputBranch = 'if (command === "ssh_session_input") {';
+    expect(source).toContain(inputBranch);
+    const body = source.replace("sessionId: crypto.randomUUID()", 'sessionId: "split-primary"')
+      .replace(inputBranch, inputBranch + " window.recordSplitInput(args.input);");
+    await route.fulfill({ response, body });
+  });
   await prepareWorkbenchScene(page, "dark", { sshOutput: "ERROR first\n\x1b[1GERROR second" });
   await page.goto("/");
   await openSshScene(page);
@@ -91,6 +102,10 @@ test("find and copy in the read-only split use the clicked terminal", async ({ p
   await page.getByRole("menuitem", { name: "Copy Current Screen" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/ERROR first\r?\nERROR second/);
   await expect(input).toBeFocused();
+  await page.keyboard.type("readonly");
+  await primary.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("x");
+  await expect.poll(() => inputs).toEqual([{ workspaceId: "mock-workspace", sessionId: "split-primary", data: "x" }]);
 });
 
 test("copy current screen keeps a scrolled viewport and its selection", async ({ page, context }) => {
@@ -117,4 +132,43 @@ test("copy current screen keeps a scrolled viewport and its selection", async ({
   await expect(pane.locator(".xterm-helper-textarea")).toBeFocused();
   await page.keyboard.press("Control+Shift+c");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("entry0");
+});
+
+test("a pending connection activating B invalidates A's open terminal menu", async ({ page }) => {
+  let release!: () => void;
+  const connected = new Promise<void>(resolve => { release = resolve; });
+  let connecting = false;
+  await page.exposeFunction("waitForConnection", () => { connecting = true; return connected; });
+  await prepareWorkbenchScene(page, "light");
+  await page.route("**/browser-mocks/ssh.ts*", async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const original = "export function handleSshMock(";
+    expect(source).toContain(original);
+    await route.fulfill({ response, body: source.replace(original, "function handleOriginalSshMock(") + `
+      export function handleSshMock(command, args) {
+        if (command === "ssh_session_connect") return window.waitForConnection().then(() => handleOriginalSshMock(command, args));
+        return handleOriginalSshMock(command, args);
+      }` });
+  });
+  await page.goto("/");
+  await openSshScene(page);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => sessionStorage.setItem("menu-copy", text);
+  });
+  await page.getByRole("tab", { name: /developer@dev.example.test/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Duplicate \/ Open in New Tab/ }).click();
+  await expect.poll(() => connecting).toBe(true);
+  const pane = page.locator(".ssh-terminal-pane:visible").first();
+  await expect(pane).toContainText("Atlas development server");
+  await openMenu(pane);
+  const copy = page.getByRole("menuitem", { name: "Copy Current Screen" });
+  await expect(copy).toBeVisible();
+  release();
+  await expect(pane).toContainText("Connected to developer@dev.example.test");
+  if (await copy.isVisible()) await copy.click();
+  expect(await page.evaluate(() => sessionStorage.getItem("menu-copy"))).toBeNull();
+  await openMenu(pane);
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("menu-copy"))).toContain("Connected to developer@dev.example.test");
 });
