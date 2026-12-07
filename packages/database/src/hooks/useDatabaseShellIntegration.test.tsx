@@ -2,6 +2,7 @@
 import type { ComponentProps, ReactElement } from "react";
 import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@unfour/ui";
 import { DatabaseSidebar } from "../components/DatabaseSidebar";
 import { DatabaseStatusBar } from "../components/DatabaseStatusBar";
 import type { DatabaseSidebarActions } from "../model/database-page";
@@ -45,6 +46,26 @@ function latestStatus(initialOptions: ReturnType<typeof options>) {
 }
 
 describe("database shell integration", () => {
+  it.each([
+    ["en", "Read-only", "Writes allowed on this device"],
+    ["zh-CN", "只读", "本机已允许写入"],
+  ] as const)("updates the Redis write setting when switching connections (%s)", (locale, readOnly, writable) => {
+    const cache = { workspaceId: "ws", id: "cache", name: "Cache", host: "cache.example.test", port: 6379,
+      username: null, dbIndex: 0, tls: false, revision: 1, hasPassword: false, allowWrites: false };
+    const initial = { ...options(), activeRedis: cache };
+    const hook = renderHook(useDatabaseShellIntegration, { initialProps: initial });
+    const status = () => <I18nProvider initialLocale={locale}>{latestStatus(initial)}</I18nProvider>;
+    const view = render(status());
+    expect(screen.getByText(readOnly)).toBeVisible();
+    hook.rerender({ ...initial, activeRedis: { ...cache, id: "writer", allowWrites: true } });
+    view.rerender(status());
+    expect(screen.getByText(writable)).toBeVisible();
+    expect(screen.queryByText(readOnly)).toBeNull();
+    hook.rerender(initial);
+    view.rerender(status());
+    expect(screen.getByText(readOnly)).toBeVisible();
+  });
+
   it.each([
     { kind: "table", readOnly: false },
     { kind: "table", readOnly: true },

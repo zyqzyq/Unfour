@@ -77,6 +77,7 @@
       "listFailed": "Could not load the workspace's SSH connections."
     },
     "write": {
+      "enabledOnDevice": "Writes allowed on this device",
       "allow": "Allow manual Redis writes on this device",
       "create": "New key",
       "keyActions": "Edit key…",

@@ -77,6 +77,7 @@
       "listFailed": "读取工作区的 SSH 连接失败。"
     },
     "write": {
+      "enabledOnDevice": "本机已允许写入",
       "allow": "允许在此设备上手动写入 Redis",
       "create": "新建键",
       "keyActions": "编辑键…",

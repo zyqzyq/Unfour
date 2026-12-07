@@ -21,7 +21,10 @@ export function DatabaseStatusBar({
   const { t } = useI18n();
   if (redis) return <StatusBar><div className="flex min-w-0 items-center gap-3">
     <span className="truncate">{workspaceName}</span><span className="truncate">{redis.name}</span>
-    <span>DB {redis.dbIndex}</span><StatusBadge tone="neutral">{t("database.fields.readOnly")}</StatusBadge>
+    <span>DB {redis.dbIndex}</span>
+    <StatusBadge tone={redis.allowWrites ? "warning" : "neutral"}>
+      {t(redis.allowWrites ? "redis.write.enabledOnDevice" : "database.fields.readOnly")}
+    </StatusBadge>
   </div>{rightAccessory}</StatusBar>;
   const status: DatabaseConnectionStatus = session?.status ?? "disconnected";
   const message = executing
