@@ -7,7 +7,8 @@ import { Button, Input, useI18n } from "@unfour/ui";
 import { Play, Save, Trash2, Workflow } from "lucide-react";
 import { RunHistory } from "./RunHistory";
 
-export function FlowToolbar({ draft, editor, execution, validation, runTrigger }: {
+export function FlowToolbar({ active, draft, editor, execution, validation, runTrigger }: {
+  active: boolean;
   draft: FlowDefinition; editor: FlowEditor; execution: FlowRuns; validation: FlowPageValidation;
   runTrigger: RefObject<HTMLButtonElement | null>;
 }) {
@@ -44,7 +45,7 @@ export function FlowToolbar({ draft, editor, execution, validation, runTrigger }
       >
         <Play aria-hidden="true" size={14} />{t("flow.run")}
       </Button>
-      <RunHistory key={contextRevision} runs={runs.data ?? []} loading={runs.isPending} failed={runs.isError} disabled={busy || !draft.id} onRetry={() => void runs.refetch()} selected={selectedRun} onSelect={execution.selectRun} onOpenChange={setHistoryOpen} />
+      <RunHistory active={active} key={contextRevision} runs={runs.data ?? []} loading={runs.isPending} failed={runs.isError} disabled={busy || !draft.id} onRetry={() => void runs.refetch()} selected={selectedRun} onSelect={execution.selectRun} onOpenChange={setHistoryOpen} />
       <Button
         variant="ghost"
         disabled={busy || viewingRun || !draft.id}

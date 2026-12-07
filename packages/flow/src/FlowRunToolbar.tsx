@@ -6,7 +6,8 @@ import type { FlowPageValidation } from "./flowPageValidation";
 import { RunDuration, RunStatusBadge, RunTime } from "./RunMetadata";
 import { flowDisplayStatus } from "./runStatus";
 
-export function FlowRunToolbar({ editor, execution, validation, backToEditor }: {
+export function FlowRunToolbar({ active, editor, execution, validation, backToEditor }: {
+  active: boolean;
   editor: FlowEditor; execution: FlowRuns; validation: FlowPageValidation;
   backToEditor: RefObject<HTMLButtonElement | null>;
 }) {
@@ -21,7 +22,7 @@ export function FlowRunToolbar({ editor, execution, validation, backToEditor }: 
       {currentRun ? <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-[var(--u-color-text-muted)]">
         <RunStatusBadge status={flowDisplayStatus(currentRun)} />
         <RunTime value={currentRun.startedAt} />
-        <span title={t("flow.elapsed")}><RunDuration run={currentRun} /></span>
+        <span title={t("flow.elapsed")}><RunDuration active={active} run={currentRun} /></span>
         <span>r{currentRun.definition.revision}</span>
       </div> : <span className="text-xs">{t(runDetail.isError ? "flow.loadFailed" : "flow.loading")}</span>}
       {runDetail.isError && <div role="alert">{t("flow.loadFailed")} <Button size="sm" variant="secondary" onClick={() => void runDetail.refetch()}>{t("flow.retry")}</Button></div>}

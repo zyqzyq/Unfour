@@ -56,18 +56,18 @@ for (const locale of ["en", "zh-CN"] as const) {
     await page.getByRole("button", { name: text.history, exact: true }).click();
     await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-10-14T00:00:00Z"]') }).click();
     await expect(page.getByRole("complementary", { name: text.detail })).toContainText(`${text.recorded}: deleted-env`);
-    await page.screenshot({ animations: "disabled", path: `test-results/flow-environment-history-${locale}.png` });
+    await page.screenshot({ animations: "disabled", path: test.info().outputPath(`flow-environment-history-${locale}.png`) });
     await page.getByRole("button", { name: text.back, exact: true }).click();
 
     await page.getByRole("button", { name: text.run, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: text.run, exact: true });
     await expect(dialog.getByRole("combobox", { name: text.environment, exact: true })).toHaveValue("dev");
     await expect(dialog.getByText(`${text.environment}: Development variables (dev)`, { exact: true })).toBeVisible();
-    await page.screenshot({ animations: "disabled", path: `test-results/flow-environment-default-${locale}.png` });
+    await page.screenshot({ animations: "disabled", path: test.info().outputPath(`flow-environment-default-${locale}.png`) });
     await expect(page.locator("html")).not.toHaveAttribute("data-flow-run-input");
     await dialog.getByRole("combobox", { name: text.environment, exact: true }).selectOption("");
     await expect(dialog.getByText(`${text.environment}: ${text.only}`, { exact: true })).toBeVisible();
-    await page.screenshot({ animations: "disabled", path: `test-results/flow-environment-${locale}.png` });
+    await page.screenshot({ animations: "disabled", path: test.info().outputPath(`flow-environment-${locale}.png`) });
     await dialog.getByRole("button", { name: text.run, exact: true }).click();
     const input = await page.locator("html").getAttribute("data-flow-run-input");
     expect(JSON.parse(input ?? "null")).toMatchObject({ input: { environmentId: null, initiator: "human", confirmEffects: true }, expectedRevision: 3 });

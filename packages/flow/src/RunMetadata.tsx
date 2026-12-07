@@ -11,7 +11,7 @@ export function RunTime({ value }: { value: string }) {
 
 export function RunStatusBadge({ status }: { status: ReturnType<typeof flowDisplayStatus> }) {
   const { t } = useI18n();
-  const failed = ["failed", "timedOut", "interrupted", "outcomeUncertain"].includes(status);
+  const failed = ["validationFailed", "failed", "timedOut", "interrupted", "outcomeUncertain"].includes(status);
   return <StatusBadge className="justify-self-start" tone={failed ? "danger" : status === "succeeded" ? "success" : "neutral"}>{t(`flow.status.${status}`)}</StatusBadge>;
 }
 
@@ -22,17 +22,18 @@ function formatDuration(ms: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }).format(ms / divisor);
 }
 
-export function RunDuration({ run }: { run: FlowRunSummary }) {
+export function RunDuration({ active, run }: { active: boolean; run: FlowRunSummary }) {
   const { locale } = useI18n();
-  if (!run.finishedAt && run.status === "running") return <LiveElapsed startedAt={run.startedAt} durationMs={0} readable />;
+  if (!run.finishedAt && run.status === "running") return <LiveElapsed active={active} startedAt={run.startedAt} durationMs={0} readable />;
   const ms = run.finishedAt ? Date.parse(run.finishedAt) - Date.parse(run.startedAt) : NaN;
   return Number.isFinite(ms) && ms >= 0 ? formatDuration(ms, locale) : "—";
 }
 
-export function LiveElapsed({ startedAt, durationMs, readable = false }: { startedAt: string; durationMs: number; readable?: boolean }) {
+export function LiveElapsed({ active = true, startedAt, durationMs, readable = false }: { active?: boolean; startedAt: string; durationMs: number; readable?: boolean }) {
   const { locale } = useI18n();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!active) return;
     let timer: ReturnType<typeof setInterval>;
     function sync() {
       clearInterval(timer);
@@ -43,7 +44,7 @@ export function LiveElapsed({ startedAt, durationMs, readable = false }: { start
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", sync); };
-  }, []);
+  }, [active]);
   const start = Date.parse(startedAt);
   const elapsed = Number.isFinite(start) ? Math.max(durationMs, now - start, 0) : durationMs;
   return readable ? formatDuration(elapsed, locale) : elapsed;

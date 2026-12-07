@@ -340,7 +340,9 @@ it.each(["en", "zh-CN"] as const)("shows recorded IDs, never current names or ac
   fireEvent.click(screen.getByRole("button", { name: copy[locale].cancel, exact: true }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: locale === "en" ? "Run history" : "运行历史" }));
-  fireEvent.click(await screen.findByRole("button", { name: /2026-10-14T00:00:00Z/ }));
+  const time = await screen.findByText(() => true, { selector: `button time[datetime="${run.startedAt}"]` });
+  expect(time).toHaveTextContent(new Date(run.startedAt).toLocaleString(locale));
+  fireEvent.click(time.closest("button")!);
   const inspector = within(screen.getByRole("complementary", { name: locale === "en" ? "Run detail" : "运行详情" }));
   await inspector.findByText(`${copy[locale].recorded}: ${copy[locale].only}`);
   for (const environmentId of ["dev", "deleted-id", null, undefined]) {

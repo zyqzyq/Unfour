@@ -75,9 +75,14 @@ async function closeRun() {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel", exact: true }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Run", exact: true })).toHaveFocus());
 }
+async function historyEntry(startedAt = run.startedAt) {
+  const time = await screen.findByText(() => true, { selector: `button time[datetime="${startedAt}"]` });
+  return time.closest("button")!;
+}
+
 async function selectHistory() {
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  fireEvent.click(await screen.findByRole("button", { name: /2026-09-14T00:00:00Z/ }));
+  fireEvent.click(await historyEntry());
 }
 
 it("pauses hidden run observers and reconciles completion on re-entry", async () => {
@@ -373,7 +378,7 @@ it("shows persisted latest result, error, attempts and next check", async () => 
   fireEvent.click(await screen.findByText("Release"));
   await selectHistory();
   fireEvent.click(screen.getByText("Wait", { selector: ".truncate" }));
-  expect(await screen.findByText(/Next check/)).toHaveTextContent("2026-09-14T00:00:02Z");
+  expect((await screen.findByText(/Next check/)).querySelector("time")).toHaveAttribute("datetime", "2026-09-14T00:00:02Z");
   expect(screen.getByText("Latest result")).toBeInTheDocument();
   expect(screen.getByText(/Latest error/)).toBeInTheDocument();
   expect(screen.getByText(/1 attempts/)).toBeInTheDocument();
@@ -581,14 +586,20 @@ it.each(["different revision", "unsaved changes"])("clears canvas highlights but
 });
 
 it("lists history status, time and duration with an empty state", async () => {
-  vi.mocked(commands.listFlowRuns).mockResolvedValue([summary({ ...run, status: "succeeded", finishedAt: "2026-09-14T00:00:02Z" })]);
+  const invalid = { ...run, status: "validationFailed" as const, finishedAt: "2026-09-14T00:00:02Z" };
+  vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(invalid)]);
+  vi.mocked(commands.getFlowRun).mockResolvedValue(invalid);
   mount();
   fireEvent.click(await screen.findByText("Release"));
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  const entry = await screen.findByRole("button", { name: /2026-09-14T00:00:00Z/ });
-  expect(entry).toHaveTextContent("Succeeded");
-  expect(entry).toHaveTextContent("2000 ms");
+  const entry = await historyEntry();
+  expect(within(entry).getByText("Validation failed").parentElement).toHaveClass("text-[var(--u-color-danger)]");
+  expect(entry.querySelector("time")).toHaveTextContent(new Date(run.startedAt).toLocaleString("en"));
+  expect(within(entry).getByTitle("Elapsed")).toHaveTextContent("2 sec");
   fireEvent.click(entry);
+  const toolbar = (await screen.findByText("Viewing run")).parentElement!;
+  expect(await within(toolbar).findByText("Validation failed")).toBeVisible();
+  expect(within(toolbar).getByText("Validation failed").parentElement).toHaveClass("text-[var(--u-color-danger)]");
   expect(screen.queryByRole("dialog", { name: "Run history" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back to editor" }));
   vi.mocked(commands.listFlowRuns).mockResolvedValue([]);
@@ -677,7 +688,7 @@ it("distinguishes unknown outcomes from failures in history without loading snap
   };
   vi.mocked(commands.listFlowRuns).mockResolvedValue([
     { ...summary(recorded), outcomeUncertain: true },
-    { ...summary(recorded), id: "ordinary-failure" },
+    { ...summary(recorded), id: "ordinary-failure", startedAt: "2026-09-13T00:00:00Z" },
   ]);
   let resolveDetail!: (value: commands.FlowRun) => void;
   vi.mocked(commands.getFlowRun).mockImplementation(() => new Promise((resolve) => { resolveDetail = resolve; }));
@@ -686,8 +697,9 @@ it("distinguishes unknown outcomes from failures in history without loading snap
   expect(commands.listFlowRuns).not.toHaveBeenCalled();
   expect(commands.getFlowRun).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  const entry = await screen.findByRole("button", { name: /Outcome unknown ·/ });
-  expect(screen.getByRole("button", { name: /Failed ·/ })).toBeVisible();
+  const entry = await historyEntry();
+  expect(within(entry).getByText("Outcome unknown")).toBeVisible();
+  expect(within(await historyEntry("2026-09-13T00:00:00Z")).getByText("Failed")).toBeVisible();
   expect(commands.listFlowRuns).toHaveBeenCalledTimes(1);
   expect(commands.getFlowRun).not.toHaveBeenCalled();
   fireEvent.click(entry);
@@ -697,7 +709,7 @@ it("distinguishes unknown outcomes from failures in history without loading snap
   fireEvent.click(await screen.findByRole("button", { name: "Locate: Wait · Outcome unknown" }));
   expect(document.querySelector('.flow-canvas-node[data-status="outcomeUncertain"]')).toHaveTextContent("Outcome unknown");
   const inspector = within(screen.getByRole("complementary", { name: "Run detail" }));
-  expect(inspector.getByText("Outcome unknown", { selector: "strong" })).toBeVisible();
+  expect(inspector.getByText("Outcome unknown", { exact: true, selector: "span" })).toBeVisible();
   expect(inspector.getByText(/Outcome unknown/, { selector: "summary" })).toBeVisible();
 });
 
@@ -706,8 +718,9 @@ it("refreshes open running summaries to completed without fetching detail", asyn
   mount();
   fireEvent.click(await screen.findByText("Release"));
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  expect(await screen.findByRole("button", { name: /Running.*2026-09-14/ })).toBeVisible();
-  expect(await screen.findByRole("button", { name: /Succeeded.*2000 ms/ })).toBeVisible();
+  expect(await within(await historyEntry()).findByText("Running")).toBeVisible();
+  expect(await within(await historyEntry()).findByText("Succeeded")).toBeVisible();
+  expect(within(await historyEntry()).getByTitle("Elapsed")).toHaveTextContent("2 sec");
   expect(commands.getFlowRun).not.toHaveBeenCalled();
 });
 
@@ -725,7 +738,8 @@ it("refreshes a newly completed run in history and stops showing cancellation", 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel run" })).not.toBeInTheDocument());
   expect(commands.listFlowRuns).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  expect(await screen.findByRole("button", { name: /Succeeded.*2000 ms/ })).toBeVisible();
+  expect(await within(await historyEntry()).findByText("Succeeded")).toBeVisible();
+  expect(within(await historyEntry()).getByTitle("Elapsed")).toHaveTextContent("2 sec");
 });
 
 
@@ -1004,7 +1018,8 @@ it("holds selection during cancellation and refreshes detail and history when it
   expect(client.getQueryData(["flow-run", "ws", "run-1"])).toEqual(cancelled);
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["flow-runs", "ws", "flow-1"] });
   fireEvent.click(screen.getByRole("button", { name: "Run history" }));
-  expect(await screen.findByRole("button", { name: /Interrupted.*2000 ms/ })).toBeVisible();
+  expect(await within(await historyEntry()).findByText("Interrupted")).toBeVisible();
+  expect(within(await historyEntry()).getByTitle("Elapsed")).toHaveTextContent("2 sec");
 });
 
 it("does not restore an old run when its detail resolves after switching Flow", async () => {

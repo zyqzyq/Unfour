@@ -5,7 +5,8 @@ import { History } from "lucide-react";
 import { RunDuration, RunStatusBadge, RunTime } from "./RunMetadata";
 import { flowDisplayStatus } from "./runStatus";
 
-export function RunHistory({ runs, loading, failed, disabled, selected, onSelect, onOpenChange, onRetry }: {
+export function RunHistory({ active, runs, loading, failed, disabled, selected, onSelect, onOpenChange, onRetry }: {
+  active: boolean;
   runs: FlowRunSummary[]; loading: boolean; failed: boolean; disabled: boolean;
   selected: string | null; onSelect: (id: string) => void; onOpenChange: (open: boolean) => void;
   onRetry: () => void;
@@ -25,7 +26,7 @@ export function RunHistory({ runs, loading, failed, disabled, selected, onSelect
           onClick={() => { onSelect(run.id); setOpen(false); onOpenChange(false); }}>
           <RunStatusBadge status={flowDisplayStatus(run)} />
           <RunTime value={run.startedAt} />
-          <span className="text-[var(--u-color-text-muted)]" title={t("flow.elapsed")}><RunDuration run={run} /></span>
+          <span className="text-[var(--u-color-text-muted)]" title={t("flow.elapsed")}><RunDuration active={active} run={run} /></span>
         </Button>
       ))}
     </PopoverContent>

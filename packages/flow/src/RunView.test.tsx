@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { I18nProvider } from "@unfour/ui";
+import { RunDuration } from "./RunMetadata";
 import { RunView } from "./RunView";
 import type { FlowAttempt, FlowRun, FlowStep } from "@unfour/command-client";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -13,6 +14,35 @@ const probe: FlowStep = {
   successWhen: { left: { $ref: "/probe/state" }, op: "eq", right: "ready" },
   intervalStrategy: "fixed", probeErrorPolicy: "retryTransientErrors",
 };
+
+it("runs the elapsed clock only while Flow and the window are visible, until completion", () => {
+  vi.useFakeTimers();
+  const startedAt = "2026-09-20T00:00:00Z";
+  vi.setSystemTime(new Date(startedAt));
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const view = (active: boolean, finishedAt: string | null = null) => <I18nProvider initialLocale="en">
+    <RunDuration active={active} run={{ id: "r", flowId: "f", startedAt, finishedAt, status: finishedAt ? "succeeded" : "running" }} />
+  </I18nProvider>;
+  try {
+    const { container, rerender } = render(view(true));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(container).toHaveTextContent("1 sec");
+    rerender(view(false));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(container).toHaveTextContent("1 sec");
+    visibility.mockReturnValue("hidden");
+    rerender(view(true));
+    expect(vi.getTimerCount()).toBe(0);
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(container).toHaveTextContent("4 sec");
+    rerender(view(true, "2026-09-20T00:00:03Z"));
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(container).toHaveTextContent("3 sec");
+  } finally { visibility.mockRestore(); }
+});
 
 it("retains the last result and error while a new check is in flight, with live elapsed time", () => {
   vi.useFakeTimers();

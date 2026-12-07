@@ -87,9 +87,9 @@ function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange,
   const validation = getFlowPageValidation(draft, editor, data);
   return (
     <div className="flow-page flex h-full min-h-0 min-w-0 flex-col text-[13px]">
-      <FlowToolbar draft={draft} editor={editor} execution={execution} validation={validation} runTrigger={runTrigger} />
+      <FlowToolbar active={active} draft={draft} editor={editor} execution={execution} validation={validation} runTrigger={runTrigger} />
       <FlowProblems draft={draft} editor={editor} execution={execution} validation={validation} resourcesQuery={data.resourcesQuery} />
-      <FlowRunToolbar editor={editor} execution={execution} validation={validation} backToEditor={backToEditor} />
+      <FlowRunToolbar active={active} editor={editor} execution={execution} validation={validation} backToEditor={backToEditor} />
       <div className="flow-workbench flex min-h-0 flex-1 overflow-hidden">
         <FlowCanvas resources={data.resources} key={editor.contextRevision} definition={draft} disabled={busy} readOnly={execution.viewingRun} selected={editor.selectedNode} onSelect={editor.setSelectedNode} onEditStep={execution.editStep} onRemove={editor.setRemovingNode} run={execution.viewingRun ? execution.projection : undefined} onChange={editor.update} />
         <FlowInspector active={active} draft={draft} editor={editor} execution={execution} validation={validation} resources={data.resources} />

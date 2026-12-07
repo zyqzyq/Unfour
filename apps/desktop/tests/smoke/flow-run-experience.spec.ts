@@ -37,7 +37,7 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
   await dialog.getByLabel("credential", { exact: true }).fill("fixture-secret");
   await expect(dialog.getByLabel("credential", { exact: true })).toHaveAttribute("type", "password");
   await expect(dialog.getByLabel("Input preview (masked)")).not.toContainText("fixture-secret");
-  await page.screenshot({ animations: "disabled", path: "test-results/flow-run-dialog.png" });
+  await page.screenshot({ animations: "disabled", path: test.info().outputPath("flow-run-dialog.png") });
   await dialog.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByText("Viewing run", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back to editor" })).toBeFocused();
@@ -51,14 +51,14 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
   const canvas = await page.getByLabel("Flow Canvas", { exact: true }).boundingBox();
   const detail = await inspector.boundingBox();
   expect(canvas && detail && detail.x >= canvas.x + canvas.width - 1).toBeTruthy();
-  await page.screenshot({ animations: "disabled", path: "test-results/flow-run-inspector.png" });
+  await page.screenshot({ animations: "disabled", path: test.info().outputPath("flow-run-inspector.png") });
   await page.getByRole("button", { name: "Back to editor" }).click();
   await expect(page.getByLabel("Step name", { exact: true })).toBeVisible();
   await expect(page.locator(".flow-canvas-node[data-status]")).toHaveCount(0);
   await page.getByRole("button", { name: "Run history" }).click();
   const history = page.getByRole("dialog", { name: "Run history" });
   await expect(history).toContainText("1 sec");
-  await page.screenshot({ animations: "disabled", path: "test-results/flow-run-history.png" });
+  await page.screenshot({ animations: "disabled", path: test.info().outputPath("flow-run-history.png") });
   await history.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-21T10:00:00Z"]') }).click();
   await expect(page.getByText("Viewing run", { exact: true })).toBeVisible();
   await expect(history).not.toBeVisible();
@@ -80,7 +80,7 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
     const detailBox = await narrowDetail.boundingBox();
     expect(canvasBox && detailBox && detailBox.y >= canvasBox.y + canvasBox.height - 1).toBeTruthy();
     expect(await page.locator(".flow-page").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBeTruthy();
-    await page.screenshot({ animations: "disabled", path: `test-results/flow-run-narrow-${locale}.png` });
+    await page.screenshot({ animations: "disabled", path: test.info().outputPath(`flow-run-narrow-${locale}.png`) });
   }
   expect(errors).toEqual([]);
 });
@@ -119,5 +119,5 @@ test("failed run navigation and long diagnostics remain usable in a narrow windo
   expect(await detail.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBeTruthy();
   await detail.getByRole("button", { name: "Edit this step" }).click();
   await expect(page.getByLabel("Step name", { exact: true })).toHaveValue(stepName);
-  await page.screenshot({ animations: "disabled", path: "test-results/flow-long-name-editor.png" });
+  await page.screenshot({ animations: "disabled", path: test.info().outputPath("flow-long-name-editor.png") });
 });
