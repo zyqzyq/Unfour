@@ -1,7 +1,6 @@
 import type { WorkspaceEnvironment, WorkspaceVariableInput } from "../../types";
 import type { WorkspaceVariablePreviewWireInput, WorkspaceVariablePreviewWireResult } from "../workspace";
 import { mockStore } from "./state";
-import { urlContainsCredentials } from "../../sensitive-url";
 import { createMockVariable, replaceMockVariables, updateMockVariable } from "./workspace-variable-records";
 
 export function listMockWorkspaceVariables(args?: Record<string, unknown>) {
@@ -77,7 +76,7 @@ export function resolveMockWorkspaceVariables(args?: Record<string, unknown>) {
   return resolveTemplate(String(args?.input ?? ""), values);
 }
 
-type Binding = { isSecret: boolean; overriddenScopes?: ("workspace" | "environment")[] } & (
+type Binding = { overriddenScopes?: ("workspace" | "environment")[] } & (
   | { value: string; source: "environment" | "workspace"; local?: never }
   | { value?: never; source: "temporary"; local: WorkspaceVariablePreviewWireInput["temporaryVariables"][number] & { index: number } }
 );
@@ -100,8 +99,7 @@ function mockBindings(workspaceId: string, environment?: WorkspaceEnvironment | 
   }
   for (const [index, variable] of temporary.entries()) {
     if (!variable.enabled) continue;
-    const isSecret = values.get(variable.key)?.isSecret ?? false;
-    bind(variable.key, { local: { ...variable, index }, isSecret, source: "temporary" });
+    bind(variable.key, { local: { ...variable, index }, source: "temporary" });
   }
   return values;
 }
@@ -116,22 +114,6 @@ function resolveTemplate(input: string, values: Map<string, Binding>) {
   });
 }
 
-// Mirrors unfour_core::redaction::is_sensitive_flow_name.
-function sensitiveName(key: string) {
-  return /authorization|cookie|password|passwd|secret|token|apikey|privatekey|passphrase|credential|licensekey/
-    .test(key.toLowerCase().replace(/[_ -]/g, ""));
-}
-
-function sensitiveFieldName(fieldKey: string, alias: string | undefined, values: Map<string, Binding>) {
-  try {
-    const field = resolveTemplate(fieldKey, values);
-    return sensitiveName(field) || (alias !== undefined
-      && field.trim().toLowerCase() === resolveTemplate(alias, values).trim().toLowerCase());
-  } catch {
-    return true;
-  }
-}
-
 export function previewMockWorkspaceVariable(args?: Record<string, unknown>): WorkspaceVariablePreviewWireResult {
   const input = args?.input as WorkspaceVariablePreviewWireInput;
   const env = mockStore.workspaceEnvironments.find((env) =>
@@ -139,18 +121,10 @@ export function previewMockWorkspaceVariable(args?: Record<string, unknown>): Wo
   const values = mockBindings(input.workspaceId, env, input.temporaryVariables);
   const variable = values.get(input.key);
   if (!variable) return { state: "undefined" };
-  return projectBinding(input, variable, values, env?.name);
-}
 
-function projectBinding(input: WorkspaceVariablePreviewWireInput, variable: Binding, values: Map<string, Binding>, environmentName?: string): WorkspaceVariablePreviewWireResult {
-  const origin = { source: variable.source, ...(variable.source === "environment" && { environmentName }),
+  const origin = { source: variable.source, ...(variable.source === "environment" && { environmentName: env?.name }),
     ...(variable.overriddenScopes && { overriddenScopes: variable.overriddenScopes }) };
-  const sensitiveValue = variable.local ? variable.local.containsSecretReference
-    : variable.value.includes("@unfour-secret:") || urlContainsCredentials(variable.value);
   const empty = variable.local ? variable.local.empty : variable.value === "";
-  const masked = input.sensitiveField || variable.isSecret || sensitiveName(input.key) || sensitiveValue
-    || (input.fieldKey !== undefined && sensitiveFieldName(input.fieldKey, input.sensitiveFieldKey, values));
-  if (masked) return { ...origin, state: empty ? "maskedEmpty" : "maskedSet" };
   if (empty) return { ...origin, state: "empty" };
   if (variable.local) return { ...origin, source: "temporary", state: "temporaryValue", index: variable.local.index };
   return { ...origin, state: "value", value: variable.value };

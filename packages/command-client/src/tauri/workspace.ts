@@ -1,5 +1,4 @@
 import { call } from "./invoke";
-import { urlContainsCredentials } from "../sensitive-url";
 
 export type EnvironmentImportPreview = {
   format: "unfour" | "postman";
@@ -271,9 +270,6 @@ export interface WorkspaceVariablePreviewInput {
   workspaceId: string;
   key: string;
   temporaryVariables: KeyValue[];
-  fieldKey?: string;
-  sensitiveFieldKey?: string;
-  sensitiveField?: boolean;
 }
 
 interface VariablePreviewSource {
@@ -285,10 +281,10 @@ interface VariablePreviewSource {
 export type WorkspaceVariablePreview =
   | { state: "undefined"; source?: never }
   | (VariablePreviewSource & { state: "value"; value: string })
-  | (VariablePreviewSource & { state: "empty" | "maskedSet" | "maskedEmpty"; value?: never });
+  | (VariablePreviewSource & { state: "empty"; value?: never });
 
 export type WorkspaceVariablePreviewWireInput = Omit<WorkspaceVariablePreviewInput, "temporaryVariables"> & {
-  temporaryVariables: { key: string; enabled: boolean; empty: boolean; containsSecretReference: boolean }[];
+  temporaryVariables: { key: string; enabled: boolean; empty: boolean }[];
 };
 
 export type WorkspaceVariablePreviewWireResult = WorkspaceVariablePreview | (VariablePreviewSource & {
@@ -296,21 +292,17 @@ export type WorkspaceVariablePreviewWireResult = WorkspaceVariablePreview | (Var
 });
 
 export async function previewWorkspaceVariable(input: WorkspaceVariablePreviewInput): Promise<WorkspaceVariablePreview> {
-  const { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables } = input;
+  const { workspaceId, key, temporaryVariables } = input;
   const metadata = temporaryVariables.map(({ key, enabled, value }) => ({
-    key, enabled, empty: value === "", containsSecretReference: value.includes("@unfour-secret:"),
+    key, enabled, empty: value === "",
   }));
   const result = await call<WorkspaceVariablePreviewWireResult>("workspace_variable_preview", {
-    input: { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables: metadata } satisfies WorkspaceVariablePreviewWireInput,
+    input: { workspaceId, key, temporaryVariables: metadata } satisfies WorkspaceVariablePreviewWireInput,
   });
   if (result.state !== "temporaryValue") return result;
-  // Rust checks the field and binding metadata. The draft alone can inspect the local URL.
   const local = temporaryVariables[result.index];
   if (!local?.enabled || local.key !== key) return { state: "undefined" };
   const origin = { source: "temporary" as const, overriddenScopes: result.overriddenScopes };
-  if (local.value.includes("@unfour-secret:") || urlContainsCredentials(local.value)) {
-    return { ...origin, state: "maskedSet" };
-  }
   return { ...origin, state: "value", value: local.value };
 }
 export interface WorkspaceBundlePreview {

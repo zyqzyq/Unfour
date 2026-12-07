@@ -90,6 +90,7 @@ it("discards a late read on environment change and refreshes an open card on a l
   }); });
   expect(await screen.findByText("changed")).toBeVisible();
   expect(screen.getByRole("tooltip")).toHaveTextContent("Environment · Test");
+  expect(client.getQueriesData({ queryKey: ["api-variable-preview"] }).map(([, value]) => value)).toEqual([null]);
   expect(read).toHaveBeenCalledTimes(3);
   expect(field.selectionStart).toBe(2);
   fireEvent.keyDown(field, { key: "Escape" });

@@ -4,19 +4,13 @@ use unfour_core::models::{
     KeyValue, TemporaryVariablePreviewInput, VariableScope, VariableSource, WorkspaceEnvironment,
     WorkspaceVariable, WorkspaceVariablePreview,
 };
-use unfour_core::redaction::{
-    is_sensitive_flow_name, is_sensitive_workspace_variable, url_contains_credentials,
-};
+use unfour_core::redaction::is_sensitive_workspace_variable;
 use unfour_core::{AppError, AppResult};
 
 enum BindingValue {
     Text(String),
     // The draft owns the actual value. It never crosses preview IPC.
-    Local {
-        index: usize,
-        empty: bool,
-        contains_secret_reference: bool,
-    },
+    Local { index: usize, empty: bool },
 }
 
 struct Binding {
@@ -108,7 +102,6 @@ impl WorkspaceVariableResolver {
                 BindingValue::Local {
                     index,
                     empty: variable.empty,
-                    contains_secret_reference: variable.contains_secret_reference,
                 },
                 VariableScope::Temporary,
                 false,
@@ -116,13 +109,7 @@ impl WorkspaceVariableResolver {
         }
     }
 
-    pub(super) fn preview(
-        &self,
-        key: &str,
-        field_key: Option<&str>,
-        sensitive_field_key: Option<&str>,
-        sensitive_field: bool,
-    ) -> WorkspaceVariablePreview {
+    pub(super) fn preview(&self, key: &str) -> WorkspaceVariablePreview {
         let Some(binding) = self.values.get(key) else {
             return WorkspaceVariablePreview::Undefined;
         };
@@ -135,53 +122,20 @@ impl WorkspaceVariableResolver {
                 None
             },
         };
-        // A template in the field name can resolve to Authorization, Cookie, etc.
-        // Until its name resolves, a public projection would be unsafe.
-        let (empty, secret) = match &binding.value {
-            BindingValue::Text(value) => (
-                value.is_empty(),
-                is_sensitive_workspace_variable(key, value, binding.is_secret)
-                    || url_contains_credentials(value),
-            ),
-            BindingValue::Local {
-                empty,
-                contains_secret_reference,
-                ..
-            } => (
-                *empty,
-                *contains_secret_reference
-                    || is_sensitive_workspace_variable(key, "", binding.is_secret),
-            ),
-        };
-        let masked = sensitive_field
-            || secret
-            || field_key.is_some_and(|field| self.sensitive_field_name(field, sensitive_field_key));
-        match (masked, empty, &binding.value) {
-            (true, true, _) => WorkspaceVariablePreview::MaskedEmpty(origin),
-            (true, false, _) => WorkspaceVariablePreview::MaskedSet(origin),
-            (false, true, _) => WorkspaceVariablePreview::Empty(origin),
-            (false, false, BindingValue::Local { index, .. }) => {
-                WorkspaceVariablePreview::TemporaryValue {
-                    index: *index,
-                    origin,
-                }
+        match &binding.value {
+            BindingValue::Local { empty: true, .. } => WorkspaceVariablePreview::Empty(origin),
+            BindingValue::Local { index, .. } => WorkspaceVariablePreview::TemporaryValue {
+                index: *index,
+                origin,
+            },
+            BindingValue::Text(value) if value.is_empty() => {
+                WorkspaceVariablePreview::Empty(origin)
             }
-            (false, false, BindingValue::Text(value)) => WorkspaceVariablePreview::Value {
+            BindingValue::Text(value) => WorkspaceVariablePreview::Value {
                 origin,
                 value: value.clone(),
             },
         }
-    }
-
-    fn sensitive_field_name(&self, field_key: &str, sensitive_field_key: Option<&str>) -> bool {
-        let Ok(name) = self.resolve(field_key) else {
-            return true;
-        };
-        is_sensitive_flow_name(&name)
-            || sensitive_field_key.is_some_and(|alias| {
-                self.resolve(alias)
-                    .map_or(true, |alias| name.trim().eq_ignore_ascii_case(alias.trim()))
-            })
     }
 
     pub fn resolve(&self, input: &str) -> AppResult<String> {

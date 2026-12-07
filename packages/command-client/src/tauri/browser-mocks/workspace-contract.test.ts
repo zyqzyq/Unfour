@@ -245,19 +245,18 @@ describe("workspace environments and resolution", () => {
       .rejects.toThrow("workspace environment not found");
   });
 
-  it("projects only status and source for sensitive variable previews", async () => {
+  it("returns values, empty overrides and undefined bindings for local previews", async () => {
     const env = await createEnvironment();
     await mockInvoke("workspace_environment_variables_replace", {
       workspaceId: "w1", environmentId: env.id,
-      variables: [{ ...input, key: "v", value: "fixture" }, { ...input, key: "Private", isSecret: true }],
+      variables: [{ ...input, key: "v", value: "fixture", isSecret: true }, { ...input, key: "Private", isSecret: true }],
     });
-    const preview = (key: string, fieldKey?: string) => mockInvoke("workspace_variable_preview", {
-      input: { workspaceId: "w1", key, fieldKey, temporaryVariables: [{ key: "Private", enabled: true, empty: true, containsSecretReference: false }] },
+    const preview = (key: string) => mockInvoke("workspace_variable_preview", {
+      input: { workspaceId: "w1", key, temporaryVariables: [{ key: "Private", enabled: true, empty: true }] },
     });
     const source = { source: "environment", environmentName: env.name };
     await expect(preview("v")).resolves.toEqual({ ...source, state: "value", value: "fixture" });
-    await expect(preview("v", "Authorization")).resolves.toEqual({ ...source, state: "maskedSet" });
-    await expect(preview("Private")).resolves.toEqual({ source: "temporary", state: "maskedEmpty", overriddenScopes: ["environment"] });
+    await expect(preview("Private")).resolves.toEqual({ source: "temporary", state: "empty", overriddenScopes: ["environment"] });
     await expect(preview("missing")).resolves.toEqual({ state: "undefined" });
   });
 });

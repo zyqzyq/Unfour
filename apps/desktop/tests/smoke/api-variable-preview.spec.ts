@@ -27,14 +27,15 @@ async function openFixture(page: Page, { deferActivation = false } = {}) {
         { ...template, key: "FALLBACK", value: "https://demo:synthetic-basic@example.test" },
       );
       env.variables = [
-        { ...template, key: "BASE_URL", value: "https://orders.example.test" },
+        { ...template, key: "BASE_URL", value: "https://api.example.test/orders?apiKey=demo123" },
         { ...template, key: "ENDPOINT", value: "https://example.test/?%61ccess_token=synthetic-query" },
         { ...template, key: "FALLBACK", value: "disabled", isEnabled: false },
         { ...template, key: "PUBLIC", value: "https://example.test/%2f?q=a%20b~&next=x%2fy" },
         { ...template, id: "order", key: "ORDER_ID", value: "42" },
         { ...template, id: "key", key: "param", value: "order" },
         { ...template, id: "header", key: "header", value: "X-Order" },
-        { ...template, id: "v", key: "v", value: "fixture-sensitive-marker" }
+        { ...template, id: "v", key: "v", value: "demo123" },
+        { ...template, id: "token", key: "token", value: "synthetic-token", isSecret: true }
       ];
       mockStore.workspaceEnvironments.push({ ...env, id: "other", name: "Other", isActive: false,
         variables: [
@@ -73,7 +74,7 @@ async function openFixture(page: Page, { deferActivation = false } = {}) {
   return page.getByRole("textbox", { name: "Request URL", exact: true });
 }
 
-test("credential URLs expose only safe previews and enabled override scopes", async ({ page }) => {
+test("credential URLs retain exact values and enabled override scopes", async ({ page }, testInfo) => {
   await page.route("**/model/api-request-tab-state.ts*", async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: await response.text() + `
@@ -94,26 +95,29 @@ test("credential URLs expose only safe previews and enabled override scopes", as
   }
   const workspaceHint = "Overrides workspace variable of the same name";
   const environmentHint = "Overrides environment variable of the same name";
-  async function expectMasked(source: string) {
-    await expect(tip).toContainText("Sensitive value set");
-    await expect(tip).toContainText(source);
-    await expect(tip).not.toContainText(/synthetic-|lower\.example/);
-    expect(await page.locator("body").ariaSnapshot()).not.toMatch(/synthetic-|lower\.example/);
-    expect(JSON.stringify(await page.evaluate(() => window.variableFixture.replies))).not.toMatch(/synthetic-|lower\.example/);
-  }
+  await preview("BASE_URL");
+  await expect(tip).toContainText("https://api.example.test/orders?apiKey=demo123");
+  await expect(tip).toContainText("Environment · Default");
+  await page.screenshot({ path: testInfo.outputPath("base-url-source.png") });
+  await url.fill("https://api.example.test/orders?apiKey={{v}}");
+  await hoverText(page, url, "{{v}}");
+  await expect(tip).toContainText("demo123");
   await preview("PUBLIC");
   await expect(tip).toContainText("https://example.test/%2f?q=a%20b~&next=x%2fy");
   await expect(tip).not.toContainText("Overrides");
   await preview("FALLBACK");
-  await expectMasked("Workspace");
+  await expect(tip).toContainText("Workspace");
+  await expect(tip).toContainText("https://demo:synthetic-basic@example.test");
   await expect(tip).not.toContainText("Overrides");
   await preview("ENDPOINT");
-  await expectMasked("Environment · Default");
+  await expect(tip).toContainText("Environment · Default");
+  await expect(tip).toContainText("https://example.test/?%61ccess_token=synthetic-query");
   await expect(tip).toContainText(workspaceHint);
   await expect(tip).not.toContainText(environmentHint);
   await page.evaluate(() => window.setPreviewDraftUrl("https://example.test/?token=synthetic-draft"));
   await preview("ENDPOINT");
-  await expectMasked("Request override");
+  await expect(tip).toContainText("Request override");
+  await expect(tip).toContainText("https://example.test/?token=synthetic-draft");
   await expect(tip).toContainText(workspaceHint);
   await expect(tip).toContainText(environmentHint);
 });
@@ -125,7 +129,7 @@ for (const success of [true, false]) {
     const select = page.getByRole("button", { name: "Active variable environment" });
     await url.fill("{{BASE_URL}}");
     await hoverText(page, url, "BASE_URL");
-    await expect(tip).toContainText("https://orders.example.test");
+    await expect(tip).toContainText("https://api.example.test/orders?apiKey=demo123");
     await expect(tip).toContainText("Environment · Default");
     await url.press("Escape");
     await page.evaluate(() => { window.variableFixture.holdRead = true; });
@@ -152,13 +156,13 @@ for (const success of [true, false]) {
     await page.evaluate(ok => window.variableFixture.finishActivation!(ok), success);
     await expect(select).toHaveAttribute("aria-busy", "false");
     await url.press("Alt+ArrowDown");
-    await expect(tip).toContainText(success ? "https://other.example.test" : "https://orders.example.test");
+    await expect(tip).toContainText(success ? "https://other.example.test" : "https://api.example.test/orders?apiKey=demo123");
     await expect(tip).toContainText(success ? "Environment · Other" : "Environment · Default");
   });
 }
 
 for (const [panel, field] of [["Params", "token"], ["Headers", "Authorization"]]) {
-  test(`${panel} eye toggles literal and template text while variable previews stay masked`, async ({ page }) => {
+  test(`${panel} eye toggles literal and template text and previews show the referenced value`, async ({ page }) => {
     await openFixture(page);
     await page.getByRole("button", { name: panel, exact: true }).first().click();
     await page.getByPlaceholder("Key", { exact: true }).first().fill(field);
@@ -178,9 +182,7 @@ for (const [panel, field] of [["Params", "token"], ["Headers", "Authorization"]]
       if (value.includes("{{v}}")) {
         await input.press("ArrowRight");
         await hoverText(page, input, "{{v}}");
-        await expect(tip).toContainText("Sensitive value set");
-        await expect(tip).not.toContainText("fixture-sensitive-marker");
-        expect(await page.locator("body").ariaSnapshot()).not.toContain("fixture-sensitive-marker");
+        await expect(tip).toContainText("demo123");
       }
       const beforeHide = await selection();
       await page.getByRole("button", { name: "Hide secret value" }).click();
@@ -221,7 +223,7 @@ test("URL previews follow the pointer or keyboard caret and preserve native edit
   const template = "{{BASE_URL}}/orders/{{ORDER_ID}}";
   await url.fill(template);
   await hoverText(page, url, "BASE_URL");
-  await expect(tip).toContainText("https://orders.example.test");
+  await expect(tip).toContainText("https://api.example.test/orders?apiKey=demo123");
   await expect(tip).toContainText("Environment · Default");
   await hoverText(page, url, "/orders/");
   await expect(tip).toHaveCount(0);
@@ -271,7 +273,7 @@ test("URL previews follow the pointer or keyboard caret and preserve native edit
   expect(await marks.innerHTML()).not.toMatch(/inline-(?:pw|key)-fixture/);
 });
 
-test("Query and Headers preview raw and encoded references and mask Authorization", async ({ page }) => {
+test("Query and Headers preview raw and encoded references and reveal the selected Authorization token", async ({ page }) => {
   const consoleLines: string[] = [];
   page.on("console", message => consoleLines.push(message.text()));
   const url = await openFixture(page);
@@ -302,7 +304,7 @@ test("Query and Headers preview raw and encoded references and mask Authorizatio
   await expect(tip).toContainText("42");
   await key.nth(1).fill("Authorization");
   const bearer = value.nth(1);
-  await bearer.fill("Bearer {{v}}");
+  await bearer.fill("Bearer {{token}}");
   await expect(bearer).toHaveAttribute("type", "password");
   // Password glyph widths are engine-specific. Ask the actual native caret
   // which bullet belongs to the reference before hovering at that coordinate.
@@ -321,16 +323,15 @@ test("Query and Headers preview raw and encoded references and mask Authorizatio
   expect(await bearer.evaluate((e: HTMLInputElement) => e.selectionStart)).toBe(9);
   await page.mouse.move(0, 0);
   await page.mouse.move(x, y);
-  await expect(tip).toContainText("Sensitive value set");
+  await expect(tip).toContainText("synthetic-token");
   await bearer.press("End");
   await bearer.press("ArrowLeft");
   await bearer.press("Alt+ArrowDown");
-  await expect(tip).toContainText("Sensitive value set");
+  await expect(tip).toContainText("synthetic-token");
   await expect(tip).toContainText("Environment · Default");
-  expect(await page.locator("body").ariaSnapshot()).not.toContain("fixture-sensitive-marker");
-  expect(consoleLines.join("\n")).not.toContain("fixture-sensitive-marker");
+  expect(consoleLines.join("\n")).not.toContain("synthetic-token");
   const reply = await page.evaluate(() => window.variableFixture.replies.at(-1));
-  expect(reply).toEqual({ state: "maskedSet", source: "environment", environmentName: "Default" });
+  expect(reply).toEqual({ state: "value", value: "synthetic-token", source: "environment", environmentName: "Default" });
 });
 
 test("ordinary pointer motion is local and an external edit refreshes the open request", async ({ page }) => {

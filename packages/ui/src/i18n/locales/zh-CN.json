@@ -803,8 +803,6 @@
       "temporary": "请求临时值",
       "empty": "空字符串",
       "undefined": "未定义",
-      "maskedSet": "敏感值已设置",
-      "maskedEmpty": "敏感值为空",
       "beforeScript": "脚本执行前的值",
       "failed": "无法读取此变量",
       "loading": "正在读取变量…"

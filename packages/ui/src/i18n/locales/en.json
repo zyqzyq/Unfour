@@ -803,8 +803,6 @@
       "temporary": "Request override",
       "empty": "Empty string",
       "undefined": "Undefined",
-      "maskedSet": "Sensitive value set",
-      "maskedEmpty": "Sensitive value is empty",
       "beforeScript": "Value before the pre-request script runs",
       "failed": "Couldn’t read this variable",
       "loading": "Reading variable…"

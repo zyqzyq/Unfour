@@ -25,16 +25,14 @@ async fn variable_preview_matches_encoded_query_and_authorization_at_loopback_ec
     bus.workspace_environment_set_active(workspace_id.clone(), Some(environment.id))
         .await
         .unwrap();
-    for (key, field_key, expected) in [
+    for (key, expected) in [
         (
             "ORDER_ID",
-            "order",
             serde_json::json!({"state": "value", "value": "42", "source": "environment", "environmentName": "Echo"}),
         ),
         (
             "v",
-            "Authorization",
-            serde_json::json!({"state": "maskedSet", "source": "environment", "environmentName": "Echo"}),
+            serde_json::json!({"state": "value", "value": credential, "source": "environment", "environmentName": "Echo"}),
         ),
     ] {
         let preview = bus
@@ -42,9 +40,6 @@ async fn variable_preview_matches_encoded_query_and_authorization_at_loopback_ec
                 workspace_id: workspace_id.clone(),
                 key: key.into(),
                 temporary_variables: vec![],
-                field_key: Some(field_key.into()),
-                sensitive_field: false,
-                sensitive_field_key: None,
             })
             .await
             .unwrap();

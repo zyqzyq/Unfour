@@ -69,7 +69,7 @@ export function KeyValueEditor({
             item.key.trim().toLowerCase() === sensitiveKey.trim().toLowerCase());
           const Field = previewVariables ? VariableInput : Input;
           const previewProps = previewVariables ? {
-            previewEnabled: preview, fieldKey: item.key, sensitiveField: sensitive, sensitiveFieldKey: sensitiveKey,
+            previewEnabled: preview,
           } : {};
           return (
             <div

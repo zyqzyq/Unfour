@@ -55,12 +55,7 @@ impl WorkspaceService {
             .await?;
         let mut resolver = snapshot.resolver(true);
         resolver.overlay_preview_variables(&input.temporary_variables);
-        Ok(resolver.preview(
-            &input.key,
-            input.field_key.as_deref(),
-            input.sensitive_field_key.as_deref(),
-            input.sensitive_field,
-        ))
+        Ok(resolver.preview(&input.key))
     }
 
     async fn read_variable_snapshot(

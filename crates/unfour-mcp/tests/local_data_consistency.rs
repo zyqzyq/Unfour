@@ -132,10 +132,7 @@ async fn independent_mcp_commits_refreshable_clocks_for_child_variables_and_othe
     let preview_input = || WorkspaceVariablePreviewInput {
         workspace_id: ws.clone(),
         key: "BASE_URL".into(),
-        field_key: None,
         temporary_variables: vec![],
-        sensitive_field_key: None,
-        sensitive_field: false,
     };
     let before = clock(&desktop, &ws, "environments").await;
     for value in ["first", "updated"] {

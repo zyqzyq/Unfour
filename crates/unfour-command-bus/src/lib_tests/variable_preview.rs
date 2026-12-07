@@ -27,25 +27,15 @@ fn metadata(value: &KeyValue) -> TemporaryVariablePreviewInput {
         key: value.key.clone(),
         enabled: value.enabled,
         empty: value.value.is_empty(),
-        contains_secret_reference: value.value.contains("@unfour-secret:"),
     }
 }
 
-async fn preview(
-    bus: &CommandBus,
-    workspace_id: &str,
-    key: &str,
-    field_key: Option<&str>,
-    overrides: &[KeyValue],
-) -> Value {
+async fn preview(bus: &CommandBus, workspace_id: &str, key: &str, overrides: &[KeyValue]) -> Value {
     let projection = bus
         .workspace_variable_preview(WorkspaceVariablePreviewInput {
             workspace_id: workspace_id.into(),
             key: key.into(),
             temporary_variables: overrides.iter().map(metadata).collect(),
-            field_key: field_key.map(str::to_owned),
-            sensitive_field_key: None,
-            sensitive_field: false,
         })
         .await
         .unwrap();
@@ -87,11 +77,11 @@ async fn variable_preview_matches_send_and_reads_the_current_environment_on_ever
     let resolved = bus.resolve_api_request_input(input).await.unwrap();
     assert_eq!(resolved.url, "https://example.invalid/last");
     assert_eq!(
-        preview(&bus, &id, "id", None, &temporary).await,
+        preview(&bus, &id, "id", &temporary).await,
         json!({"state":"temporaryValue", "index":1, "source":"temporary", "overriddenScopes":["workspace","environment"]})
     );
     assert_eq!(
-        preview(&bus, &id, "id", None, &[]).await,
+        preview(&bus, &id, "id", &[]).await,
         json!({"state":"value", "source":"environment", "environmentName":"QA", "value":"environment", "overriddenScopes":["workspace"]})
     );
     // MCP also commits environment edits via these CommandBus operations.
@@ -103,10 +93,7 @@ async fn variable_preview_matches_send_and_reads_the_current_environment_on_ever
     )
     .await
     .unwrap();
-    assert_eq!(
-        preview(&bus, &id, "id", None, &[]).await["value"],
-        "updated"
-    );
+    assert_eq!(preview(&bus, &id, "id", &[]).await["value"], "updated");
     bus.workspace_environment_variable_update(
         id.clone(),
         env.id.clone(),
@@ -116,30 +103,28 @@ async fn variable_preview_matches_send_and_reads_the_current_environment_on_ever
     .await
     .unwrap();
     assert_eq!(
-        preview(&bus, &id, "id", None, &[]).await,
+        preview(&bus, &id, "id", &[]).await,
         json!({"state":"value", "source":"workspace", "value":"workspace"})
     );
     assert_eq!(
-        preview(&bus, &id, "empty", None, &[]).await,
+        preview(&bus, &id, "empty", &[]).await,
         json!({"state":"empty", "source":"workspace"})
     );
     assert_eq!(
-        preview(&bus, &id, "ID", None, &[]).await,
+        preview(&bus, &id, "ID", &[]).await,
         json!({"state":"undefined"})
     );
 }
 
 #[tokio::test]
-async fn variable_preview_projects_sensitive_context_before_serialization() {
+async fn variable_preview_returns_only_the_selected_binding_without_recording_activity() {
     let bus = test_bus().await;
     let id = bus.list_workspaces().await.unwrap().active_workspace_id;
     bus.workspace_variables_replace(
         id.clone(),
         vec![
-            variable("v", "private-sentinel", true, false),
-            variable("flagged", "private-sentinel", true, true),
-            variable("key", "Authorization", true, false),
-            variable("requestKey", "X-Client-Id", true, false),
+            variable("v", "demo123", true, false),
+            variable("token", "demo123", true, true),
             variable("credential_id", "", true, false),
             variable("handle", "@unfour-secret:private-sentinel", true, false),
         ],
@@ -153,71 +138,29 @@ async fn variable_preview_projects_sensitive_context_before_serialization() {
             .unwrap()
     };
     let activity_before = activity_count().await;
-    for (key, field) in [
-        ("v", Some("Authorization")),
-        ("v", Some("{{key}}")),
-        ("v", Some("{{missing}}")),
-        ("flagged", None),
-        ("handle", None),
+    for (key, value) in [
+        ("v", "demo123"),
+        ("token", "demo123"),
+        ("handle", "@unfour-secret:private-sentinel"),
     ] {
         assert_eq!(
-            preview(&bus, &id, key, field, &[]).await,
-            json!({"state":"maskedSet", "source":"workspace"})
+            preview(&bus, &id, key, &[]).await,
+            json!({"state":"value", "value":value, "source":"workspace"})
         );
     }
     assert_eq!(
         preview(
             &bus,
             &id,
-            "flagged",
-            None,
-            &[temporary("flagged", "private-sentinel", true)]
+            "token",
+            &[temporary("token", "draft-token", true)]
         )
         .await,
-        json!({"state":"maskedSet","source":"temporary","overriddenScopes":["workspace"]})
+        json!({"state":"temporaryValue","index":0,"source":"temporary","overriddenScopes":["workspace"]})
     );
     assert_eq!(
-        preview(&bus, &id, "credential_id", None, &[]).await,
-        json!({"state":"maskedEmpty","source":"workspace"})
-    );
-    for (field, value) in [
-        (Some("Authorization"), "private-sentinel"),
-        (None, "@unfour-secret:private-sentinel"),
-    ] {
-        assert_eq!(
-            preview(&bus, &id, "v", field, &[temporary("v", value, true)]).await,
-            json!({"state":"maskedSet","source":"temporary","overriddenScopes":["workspace"]})
-        );
-    }
-    let alias = bus
-        .workspace_variable_preview(WorkspaceVariablePreviewInput {
-            workspace_id: id.clone(),
-            key: "v".into(),
-            temporary_variables: vec![],
-            field_key: Some("{{requestKey}}".into()),
-            sensitive_field_key: Some("x-client-id".into()),
-            sensitive_field: false,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(alias).unwrap(),
-        json!({"state":"maskedSet","source":"workspace"})
-    );
-    let userinfo = bus
-        .workspace_variable_preview(WorkspaceVariablePreviewInput {
-            workspace_id: id,
-            key: "v".into(),
-            temporary_variables: vec![],
-            field_key: None,
-            sensitive_field_key: None,
-            sensitive_field: true,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(userinfo).unwrap(),
-        json!({"state":"maskedSet","source":"workspace"})
+        preview(&bus, &id, "credential_id", &[]).await,
+        json!({"state":"empty","source":"workspace"})
     );
     assert_eq!(
         activity_count().await,
@@ -227,7 +170,7 @@ async fn variable_preview_projects_sensitive_context_before_serialization() {
 }
 
 #[tokio::test]
-async fn variable_preview_masks_url_credentials_while_http_sends_the_original() {
+async fn variable_preview_preserves_the_same_credential_url_as_send() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let timeout = std::time::Duration::from_secs(2);
     let bus = test_bus().await;
@@ -245,13 +188,10 @@ async fn variable_preview_masks_url_credentials_while_http_sends_the_original() 
     )
     .await
     .unwrap();
+    assert_eq!(preview(&bus, &id, "PUBLIC", &[]).await["value"], public);
     assert_eq!(
-        preview(&bus, &id, "PUBLIC", None, &[]).await["value"],
-        public
-    );
-    assert_eq!(
-        preview(&bus, &id, "BASE_URL", None, &[]).await,
-        json!({"state":"maskedSet","source":"workspace"})
+        preview(&bus, &id, "BASE_URL", &[]).await,
+        json!({"state":"value","source":"workspace","value":basic_url})
     );
     let input = api_script_test_input(id.clone(), "{{BASE_URL}}".into());
     assert_eq!(
@@ -281,8 +221,8 @@ async fn variable_preview_masks_url_credentials_while_http_sends_the_original() 
     .await
     .unwrap();
     assert_eq!(
-        preview(&bus, &id, "BASE_URL", None, &[]).await,
-        json!({"state":"maskedSet","source":"environment","environmentName":"QA","overriddenScopes":["workspace"]})
+        preview(&bus, &id, "BASE_URL", &[]).await,
+        json!({"state":"value","value":format!("{server}?{query}"),"source":"environment","environmentName":"QA","overriddenScopes":["workspace"]})
     );
     assert_eq!(
         bus.send_api_request(input.clone()).await.unwrap().status,
@@ -297,9 +237,9 @@ async fn variable_preview_masks_url_credentials_while_http_sends_the_original() 
     let query = format!("api_key={}", unfour_core::id::new_id());
     let mut input = input;
     input.temporary_variables = vec![temporary("BASE_URL", &format!("{server}?{query}"), true)];
-    // Only a draft index and scope metadata may cross IPC. The client masks the URL locally.
+    // Only a draft index and scope metadata may cross IPC. The card reads the original URL from its draft.
     assert_eq!(
-        preview(&bus, &id, "BASE_URL", None, &input.temporary_variables).await,
+        preview(&bus, &id, "BASE_URL", &input.temporary_variables).await,
         json!({"state":"temporaryValue","index":0,"source":"temporary","overriddenScopes":["workspace","environment"]})
     );
     assert_eq!(bus.send_api_request(input).await.unwrap().status, 200);

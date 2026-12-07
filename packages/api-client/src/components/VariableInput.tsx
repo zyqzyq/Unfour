@@ -12,13 +12,10 @@ type Token = ReturnType<typeof variableTokens>[number];
 type Hit = { token: Token; anchor: DOMRect; keyboard: boolean; scope: object };
 
 export function VariableInput({
-  value, kind = "field", fieldKey, sensitiveField, sensitiveFieldKey, inputRef, wrapperClassName, previewEnabled = true, ...props
+  value, kind = "field", inputRef, wrapperClassName, previewEnabled = true, ...props
 }: Omit<ComponentProps<typeof Input>, "value" | "ref"> & {
   value: string;
   kind?: "url" | "field";
-  fieldKey?: string;
-  sensitiveField?: boolean;
-  sensitiveFieldKey?: string;
   previewEnabled?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
   wrapperClassName?: string;
@@ -36,8 +33,8 @@ export function VariableInput({
   const tokens = useMemo(() => variableTokens(value, kind), [value, kind]);
   const marked = !!context && previewEnabled && tokens.length > 0;
   const password = props.type === "password";
-  const scope = useMemo(() => ({ context, tokens, fieldKey, sensitiveField, sensitiveFieldKey, password, marked }),
-    [context, tokens, fieldKey, sensitiveField, sensitiveFieldKey, password, marked]);
+  const scope = useMemo(() => ({ context, tokens, password, marked }),
+    [context, tokens, password, marked]);
   const hit = candidate?.scope === scope ? candidate : null;
   if (candidate && !hit) {
     setHit(null);
@@ -107,7 +104,6 @@ export function VariableInput({
   }
 
   const open = context && hit && (hit.keyboard || hit === ready);
-  const key = hit?.token.fieldKey ?? fieldKey;
   return <span className={`relative block min-w-0 ${wrapperClassName ?? ""}`}>
     <Input {...props} ref={input} value={value}
       aria-description={marked ? t("api.variablePreview.hint") : undefined}
@@ -133,7 +129,6 @@ export function VariableInput({
     {open && <VariablePreviewCard key={hit.token.start} anchor={hit.anchor} beforeScript={context.beforeScript}
       close={close} id={tipId} onEnter={stay} onLeave={leave}
       name={hit.token.key} workspaceId={context.workspaceId}
-      read={() => context.read({ key: hit.token.key, fieldKey: key, sensitiveField,
-        sensitiveFieldKey: kind === "url" ? context.sensitiveQueryKey : sensitiveFieldKey })} />}
+      read={() => context.read(hit.token.key)} />}
   </span>;
 }
