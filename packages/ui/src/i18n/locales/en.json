@@ -599,6 +599,24 @@
     }
   },
   "api": {
+    "auth": {
+      "method": "Auth type",
+      "none": "No Auth",
+      "username": "Username",
+      "password": "Password",
+      "placement": "Add to",
+      "header": "Header",
+      "query": "Query Param",
+      "key": "Key",
+      "value": "Value"
+    },
+    "bodyEditor": {
+      "rawType": "Raw body type",
+      "none": "None",
+      "formatJson": "Format JSON",
+      "jsonError": "JSON error: {error}",
+      "empty": "No request body"
+    },
     "route": {
       "title": "API network route",
       "edit": "Network route · {route}",
@@ -1620,6 +1638,7 @@
         "TEMPORARY_AUTH_FAILED": "Authentication failed.",
         "TEMPORARY_CHANNEL_FAILED": "Terminal channel setup failed."
       },
+      "badge": "Temporary",
       "title": "Bastion temporary terminal",
       "pending": "Temporary request · expires in {seconds}s",
       "claim": "Connect in this workspace",
@@ -1630,6 +1649,7 @@
       "dismiss": "Dismiss",
       "failed": "Temporary session action failed. Refresh or launch a new request from the bastion.",
       "status": {
+        "pending": "Pending",
         "claimed": "Ready to connect",
         "connecting": "Connecting…",
         "awaiting-trust": "Verify the fingerprint before trusting this session.",

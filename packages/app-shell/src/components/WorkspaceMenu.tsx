@@ -4,7 +4,7 @@ import { ChevronDown, Folder, Import, Pencil, Plus, ShieldCheck, Trash2, Upload 
 import { useRef, useState, type RefObject } from "react";
 import type { Workspace } from "@unfour/command-client";
 import { resolveWorkspaceMcpPolicy } from "@unfour/workspace-core";
-import { Badge, Button, cn, useFeedbackErrorHandler, useI18n } from "@unfour/ui";
+import { Badge, Button, DropdownMenuContent, DropdownMenuItem, cn, useFeedbackErrorHandler, useI18n } from "@unfour/ui";
 import type {
   DesktopAppExtensionContext,
   DesktopAppWorkspaceAction,
@@ -15,7 +15,7 @@ import type {
 } from "../extensions";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 
-const workspaceMenuItemClass = "flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 py-1 outline-none hover:bg-[var(--u-color-surface-hover)] focus:bg-[var(--u-color-surface-hover)] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50";
+const workspaceMenuItemClass = "h-auto min-h-8 py-1";
 
 export function WorkspaceMenu({
   createOpen,
@@ -90,115 +90,113 @@ export function WorkspaceMenu({
           decoration={Decoration}
           extensionContext={extensionContext}
         />
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="start"
-            className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto rounded-md border border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-1 text-sm text-[var(--u-color-text)] shadow-xl"
-            sideOffset={6}
-          >
-            <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold uppercase text-[var(--u-color-text-muted)]">
-              {t("app.workspace.label")}
-            </DropdownMenu.Label>
-            {workspaces.map((workspace) => (
-              <WorkspaceMenuItem
-                active={activeWorkspace?.id === workspace.id}
-                decoration={Decoration}
-                extensionContext={extensionContext}
-                key={workspace.id}
-                onSelect={() => onActivateWorkspace(workspace.id)}
-                workspace={workspace}
-              />
-            ))}
-            {workspaces.length === 0 && (
-              <div className="px-2 py-4 text-center text-xs text-[var(--u-color-text-muted)]">
-                {t("app.workspace.noneAvailable")}
-              </div>
-            )}
-            <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
-            <DropdownMenu.Item className={workspaceMenuItemClass} onSelect={() => onCreateOpenChange(true)}>
-              <Plus size={14} />
-              {t("app.workspace.new")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item aria-label={t("workspaceBundle.import")} className={workspaceMenuItemClass} disabled={bundleExchange.busy} onSelect={() => void bundleExchange.pick({ returnFocusTo: menuTrigger.current })}>
-              <Import size={14} />
-              <span className="min-w-0">
-                <span className="block">{t("workspaceBundle.import")}</span>
-                <span className="block text-xs text-[var(--u-color-text-muted)]">{t("workspaceBundle.menuScope")}</span>
-              </span>
-            </DropdownMenu.Item>
-            {workspaceMenuFooterActions.map((action) => {
-              const actionDisabled = typeof action.disabled === "function"
-                ? action.disabled(extensionContext) : Boolean(action.disabled);
-              return <DropdownMenu.Item
-                className={workspaceMenuItemClass}
-                disabled={pendingActionId !== null || actionDisabled}
-                key={action.id}
-                onSelect={() => void runFooterAction(action)}
-              >
-                <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{action.icon}</span>
-                <span className="min-w-0 flex-1 truncate">{action.label}</span>
-              </DropdownMenu.Item>;
-            })}
-            <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
-            <DropdownMenu.Label className="truncate px-2 py-1.5 text-xs text-[var(--u-color-text-muted)]" title={activeWorkspace?.name}>
-              {t("workspaceBundle.current", { name: activeWorkspace?.name ?? t("app.workspace.none") })}
-            </DropdownMenu.Label>
-            <DropdownMenu.Item aria-label={t("workspaceBundle.export")} className={workspaceMenuItemClass} disabled={!activeWorkspace || bundleExchange.busy} onSelect={() => { if (activeWorkspace) bundleExchange.exportWorkspace(activeWorkspace); }}>
-              <Upload size={14} />
-              <span className="min-w-0">
-                <span className="block">{t("workspaceBundle.export")}</span>
-                <span className="block text-xs text-[var(--u-color-text-muted)]">{t("workspaceBundle.menuScope")}</span>
-              </span>
-            </DropdownMenu.Item>
-            <WorkspaceMenuCurrentActions
-              activeWorkspace={activeWorkspace}
-              onEnvironment={() => setEnvironmentOpen(true)}
-              onRename={() => setRenameOpen(true)}
+        <DropdownMenuContent
+          align="start"
+          className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 max-w-[calc(100vw-16px)] overflow-y-auto"
+          sideOffset={6}
+        >
+          <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold uppercase text-[var(--u-color-text-muted)]">
+            {t("app.workspace.label")}
+          </DropdownMenu.Label>
+          {workspaces.map((workspace) => (
+            <WorkspaceMenuItem
+              active={activeWorkspace?.id === workspace.id}
+              decoration={Decoration}
+              extensionContext={extensionContext}
+              key={workspace.id}
+              onSelect={() => onActivateWorkspace(workspace.id)}
+              workspace={workspace}
             />
-            {activeWorkspace && activeWorkspaceActions.length > 0 && (
-              <>
-                {activeWorkspaceActions.map((action) => {
-                  const context: DesktopAppWorkspaceActionContext = {
-                    ...extensionContext,
-                    workspace: activeWorkspace,
-                  };
-                  const actionDisabled = resolveDisabled(action, context);
-                  const disabled = pendingActionId !== null || actionDisabled;
-                  const disabledReason = actionDisabled
-                    ? resolveDisabledReason(action, context)
-                    : undefined;
-                  return (
-                    <DropdownMenu.Item
-                      className={workspaceMenuItemClass}
-                      disabled={disabled}
-                      key={action.id}
-                      onSelect={() => void runWorkspaceAction(action, context)}
-                    >
-                      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{action.icon}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{action.label}</span>
-                        {disabled && disabledReason && (
-                          <span className="block text-[11px] text-[var(--u-color-text-soft)]">
-                            {disabledReason}
-                          </span>
-                        )}
-                      </span>
-                    </DropdownMenu.Item>
-                  );
-                })}
-              </>
-            )}
-            <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
-            <DropdownMenu.Item
-              className={cn(workspaceMenuItemClass, "text-[var(--u-color-danger-text)] hover:bg-[var(--u-color-danger-soft)] focus:bg-[var(--u-color-danger-soft)]")}
-              disabled={!activeWorkspace || activeWorkspace.isDefault || workspaces.length <= 1}
-              onSelect={() => setDeleteOpen(true)}
+          ))}
+          {workspaces.length === 0 && (
+            <div className="px-2 py-4 text-center text-xs text-[var(--u-color-text-muted)]">
+              {t("app.workspace.noneAvailable")}
+            </div>
+          )}
+          <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
+          <DropdownMenuItem className={workspaceMenuItemClass} onSelect={() => onCreateOpenChange(true)}>
+            <Plus size={14} />
+            {t("app.workspace.new")}
+          </DropdownMenuItem>
+          <DropdownMenuItem aria-label={t("workspaceBundle.import")} className={workspaceMenuItemClass} disabled={bundleExchange.busy} onSelect={() => void bundleExchange.pick({ returnFocusTo: menuTrigger.current })}>
+            <Import size={14} />
+            <span className="min-w-0">
+              <span className="block">{t("workspaceBundle.import")}</span>
+              <span className="block text-xs text-[var(--u-color-text-muted)]">{t("workspaceBundle.menuScope")}</span>
+            </span>
+          </DropdownMenuItem>
+          {workspaceMenuFooterActions.map((action) => {
+            const actionDisabled = typeof action.disabled === "function"
+              ? action.disabled(extensionContext) : Boolean(action.disabled);
+            return <DropdownMenuItem
+              className={workspaceMenuItemClass}
+              disabled={pendingActionId !== null || actionDisabled}
+              key={action.id}
+              onSelect={() => void runFooterAction(action)}
             >
-              <Trash2 size={14} />
-              {t("app.workspace.deleteCurrent")}
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
+              <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{action.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{action.label}</span>
+            </DropdownMenuItem>;
+          })}
+          <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
+          <DropdownMenu.Label className="truncate px-2 py-1.5 text-xs text-[var(--u-color-text-muted)]" title={activeWorkspace?.name}>
+            {t("workspaceBundle.current", { name: activeWorkspace?.name ?? t("app.workspace.none") })}
+          </DropdownMenu.Label>
+          <DropdownMenuItem aria-label={t("workspaceBundle.export")} className={workspaceMenuItemClass} disabled={!activeWorkspace || bundleExchange.busy} onSelect={() => { if (activeWorkspace) bundleExchange.exportWorkspace(activeWorkspace); }}>
+            <Upload size={14} />
+            <span className="min-w-0">
+              <span className="block">{t("workspaceBundle.export")}</span>
+              <span className="block text-xs text-[var(--u-color-text-muted)]">{t("workspaceBundle.menuScope")}</span>
+            </span>
+          </DropdownMenuItem>
+          <WorkspaceMenuCurrentActions
+            activeWorkspace={activeWorkspace}
+            onEnvironment={() => setEnvironmentOpen(true)}
+            onRename={() => setRenameOpen(true)}
+          />
+          {activeWorkspace && activeWorkspaceActions.length > 0 && (
+            <>
+              {activeWorkspaceActions.map((action) => {
+                const context: DesktopAppWorkspaceActionContext = {
+                  ...extensionContext,
+                  workspace: activeWorkspace,
+                };
+                const actionDisabled = resolveDisabled(action, context);
+                const disabled = pendingActionId !== null || actionDisabled;
+                const disabledReason = actionDisabled
+                  ? resolveDisabledReason(action, context)
+                  : undefined;
+                return (
+                  <DropdownMenuItem
+                    className={workspaceMenuItemClass}
+                    disabled={disabled}
+                    key={action.id}
+                    onSelect={() => void runWorkspaceAction(action, context)}
+                  >
+                    <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">{action.icon}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{action.label}</span>
+                      {disabled && disabledReason && (
+                        <span className="block text-[11px] text-[var(--u-color-text-soft)]">
+                          {disabledReason}
+                        </span>
+                      )}
+                    </span>
+                  </DropdownMenuItem>
+                );
+              })}
+            </>
+          )}
+          <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
+          <DropdownMenuItem
+            className={cn(workspaceMenuItemClass, "text-[var(--u-color-danger-text)] data-[highlighted]:bg-[var(--u-color-danger-soft)]")}
+            disabled={!activeWorkspace || activeWorkspace.isDefault || workspaces.length <= 1}
+            onSelect={() => setDeleteOpen(true)}
+          >
+            <Trash2 size={14} />
+            {t("app.workspace.deleteCurrent")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
       </DropdownMenu.Root>
 
       <WorkspaceDialogs
@@ -294,11 +292,9 @@ function WorkspaceMenuItem({
 }) {
   const { t } = useI18n();
   return (
-    <DropdownMenu.Item
-      className={cn(
-        "flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 py-1.5 outline-none hover:bg-[var(--u-color-surface-hover)] focus:bg-[var(--u-color-surface-hover)]",
-        active && "bg-[var(--u-color-primary-soft)] text-[var(--u-color-primary)]",
-      )}
+    <DropdownMenuItem
+      aria-current={active}
+      className={workspaceMenuItemClass}
       onSelect={onSelect}
     >
       <Folder className="shrink-0" size={14} />
@@ -315,7 +311,7 @@ function WorkspaceMenuItem({
           >
             {environmentBadge(workspace.environmentType)}
           </Badge>
-          {workspace.isDefault && <Badge tone="teal">{t("app.workspace.defaultBadge")}</Badge>}
+          {workspace.isDefault && <Badge className="shrink-0 whitespace-nowrap" tone="teal">{t("app.workspace.defaultBadge")}</Badge>}
           {Decoration && (
             <Decoration
               {...extensionContext}
@@ -331,7 +327,7 @@ function WorkspaceMenuItem({
             : t(policySummaryKey(workspace))}
         </span>
       </span>
-    </DropdownMenu.Item>
+    </DropdownMenuItem>
   );
 }
 
@@ -347,18 +343,18 @@ function WorkspaceMenuCurrentActions({
   const { t } = useI18n();
   return (
     <>
-      <DropdownMenu.Item className={workspaceMenuItemClass} disabled={!activeWorkspace} onSelect={onRename}>
+      <DropdownMenuItem className={workspaceMenuItemClass} disabled={!activeWorkspace} onSelect={onRename}>
         <Pencil size={14} />
         {t("app.workspace.renameCurrent")}
-      </DropdownMenu.Item>
-      <DropdownMenu.Item
+      </DropdownMenuItem>
+      <DropdownMenuItem
         className={workspaceMenuItemClass}
         disabled={!activeWorkspace}
         onSelect={onEnvironment}
       >
         <ShieldCheck size={14} />
         {t("app.workspace.changeEnvironment")}
-      </DropdownMenu.Item>
+      </DropdownMenuItem>
     </>
   );
 }

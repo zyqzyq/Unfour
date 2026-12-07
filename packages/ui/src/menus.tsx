@@ -30,7 +30,9 @@ export function DropdownMenuItem({
   shortcut?: string;
 }) {
   return (
-    <DropdownMenuPrimitive.Item className={cn(menuItem, className)} {...props}>
+    <DropdownMenuPrimitive.Item className={cn(menuItem,
+      "aria-[current=true]:bg-[var(--u-color-primary-soft)] aria-[current=true]:text-[var(--u-color-primary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--u-color-focus)]",
+      className)} {...props}>
       {children}
       {shortcut && (
         <span className={menuShortcut}>{shortcut}</span>

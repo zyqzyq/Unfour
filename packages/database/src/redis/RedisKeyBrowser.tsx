@@ -147,7 +147,9 @@ function RedisKeySession({ connection, active = true, onCreateFlow, onRefreshCon
         <ul className="max-h-52 overflow-auto">
           {scan.keys.map((encoded) => {
             const label = redisName(encoded);
-            return <li key={encoded}><Button className="max-w-full justify-start" size="sm" variant="ghost" onClick={() => { setField(""); void runInspect(encoded, label); }}><span className="truncate font-mono">{label}</span></Button></li>;
+            return <li key={encoded}><Button aria-pressed={result?.encoded === encoded} title={label}
+              className="w-full justify-start aria-pressed:bg-[var(--u-color-primary-soft)] aria-pressed:text-[var(--u-color-primary)]"
+              size="sm" variant="ghost" onClick={() => { setField(""); void runInspect(encoded, label); }}><span className="truncate font-mono">{label}</span></Button></li>;
           })}
         </ul>
         {scan.cursor !== "0" && !scan.limited && <Button size="sm" variant="outline" disabled={task !== null} onClick={() => void runScan(scan)}>{t("redis.more")}</Button>}

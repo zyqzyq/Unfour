@@ -110,8 +110,8 @@ export function useWorkspaceBundleExchange(onImported: (id: string) => void) {
         <DialogDescription className="mb-3">{t(pending ? "workspaceBundle.newOnly" : "workspaceBundle.exportDescription")}</DialogDescription>
         {exportTarget && <div className="mb-3 space-y-3 text-xs">
           <label className="block">{t("workspaceBundle.mode")}<Select aria-label={t("workspaceBundle.mode")} className="mt-1" value={mode} disabled={busy} options={[{ value: "share", label: t("workspaceBundle.share") }, { value: "backup", label: t("workspaceBundle.backup") }]} onChange={(event) => { setMode(event.target.value); setKeepPaths(event.target.value === "backup"); setPassword(""); setConfirmation(""); }} /></label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={keepPaths} disabled={busy} onChange={(event) => setKeepPaths(event.target.checked)} />{t("workspaceBundle.keepPaths")}</label>
-          {mode === "backup" && <label className="flex items-center gap-2"><input type="checkbox" checked={includeSecrets} disabled={busy} onChange={(event) => setIncludeSecrets(event.target.checked)} />{t("workspaceBundle.includeSecrets")}</label>}
+          <label className="flex items-center gap-2"><input className="u-checkbox" type="checkbox" checked={keepPaths} disabled={busy} onChange={(event) => setKeepPaths(event.target.checked)} />{t("workspaceBundle.keepPaths")}</label>
+          {mode === "backup" && <label className="flex items-center gap-2"><input className="u-checkbox" type="checkbox" checked={includeSecrets} disabled={busy} onChange={(event) => setIncludeSecrets(event.target.checked)} />{t("workspaceBundle.includeSecrets")}</label>}
         </div>}
         {(pending?.encrypted || (exportTarget && mode === "backup")) && <div className="mb-3 space-y-2 text-xs">
           <label className="block">{t("workspaceBundle.password")}<Input type="password" autoComplete={exportTarget ? "new-password" : "off"} maxLength={256} disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); if (pending) setReviewed(false); }} /></label>

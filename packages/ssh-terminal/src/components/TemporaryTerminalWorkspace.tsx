@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type ComponentProps } from "react";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { Button, Tabs, useI18n } from "@unfour/ui";
+import { Terminal } from "lucide-react";
+import { Button, ConnectionStatus, Tabs, useI18n } from "@unfour/ui";
 import {
   listTemporarySsh, onTemporarySshLaunch, claimTemporarySsh, startTemporarySsh, cancelTemporarySsh,
   closeTemporarySshWorkspace, temporarySshLabel, readTemporarySshOutput,
@@ -12,6 +13,12 @@ import { TerminalUploadIndicator } from "./TerminalSessionTab";
 
 const ACTIVE_POLL_MS = 500;
 const IDLE_RECONCILE_MS = 15_000;
+
+function temporaryStatus(status: TemporarySshSummary["status"]) {
+  if (status === "connected") return "connected";
+  if (status === "expired" || status === "disconnected") return "disconnected";
+  return "connecting";
+}
 
 function createScope(workspaceId: string) {
   return { workspaceId, alive: true, connecting: new Set<string>(), closing: new Set<string>(), closed: new Set<string>() };
@@ -187,22 +194,33 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
       <Button disabled={connecting.includes(item.handle)} onClick={() => void connect(item.handle)}>{t("ssh.temporary.claim")}</Button>
       <Button variant="secondary" onClick={() => void close(item.handle)}>{t("ssh.temporary.cancel")}</Button>
     </div>)}
-    {owned.length > 0 && <Tabs activeId={active?.handle ?? ""} onSelect={(id) => { onSelectTemporary?.(); setSelected(id); }} onClose={(id) => void close(id)}
+    {owned.length > 0 && <Tabs activeBackground="terminal" activeId={active?.handle ?? ""} onSelect={(id) => { onSelectTemporary?.(); setSelected(id); }} onClose={(id) => void close(id)}
       endControl={<Button variant="secondary" onClick={showSaved}>{t("ssh.temporary.saved")}</Button>}
       tabs={owned.map((item) => ({ id: item.handle, title: temporarySshLabel(item, t("network.temporarySession", { id: item.handle.slice(-8) })),
-        meta: item.zmodemOffered && <TerminalUploadIndicator /> }))} />}
+        meta: <>{item.zmodemOffered && <TerminalUploadIndicator />}
+          <ConnectionStatus dotOnly label={t(`ssh.temporary.status.${item.status}`)} status={temporaryStatus(item.status)} /></> }))} />}
     {(failed || pollFailed) && <div role="alert" className="px-3 py-1 text-xs">{t("ssh.temporary.failed")} <Button variant="secondary" onClick={() => { setFailed(false); setPollFailed(false); }}>{t("ssh.temporary.dismiss")}</Button></div>}
     {active ? <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 px-3 py-1 text-xs">
-        <span className="min-w-0 truncate" title={temporarySshLabel(active, t("ssh.temporary.title"))}>{temporarySshLabel(active, t("network.temporarySession", { id: active.handle.slice(-8) }))}</span>
-        <span>{t(`ssh.temporary.status.${active.status}`)}</span>
-        {active.terminalTaskBusy && <span role="status">{t("ssh.temporary.terminalTaskBusy")}</span>}
-        {active.terminalRecoveryRequired && <span role="alert">{t("ssh.tasks.run.errors.SSH_TASK_TERMINAL_RECOVERY_REQUIRED")}</span>}
-        {active.errorCode && <span role="alert">{t(`ssh.temporary.errors.${active.errorCode}`, t("ssh.temporary.failed"))}</span>}
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-y border-[var(--u-color-terminal-border)] border-t-2 border-t-[var(--u-color-terminal-cursor)] bg-[var(--u-color-terminal-bg)] px-4 py-1 text-[11px] text-[var(--u-color-terminal-muted)]">
+        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-2.5">
+          <Terminal size={14} className="shrink-0 text-[var(--u-color-terminal-cursor)]" />
+          <span className="min-w-0 truncate font-mono text-[var(--u-color-terminal-text)]" title={temporarySshLabel(active, t("ssh.temporary.title"))}>
+            {temporarySshLabel(active, t("network.temporarySession", { id: active.handle.slice(-8) }))}
+          </span>
+          <span title={t("ssh.temporary.status.connected")} className="shrink-0 rounded-[var(--u-radius-sm)] bg-[var(--u-color-terminal-input-bg)] px-1.5">{t("ssh.temporary.badge")}</span>
+        </div>
+        <span className="flex items-center gap-1.5">
+          <ConnectionStatus dotOnly status={temporaryStatus(active.status)} label={t(`ssh.temporary.status.${active.status}`)} />
+          {t(active.status === "connected" ? "app.status.connected" : active.status === "disconnected" ? "ssh.sessionStatus.disconnected" : `ssh.temporary.status.${active.status}`)}
+        </span>
         {active.status === "claimed" && <Button disabled={connecting.includes(active.handle)} onClick={() => void connect(active.handle)}>{t("ssh.temporary.connect")}</Button>}
         {surfaceActive && ["connected", "disconnected"].includes(active.status) && <TemporaryCapabilityDialog key={`${workspaceId}:${active.handle}`} workspaceId={workspaceId} handle={active.handle} connected={active.status === "connected"} terminalBusy={Boolean(active.terminalTaskBusy)} terminalRecoveryRequired={Boolean(active.terminalRecoveryRequired)} label={temporarySshLabel(active, t("ssh.temporary.title"))} />}
         <Button variant="secondary" onClick={() => void close(active.handle)}>{t("ssh.temporary.cancel")}</Button>
       </div>
+      {active.status === "disconnected" && <div role="status" className="bg-[var(--u-color-warning-soft)] px-4 py-1.5 text-xs text-[var(--u-color-warning-text)]">{t("ssh.temporary.status.disconnected")}</div>}
+      {active.terminalTaskBusy && <div role="status" className="bg-[var(--u-color-warning-soft)] px-4 py-1.5 text-xs text-[var(--u-color-warning-text)]">{t("ssh.temporary.terminalTaskBusy")}</div>}
+      {active.terminalRecoveryRequired && <div role="alert" className="bg-[var(--u-color-warning-soft)] px-4 py-1.5 text-xs text-[var(--u-color-warning-text)]">{t("ssh.tasks.run.errors.SSH_TASK_TERMINAL_RECOVERY_REQUIRED")}</div>}
+      {active.errorCode && <div role="alert" className="bg-[var(--u-color-danger-soft)] px-4 py-1.5 text-xs text-[var(--u-color-danger-text)]">{t(`ssh.temporary.errors.${active.errorCode}`, t("ssh.temporary.failed"))}</div>}
       <LazyTerminalPane key={active.handle} active={surfaceActive} paintActive={surfaceActive} temporary session={session} events={events[active.handle] ?? []} inputDisabled={active.status !== "connected" || active.terminalTaskBusy || active.terminalRecoveryRequired} />
     </div> : null}
     <div className={active ? "hidden" : "flex min-h-0 flex-1 flex-col"}>{typeof children === "function" ? children(Boolean(active), showSaved) : children}</div>

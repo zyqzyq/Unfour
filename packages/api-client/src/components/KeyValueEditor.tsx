@@ -77,8 +77,9 @@ export function KeyValueEditor({
               key={`${title}-${index}`}
             >
               <input
+                aria-label={t("variables.enabled")}
                 checked={index === items.length ? false : item.enabled}
-                className="h-3.5 w-3.5 accent-[var(--u-color-primary)]"
+                className="u-checkbox u-checkbox-compact"
                 onChange={(event) => update(index, { enabled: event.target.checked })}
                 type="checkbox"
               />

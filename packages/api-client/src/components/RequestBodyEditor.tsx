@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Wand2 } from "lucide-react";
 import type { KeyValue } from "@unfour/command-client";
-import { Button, cn, configureEditorThemes, useI18n, useTheme } from "@unfour/ui";
+import { Button, Select, cn, configureEditorThemes, useI18n, useTheme } from "@unfour/ui";
 import type { MultipartPart, RequestBodyMode, RequestRawBodyType } from "../model/types";
 import { PaneScroll } from "./api-tab-layout";
 import { KeyValueEditor } from "./KeyValueEditor";
@@ -53,7 +53,7 @@ export function RequestBodyEditor({
       <div className="flex min-h-[44px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--u-color-border)] bg-[var(--u-color-surface)] px-3 py-1.5">
         <SegmentedControl<RequestBodyMode>
           items={[
-            { id: "none", label: "none" },
+            { id: "none", label: t("api.bodyEditor.none") },
             { id: "raw", label: "raw" },
             { id: "form", label: "x-www-form-urlencoded" },
             { id: "multipart", label: t("api.multipart.mode") },
@@ -63,21 +63,21 @@ export function RequestBodyEditor({
         />
         {bodyMode === "raw" && (
           <div className="flex items-center gap-2">
-            <select
-              aria-label="Raw body type"
-              className="h-[var(--u-size-button-compact)] rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-bg)] px-2 text-[12px] text-[var(--u-color-text)] outline-none"
+            <Select
+              aria-label={t("api.bodyEditor.rawType")}
+              className="h-[var(--u-size-button-compact)] w-auto"
               onChange={(event) =>
                 onRawBodyTypeChange(event.target.value as RequestRawBodyType)
               }
               value={rawBodyType}
             >
               <option value="json">JSON</option>
-              <option value="text">Text</option>
-            </select>
+              <option value="text">{t("api.multipart.text")}</option>
+            </Select>
             {rawBodyType === "json" && (
               <Button onClick={formatJson} size="sm" type="button" variant="outline">
                 <Wand2 size={13} />
-                Format JSON
+                {t("api.bodyEditor.formatJson")}
               </Button>
             )}
           </div>
@@ -85,13 +85,13 @@ export function RequestBodyEditor({
       </div>
       {(jsonError || formatError) && (
         <div className="shrink-0 border-b border-[var(--u-color-border)] px-3 py-1 text-[12px] text-[var(--u-color-danger)]">
-          JSON error: {formatError ?? jsonError}
+          {t("api.bodyEditor.jsonError", { error: formatError ?? jsonError ?? "" })}
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-hidden">
         {bodyMode === "none" && (
           <div className="flex h-full items-center justify-center text-[13px] text-[var(--u-color-text-muted)]">
-            No request body
+            {t("api.bodyEditor.empty")}
           </div>
         )}
         {bodyMode === "raw" && (

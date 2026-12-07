@@ -190,7 +190,7 @@ export function StepRow({
                     <input
                       checked={Boolean(config.terminalOutput)}
                       onChange={(event) => onConfigChange("terminalOutput", event.target.checked)}
-                      type="checkbox"
+                      className="u-checkbox" type="checkbox"
                     />
                     {t("ssh.tasks.editor.terminalOutput")}
                   </label>
@@ -200,7 +200,7 @@ export function StepRow({
                       onChange={(event) =>
                         onConfigChange("continueOnError", event.target.checked)
                       }
-                      type="checkbox"
+                      className="u-checkbox" type="checkbox"
                     />
                     {t("ssh.tasks.editor.continueOnError")}
                   </label>
@@ -239,7 +239,7 @@ export function StepRow({
                   <input
                     checked={Boolean(config.overwrite)}
                     onChange={(event) => onConfigChange("overwrite", event.target.checked)}
-                    type="checkbox"
+                    className="u-checkbox" type="checkbox"
                   />
                   {t("ssh.tasks.editor.overwrite")}
                 </label>

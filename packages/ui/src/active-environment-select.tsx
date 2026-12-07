@@ -2,6 +2,7 @@ import { Check, ChevronDown, Settings2 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Button } from "./button";
 import { cn } from "./utils";
+import { DropdownMenuContent, DropdownMenuItem } from "./menus";
 import { useI18n } from "./i18n";
 
 export type EnvironmentSelectItem = {
@@ -60,41 +61,38 @@ export function ActiveEnvironmentSelect({
           <ChevronDown className="shrink-0 text-[var(--u-color-text-muted)]" size={12} />
         </Button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="start"
-          className="z-50 min-w-56 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-1 text-[12px] text-[var(--u-color-text)] shadow-xl"
-          sideOffset={6}
-        >
-          <DropdownMenu.Label className="px-2 py-1.5 text-[11px] font-semibold uppercase text-[var(--u-color-text-soft)]">
-            {t("variables.environmentsGroup")}
-          </DropdownMenu.Label>
-          <EnvironmentItem
-            active={activeEnvironmentId === null}
-            label={t("variables.noEnvironment")}
-            onSelect={() => onSelect(null)}
-          />
-          {environments.length > 0 && (
-            <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
-          )}
-          {environments.map((environment) => (
-            <EnvironmentItem
-              active={activeEnvironmentId === environment.id}
-              key={environment.id}
-              label={environment.name}
-              onSelect={() => onSelect(environment.id)}
-            />
-          ))}
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 max-w-[calc(100vw-16px)] overflow-y-auto"
+        sideOffset={6}
+      >
+        <DropdownMenu.Label className="px-2 py-1.5 text-[11px] font-semibold uppercase text-[var(--u-color-text-soft)]">
+          {t("variables.environmentsGroup")}
+        </DropdownMenu.Label>
+        <EnvironmentItem
+          active={activeEnvironmentId === null}
+          label={t("variables.noEnvironment")}
+          onSelect={() => onSelect(null)}
+        />
+        {environments.length > 0 && (
           <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
-          <DropdownMenu.Item
-            className="flex h-8 cursor-pointer items-center gap-2 rounded-[var(--u-radius-sm)] px-2 outline-none hover:bg-[var(--u-color-surface-hover)] focus:bg-[var(--u-color-surface-hover)]"
-            onSelect={onManage}
-          >
-            <Settings2 size={13} />
-            {t("variables.manage")}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
+        )}
+        {environments.map((environment) => (
+          <EnvironmentItem
+            active={activeEnvironmentId === environment.id}
+            key={environment.id}
+            label={environment.name}
+            onSelect={() => onSelect(environment.id)}
+          />
+        ))}
+        <DropdownMenu.Separator className="my-1 h-px bg-[var(--u-color-border)]" />
+        <DropdownMenuItem
+          onSelect={onManage}
+        >
+          <Settings2 size={13} />
+          {t("variables.manage")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
     </DropdownMenu.Root>
   );
 }
@@ -109,15 +107,13 @@ function EnvironmentItem({
   onSelect: () => void;
 }) {
   return (
-    <DropdownMenu.Item
-      className={cn(
-        "flex h-8 cursor-pointer items-center gap-2 rounded-[var(--u-radius-sm)] px-2 outline-none hover:bg-[var(--u-color-surface-hover)] focus:bg-[var(--u-color-surface-hover)]",
-        active && "bg-[var(--u-color-primary-soft)] text-[var(--u-color-primary)]",
-      )}
+    <DropdownMenuItem
+      aria-current={active}
+      title={label}
       onSelect={onSelect}
     >
-      <Check className={active ? "text-current" : "text-transparent"} size={13} />
+      <Check className={cn("shrink-0", active ? "text-current" : "text-transparent")} size={13} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-    </DropdownMenu.Item>
+    </DropdownMenuItem>
   );
 }

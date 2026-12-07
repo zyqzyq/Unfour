@@ -155,7 +155,7 @@ export function VariableTable<T extends VariableTableItem>({
                 <input
                   aria-label={t("variables.enabled")}
                   checked={item.isEnabled}
-                  className="h-4 w-4 cursor-pointer"
+                  className="u-checkbox"
                   onChange={(event) => update(index, { isEnabled: event.target.checked } as Partial<T>)}
                   type="checkbox"
                 />
@@ -218,7 +218,7 @@ export function VariableTable<T extends VariableTableItem>({
                   <input
                     checked={item.isSecret}
                     disabled={presentation?.secretToggleDisabled}
-                    className="h-4 w-4 cursor-pointer"
+                    className="u-checkbox"
                     onChange={(event) => update(index, { isSecret: event.target.checked } as Partial<T>)}
                     type="checkbox"
                   />

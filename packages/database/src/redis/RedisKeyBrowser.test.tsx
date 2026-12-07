@@ -100,6 +100,24 @@ it("continues an empty non-final batch, deduplicates binary keys and reads the o
   expect(screen.queryByRole("button", { name: "Continue scan" })).not.toBeInTheDocument();
 });
 
+it("selects the scanned row for the detail that wins an asynchronous key switch", async () => {
+  const keys = [btoa("a"), "/w=="];
+  vi.mocked(scanRedisKeys).mockResolvedValue({ cursor: "0", keys });
+  let resolveFirst!: (value: RedisKeyInfo) => void;
+  vi.mocked(inspectRedisKey).mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+    .mockResolvedValueOnce(info);
+  render(<RedisKeyBrowser connection={connection} />);
+  fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  const first = await screen.findByRole("button", { name: "a", pressed: false });
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole("button", { name: "HEX ff", pressed: false }));
+  expect(await screen.findByRole("button", { name: "HEX ff", pressed: true })).toBeVisible();
+  await act(async () => resolveFirst(info));
+  expect(screen.getByRole("heading", { name: "HEX ff" })).toBeVisible();
+  expect(first).toHaveAttribute("aria-pressed", "false");
+});
+
 it("seeds a Flow draft with a UTF-8 key and the scoped target only", async () => {
   vi.mocked(inspectRedisKey).mockResolvedValue(info);
   const create = vi.fn();

@@ -1,4 +1,4 @@
-import { Input, SecretInput } from "@unfour/ui";
+import { Input, SecretInput, Select, useI18n } from "@unfour/ui";
 import type { ApiAuthConfig, ApiAuthPlacement } from "../model/types";
 
 export function RequestAuthPanel({
@@ -8,31 +8,22 @@ export function RequestAuthPanel({
   auth: ApiAuthConfig;
   onAuthChange: (value: ApiAuthConfig) => void;
 }) {
-  const inputClass =
-    "h-[var(--u-size-input)] rounded-[var(--u-radius-md)] border border-[var(--u-color-input)] bg-[var(--u-color-canvas)] px-3 text-[12px] text-[var(--u-color-text)] outline-none focus:border-[var(--u-color-focus)]";
+  const { t } = useI18n();
   return (
     <div className="mb-4 space-y-4 rounded-[var(--u-radius-lg)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] font-semibold uppercase text-[var(--u-color-text-soft)]">
-          Auth
-        </span>
-        <select
-          aria-label="Auth type"
-          className={inputClass}
+      <label className="flex flex-wrap items-center gap-3 text-xs text-[var(--u-color-text-muted)]">
+        {t("api.auth.method")}
+        <Select
+          className="w-40"
           onChange={(event) => onAuthTypeChange(event.target.value, onAuthChange)}
           value={auth.type}
         >
-          <option value="none">No Auth</option>
+          <option value="none">{t("api.auth.none")}</option>
           <option value="bearer">Bearer Token</option>
           <option value="basic">Basic Auth</option>
           <option value="api-key">API Key</option>
-        </select>
-      </div>
-      {auth.type === "none" && (
-        <div className="rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-surface-subtle)] px-3 py-2 text-[12px] text-[var(--u-color-text-muted)]">
-          No auth applied
-        </div>
-      )}
+        </Select>
+      </label>
       {auth.type === "bearer" && (
         <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
           Token
@@ -48,7 +39,7 @@ export function RequestAuthPanel({
       {auth.type === "basic" && (
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
-            Username
+            {t("api.auth.username")}
             <Input
               onChange={(event) =>
                 onAuthChange({ ...auth, username: event.target.value })
@@ -57,7 +48,7 @@ export function RequestAuthPanel({
             />
           </label>
           <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
-            Password
+            {t("api.auth.password")}
             <SecretInput key="basic"
               onChange={(event) =>
                 onAuthChange({ ...auth, password: event.target.value })
@@ -70,7 +61,7 @@ export function RequestAuthPanel({
       {auth.type === "api-key" && (
         <div className="grid gap-2 sm:grid-cols-[minmax(120px,1fr)_minmax(120px,1fr)_120px]">
           <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
-            Key
+            {t("api.auth.key")}
             <Input
               onChange={(event) =>
                 onAuthChange({ ...auth, key: event.target.value })
@@ -80,7 +71,7 @@ export function RequestAuthPanel({
             />
           </label>
           <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
-            Value
+            {t("api.auth.value")}
             <SecretInput key="api-key"
               onChange={(event) =>
                 onAuthChange({ ...auth, value: event.target.value })
@@ -89,10 +80,8 @@ export function RequestAuthPanel({
             />
           </label>
           <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
-            Add to
-            <select
-              aria-label="API key placement"
-              className={inputClass}
+            {t("api.auth.placement")}
+            <Select
               onChange={(event) =>
                 onAuthChange({
                   ...auth,
@@ -101,9 +90,9 @@ export function RequestAuthPanel({
               }
               value={auth.addTo}
             >
-              <option value="header">Header</option>
-              <option value="query">Query Param</option>
-            </select>
+              <option value="header">{t("api.auth.header")}</option>
+              <option value="query">{t("api.auth.query")}</option>
+            </Select>
           </label>
         </div>
       )}

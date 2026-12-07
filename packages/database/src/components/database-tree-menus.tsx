@@ -1,7 +1,8 @@
-import { Copy, CopyPlus, MoreVertical, Pencil, Play, PlusCircle, RefreshCw, Square, Trash2 } from "lucide-react";
+import { Clipboard, Code, Copy, CopyPlus, Download, FilePlus, Table2, MoreVertical, Pencil, Play, PlusCircle, RefreshCw, Square, Trash2 } from "lucide-react";
 import { getDatabaseTableStructure, type DatabaseConnection, type DatabaseTable, type SavedSql } from "@unfour/command-client";
 import {
   ContextMenuItem,
+  ContextMenuSeparator,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -80,23 +81,20 @@ export function TableContextMenu({
     <>
       {onPreviewTable && (
         <ContextMenuItem onSelect={() => onPreviewTable(connection.id, table)}>
+          <Table2 size={13} />
           {t("database.tree.previewData")}
         </ContextMenuItem>
       )}
       {onDesignTable && (
         <ContextMenuItem onSelect={() => onDesignTable(connection.id, table)}>
+          <Pencil size={13} />
           {t("database.tree.designTable")}
         </ContextMenuItem>
       )}
-      <ContextMenuItem onSelect={() => void getDatabaseTableStructure({ workspaceId: connection.workspaceId, connectionId: connection.id, catalog: table.catalog, schema: table.schema, tableName: table.name }).then((structure) => {
-        if (structure.ddl) return copyToClipboard(structure.ddl, handleError);
-        throw new Error("DDL is unavailable");
-      }).catch(handleError)}>
-        <Copy size={13} />{t("database.export.copyDdl")}
-      </ContextMenuItem>
-      {onExportTable && table.kind === "table" ? <ContextMenuItem onSelect={() => onExportTable(connection, table)}>{t("database.export.exportTable")}</ContextMenuItem> : null}
+      {(onPreviewTable || onDesignTable) && <ContextMenuSeparator />}
       {onUseSql && (
         <ContextMenuItem onSelect={() => onUseSql(connection.id, generateSelectSql(connection.driver, table), table)}>
+          <Code size={13} />
           {t("database.tree.generateSelect")}
         </ContextMenuItem>
       )}
@@ -104,12 +102,22 @@ export function TableContextMenu({
           action that will fail at execution time. Tables keep the full menu. */}
       {onUseSql && table.kind !== "view" && (
         <ContextMenuItem onSelect={() => onUseSql(connection.id, generateInsertSql(connection.driver, table), table)}>
+          <FilePlus size={13} />
           {t("database.tree.generateInsert")}
         </ContextMenuItem>
       )}
+      {onUseSql && <ContextMenuSeparator />}
       <ContextMenuItem onSelect={() => void copyToClipboard(table.name, handleError)}>
+        <Copy size={13} />
         {t("database.tree.copyTableName")}
       </ContextMenuItem>
+      <ContextMenuItem onSelect={() => void getDatabaseTableStructure({ workspaceId: connection.workspaceId, connectionId: connection.id, catalog: table.catalog, schema: table.schema, tableName: table.name }).then((structure) => {
+        if (structure.ddl) return copyToClipboard(structure.ddl, handleError);
+        throw new Error("DDL is unavailable");
+      }).catch(handleError)}>
+        <Clipboard size={13} />{t("database.export.copyDdl")}
+      </ContextMenuItem>
+      {onExportTable && table.kind === "table" ? <ContextMenuItem onSelect={() => onExportTable(connection, table)}><Download size={13} />{t("database.export.exportTable")}</ContextMenuItem> : null}
     </>
   );
 }

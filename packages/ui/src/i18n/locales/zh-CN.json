@@ -599,6 +599,24 @@
     }
   },
   "api": {
+    "auth": {
+      "method": "认证方式",
+      "none": "无认证",
+      "username": "用户名",
+      "password": "密码",
+      "placement": "添加到",
+      "header": "请求头",
+      "query": "查询参数",
+      "key": "键",
+      "value": "值"
+    },
+    "bodyEditor": {
+      "rawType": "Raw 正文格式",
+      "none": "无",
+      "formatJson": "格式化 JSON",
+      "jsonError": "JSON 错误：{error}",
+      "empty": "无请求正文"
+    },
     "route": {
       "title": "API 网络路由",
       "edit": "网络路由 · {route}",
@@ -1619,6 +1637,7 @@
         "TEMPORARY_AUTH_FAILED": "认证失败。",
         "TEMPORARY_CHANNEL_FAILED": "终端通道建立失败。"
       },
+      "badge": "临时",
       "title": "堡垒机临时终端",
       "pending": "临时请求 · {seconds} 秒后过期",
       "claim": "在当前工作区连接",
@@ -1629,6 +1648,7 @@
       "dismiss": "关闭提示",
       "failed": "临时会话操作失败。请刷新或从堡垒机重新发起请求。",
       "status": {
+        "pending": "等待认领",
         "claimed": "等待连接",
         "connecting": "正在连接…",
         "awaiting-trust": "请核对指纹，再信任本次会话。",

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { pickApiRequestFile } from "@unfour/command-client";
-import { Button, Input, useI18n } from "@unfour/ui";
+import { Button, Input, Select, useI18n } from "@unfour/ui";
 import type { MultipartPart } from "../model/types";
 
 export function MultipartFormEditor({ parts, onChange }: {
@@ -43,13 +43,13 @@ export function MultipartFormEditor({ parts, onChange }: {
           <th>{t("api.multipart.value")}</th><th className="w-16" />
         </tr></thead>
         <tbody>{parts.map((part) => <tr key={part.id}>
-          <td className={cell}><input type="checkbox" aria-label={t("api.multipart.enabled")} checked={part.enabled} onChange={(event) => update(part.id, (row) => ({ ...row, enabled: event.target.checked }))} /></td>
+          <td className={cell}><input className="u-checkbox u-checkbox-compact" type="checkbox" aria-label={t("api.multipart.enabled")} checked={part.enabled} onChange={(event) => update(part.id, (row) => ({ ...row, enabled: event.target.checked }))} /></td>
           <td className={cell}><Input aria-label={t("api.multipart.key")} value={part.key} onChange={(event) => update(part.id, (row) => ({ ...row, key: event.target.value }))} /></td>
-          <td className={cell}><select aria-label={t("api.multipart.type")} value={part.type} className="h-[var(--u-size-input)] w-full rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] px-1" onChange={(event) => update(part.id, (row) => event.target.value === "file"
+          <td className={cell}><Select aria-label={t("api.multipart.type")} value={part.type} className="pr-1" onChange={(event) => update(part.id, (row) => event.target.value === "file"
             ? { id: row.id, enabled: row.enabled, key: row.key, type: "file", fileName: null, filePath: null }
             : { id: row.id, enabled: row.enabled, key: row.key, type: "text", value: "" })}>
             <option value="text">{t("api.multipart.text")}</option><option value="file">{t("api.multipart.file")}</option>
-          </select></td>
+          </Select></td>
           <td className={cell}>{part.type === "text"
             ? <Input aria-label={t("api.multipart.value")} value={part.value} onChange={(event) => update(part.id, (row) => row.type === "text" ? { ...row, value: event.target.value } : row)} />
             : <div className="flex min-w-0 items-center gap-1">
