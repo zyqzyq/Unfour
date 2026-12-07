@@ -4,6 +4,7 @@ import { Button, SplitPane, useI18n } from "@unfour/ui";
 import type { ApiRequestTab } from "../model/request-tabs";
 import type { RequestDraft, RequestParamsTab, ResponseTab } from "../model/types";
 import { ApiRequestBar } from "./ApiRequestBar";
+import { RequestVariablePreview } from "./RequestVariablePreview";
 import { ApiRoutePicker } from "./ApiRoutePicker";
 import { ApiTerminalExecutionNotice } from "./ApiTerminalExecutionNotice";
 import type { ApiRouteControls } from "../hooks/useApiRoutes";
@@ -16,6 +17,7 @@ export function ApiRequestWorkspace({
   activeTab,
   workspaceId,
   routing,
+  environmentId,
   environmentName,
   collectionStatus,
   onRequestNameCommit,
@@ -33,6 +35,7 @@ export function ApiRequestWorkspace({
   activeTab: ApiRequestTab;
   workspaceId: string;
   routing: ApiRouteControls;
+  environmentId: string | null | undefined;
   environmentName?: string;
   collectionStatus: string | null;
   onRequestNameCommit: (tab: ApiRequestTab, name: string) => void;
@@ -64,7 +67,7 @@ export function ApiRequestWorkspace({
   }, []);
 
   return (
-    <>
+    <RequestVariablePreview active={active} workspaceId={workspaceId} environmentId={environmentId} tab={activeTab}>
       <ApiRequestBar
         key={`${workspaceId}:${activeTab.id}`}
         routeReady={routing.ready && !(activeTab.draft.temporaryHandle && activeTab.draft.temporaryExecutionMode === "terminalCurl" && !activeTab.draft.terminalConfirmed)}
@@ -140,6 +143,6 @@ export function ApiRequestWorkspace({
           />
         </SplitPane>
       </div>
-    </>
+    </RequestVariablePreview>
   );
 }

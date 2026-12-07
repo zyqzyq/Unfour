@@ -1,7 +1,8 @@
 import { useState, type RefObject } from "react";
-import { Dialog, Input, useI18n } from "@unfour/ui";
+import { Dialog, useI18n } from "@unfour/ui";
 import { requestTabNeedsCloseConfirmation, type ApiRequestTab } from "../model/request-tabs";
 import { CurlImportContent } from "./ApiCurlImport";
+import { VariableInput } from "./VariableInput";
 
 export function RequestUrlInput({ tab, inputRef, onUpdate }: {
   tab: ApiRequestTab;
@@ -16,7 +17,7 @@ export function RequestUrlInput({ tab, inputRef, onUpdate }: {
   if (paste && !blank) setPaste(null);
 
   return <>
-    <Input
+    <VariableInput kind="url" wrapperClassName="h-full flex-1"
       aria-label={t("api.request.url")}
       className="h-full min-w-0 flex-1 rounded-none rounded-r-[var(--u-radius-md)] border-0 bg-transparent px-3 font-mono text-[12px] shadow-none focus:ring-0"
       onChange={(event) => onUpdate({ url: event.target.value })}
@@ -28,7 +29,7 @@ export function RequestUrlInput({ tab, inputRef, onUpdate }: {
         setPaste({ source: text, input: event.currentTarget });
       }}
       placeholder={t(blank ? "api.request.urlOrCurl" : "api.request.urlPlaceholder")}
-      ref={inputRef}
+      inputRef={inputRef}
       value={tab.draft.url}
     />
     {paste && blank && <Dialog open onOpenChange={(open) => { if (!open) setPaste(null); }}>

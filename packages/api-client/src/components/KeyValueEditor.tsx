@@ -2,6 +2,7 @@ import { isSensitiveField } from "../model/sensitive-field";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Input, SecretInput, cn, useI18n } from "@unfour/ui";
 import type { KeyValue } from "@unfour/command-client";
+import { VariableInput } from "./VariableInput";
 
 export function KeyValueEditor({
   items,
@@ -9,12 +10,14 @@ export function KeyValueEditor({
   showTitle = true,
   title,
   sensitiveKey,
+  previewVariables = false,
 }: {
   items: KeyValue[];
   onChange: (items: KeyValue[]) => void;
   showTitle?: boolean;
   title: string;
   sensitiveKey?: string;
+  previewVariables?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -60,45 +63,56 @@ export function KeyValueEditor({
           <span>{t("api.keyValue.value")}</span>
           <span />
         </div>
-        {rows.map((item, index) => (
-          <div
-            className="grid min-h-[38px] grid-cols-[24px_minmax(70px,1fr)_minmax(70px,1fr)_28px] items-center gap-2 border-b border-[var(--u-color-border)] px-2 transition-colors last:border-b-0 focus-within:bg-[var(--u-color-surface)] hover:bg-[var(--u-color-surface)]"
-            key={`${title}-${index}`}
-          >
-            <input
-              checked={index === items.length ? false : item.enabled}
-              className="h-3.5 w-3.5 accent-[var(--u-color-primary)]"
-              onChange={(event) => update(index, { enabled: event.target.checked })}
-              type="checkbox"
-            />
-            <Input
-              className={cellInputClass}
-              onChange={(event) => update(index, { key: event.target.value })}
-              placeholder={t("api.keyValue.key")}
-              value={item.key}
-            />
-            {(isSensitiveField(item.key) || Boolean(sensitiveKey?.trim() && item.key.trim().toLowerCase() === sensitiveKey.trim().toLowerCase())) ? <SecretInput key={`${index}:${item.key}`}
-              className={cellInputClass}
-              onChange={(event) => update(index, { value: event.target.value })}
-              placeholder={t("api.keyValue.value")}
-              value={item.value}
-            /> : <Input
-              className={cellInputClass}
-              onChange={(event) => update(index, { value: event.target.value })}
-              placeholder={t("api.keyValue.value")}
-              value={item.value}
-            />}
-            <button
-              aria-label={t("api.keyValue.deleteRow", { title })}
-              className="grid h-7 w-7 place-items-center rounded-[var(--u-radius-sm)] text-[var(--u-color-text-soft)] hover:bg-[var(--u-color-surface-hover)] hover:text-[var(--u-color-danger)] disabled:pointer-events-none disabled:opacity-0"
-              disabled={index === items.length}
-              onClick={() => remove(index)}
-              type="button"
+        {rows.map((item, index) => {
+          const preview = previewVariables && item.enabled && Boolean(item.key.trim());
+          const sensitive = isSensitiveField(item.key) || Boolean(sensitiveKey?.trim() &&
+            item.key.trim().toLowerCase() === sensitiveKey.trim().toLowerCase());
+          const Field = previewVariables ? VariableInput : Input;
+          const previewProps = previewVariables ? {
+            previewEnabled: preview, fieldKey: item.key, sensitiveField: sensitive, sensitiveFieldKey: sensitiveKey,
+          } : {};
+          return (
+            <div
+              className="grid min-h-[38px] grid-cols-[24px_minmax(70px,1fr)_minmax(70px,1fr)_28px] items-center gap-2 border-b border-[var(--u-color-border)] px-2 transition-colors last:border-b-0 focus-within:bg-[var(--u-color-surface)] hover:bg-[var(--u-color-surface)]"
+              key={`${title}-${index}`}
             >
-              <Trash2 size={13} />
-            </button>
-          </div>
-        ))}
+              <input
+                checked={index === items.length ? false : item.enabled}
+                className="h-3.5 w-3.5 accent-[var(--u-color-primary)]"
+                onChange={(event) => update(index, { enabled: event.target.checked })}
+                type="checkbox"
+              />
+              <Field {...previewProps}
+                className={cellInputClass}
+                onChange={(event) => update(index, { key: event.target.value })}
+                placeholder={t("api.keyValue.key")}
+                value={item.key}
+              />
+              {sensitive ? <SecretInput key={`${index}:${item.key}`}
+                renderInput={previewVariables ? (props) => <VariableInput {...props} {...previewProps}
+                  wrapperClassName="flex-1" value={item.value} /> : undefined}
+                className={cellInputClass}
+                onChange={(event) => update(index, { value: event.target.value })}
+                placeholder={t("api.keyValue.value")}
+                value={item.value}
+              /> : <Field {...previewProps}
+                className={cellInputClass}
+                onChange={(event) => update(index, { value: event.target.value })}
+                placeholder={t("api.keyValue.value")}
+                value={item.value}
+              />}
+              <button
+                aria-label={t("api.keyValue.deleteRow", { title })}
+                className="grid h-7 w-7 place-items-center rounded-[var(--u-radius-sm)] text-[var(--u-color-text-soft)] hover:bg-[var(--u-color-surface-hover)] hover:text-[var(--u-color-danger)] disabled:pointer-events-none disabled:opacity-0"
+                disabled={index === items.length}
+                onClick={() => remove(index)}
+                type="button"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          );
+        })}
       </div>
       {duplicateKeys.length > 0 && (
         <div className="rounded-md bg-[var(--u-color-warning-soft)] px-2 py-1 text-[11px] text-[var(--u-color-warning-text)] ring-1 ring-inset ring-[var(--u-badge-warning-ring)]">

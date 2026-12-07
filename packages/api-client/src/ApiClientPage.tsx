@@ -431,6 +431,7 @@ export function ApiClientPage({
           ) : (
             <ApiRequestWorkspace
               active={active}
+              environmentId={environmentId}
               routing={routing}
               environmentName={activeEnvironment?.name}
               workspaceId={workspaceId}

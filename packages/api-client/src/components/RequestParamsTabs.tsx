@@ -105,6 +105,7 @@ export function RequestParamsTabs({
           <PaneScroll>
             <KeyValueEditor
               items={query}
+              previewVariables
               sensitiveKey={auth.type === "api-key" && auth.addTo === "query" ? auth.key : undefined}
               onChange={onQueryChange}
               showTitle={false}
@@ -116,6 +117,7 @@ export function RequestParamsTabs({
           <PaneScroll>
             <KeyValueEditor
               items={headers}
+              previewVariables
               sensitiveKey={auth.type === "api-key" && auth.addTo === "header" ? auth.key : undefined}
               onChange={onHeadersChange}
               showTitle={false}

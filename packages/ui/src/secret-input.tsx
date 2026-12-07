@@ -1,16 +1,20 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "./button";
 import { Input } from "./input";
 import { useI18n } from "./i18n";
 import { cn } from "./utils";
 
 /** Visibility is presentation state and never invokes onChange. */
-export function SecretInput({ className, ...props }: Omit<ComponentProps<typeof Input>, "type">) {
+type SecretFieldProps = Omit<ComponentProps<typeof Input>, "ref">;
+export function SecretInput({ className, renderInput, ...props }: Omit<SecretFieldProps, "type"> & {
+  renderInput?: (props: SecretFieldProps) => ReactNode;
+}) {
   const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
+  const field = { ...props, autoComplete: "off", className: cn("min-w-0 flex-1", className, "pr-8"), type: revealed ? "text" : "password" };
   return <div className="flex min-w-0 items-center">
-    <Input {...props} autoComplete="off" className={cn("min-w-0 flex-1 pr-8", className)} type={revealed ? "text" : "password"} />
+    {renderInput ? renderInput(field) : <Input {...field} />}
     <Button aria-label={t(revealed ? "variables.hideSecret" : "variables.showSecret")} title={t(revealed ? "variables.hideSecret" : "variables.showSecret")} className="-ml-7 h-7 w-7" disabled={props.disabled} onClick={() => setRevealed(!revealed)} size="icon" type="button" variant="ghost">
       {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
     </Button>

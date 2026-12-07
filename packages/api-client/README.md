@@ -32,6 +32,9 @@ See [AGENTS.md](AGENTS.md) for this package's scope and invariants.
 - Save and run pre-request and post-response scripts with bounded execution,
   request mutation, workspace/environment variables, tests, and console output.
 - API Send consumes the shared Workspace variable resolution result.
+- Hover over an underlined variable in the URL, Query or Headers, or place the
+  caret inside it and press Alt+Down. The preview shows its effective source
+  before pre-request scripts run. Sensitive fields show only their set status.
 
 ## Known Gaps
 

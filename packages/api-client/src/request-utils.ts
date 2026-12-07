@@ -229,12 +229,28 @@ export function queryFromUrl(rawUrl: string): KeyValue[] {
 
 export function syncUrlQuery(rawUrl: string, query: KeyValue[]): string {
   const parts = splitUrlParts(rawUrl);
-  const params = new URLSearchParams();
-  for (const item of sendableKeyValues(query)) {
-    params.append(item.key, item.value);
+  const originalPairs = new Map<string, string[]>();
+  const originalKeys = new Map<string, string>();
+  // Match using the same form decoding as queryFromUrl. Keep the spelling of
+  // untouched pairs (including duplicates) when another row is edited.
+  const rawPairs = parts.query?.replace(/^\?/, "").split("&") ?? [];
+  for (const raw of rawPairs.reverse()) {
+    if (!raw) continue;
+    const canonical = new URLSearchParams("&" + raw).toString();
+    const spellings = originalPairs.get(canonical) ?? [];
+    spellings.push(raw);
+    originalPairs.set(canonical, spellings);
+    originalKeys.set(canonical.split("=", 1)[0], raw.split("=", 1)[0]);
   }
-  const nextQuery = params.toString();
-  return `${parts.base}${nextQuery ? `?${nextQuery}` : ""}${parts.hash}`;
+  const nextQuery = sendableKeyValues(query).map(({ key, value }) => {
+    const encoded = new URLSearchParams([[key, value]]).toString();
+    const original = originalPairs.get(encoded)?.pop();
+    if (original !== undefined) return original;
+    const rawKey = originalKeys.get(encoded.split("=", 1)[0]);
+    return rawKey === undefined ? encoded : rawKey + encoded.slice(encoded.indexOf("="));
+  }).join("&");
+  const prefix = parts.query?.startsWith("?") || nextQuery.startsWith("?") ? "??" : "?";
+  return `${parts.base}${nextQuery ? prefix + nextQuery : ""}${parts.hash}`;
 }
 
 export function stripUrlQuery(rawUrl: string): string {

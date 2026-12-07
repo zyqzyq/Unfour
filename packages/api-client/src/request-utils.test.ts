@@ -79,6 +79,16 @@ describe("URL query helpers", () => {
       "https://api.example.com/users#top",
     );
   });
+
+  it("preserves user encoding, duplicate spellings and bare flags when editing another row", () => {
+    const original = "https://host/%2f?a=%2f&a=%2F&flag&space=a%20b&%69d=old#top";
+    const rows = queryFromUrl(original).map(row => row.key === "id" ? { ...row, value: "{{ORDER_ID}}" } : row);
+    const next = syncUrlQuery(original, rows);
+    expect(next).toBe("https://host/%2f?a=%2f&a=%2F&flag&space=a%20b&%69d=%7B%7BORDER_ID%7D%7D#top");
+    expect(queryFromUrl(next)).toEqual(rows);
+    const reordered = queryFromUrl("https://host/?a=1&?id=2").reverse();
+    expect(queryFromUrl(syncUrlQuery("https://host/?a=1&?id=2", reordered))).toEqual(reordered);
+  });
 });
 
 describe("body field helpers", () => {

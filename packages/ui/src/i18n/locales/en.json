@@ -773,6 +773,19 @@
       "duplicateName": "A request named \"{name}\" already exists in this location.",
       "saveFailed": "Save failed"
     },
+    "variablePreview": {
+      "hint": "Hover over a variable or place the caret inside it and press Alt+Down to preview its value.",
+      "workspace": "Workspace",
+      "environment": "Environment · {name}",
+      "temporary": "Request override",
+      "empty": "Empty string",
+      "undefined": "Undefined",
+      "maskedSet": "Sensitive value set",
+      "maskedEmpty": "Sensitive value is empty",
+      "beforeScript": "Value before the pre-request script runs",
+      "failed": "Couldn’t read this variable",
+      "loading": "Reading variable…"
+    },
     "request": {
       "actionsLabel": "Request actions for {name}",
       "copyUrl": "Copy URL",

@@ -773,6 +773,19 @@
       "duplicateName": "该位置已存在名为 \"{name}\" 的请求。",
       "saveFailed": "保存失败"
     },
+    "variablePreview": {
+      "hint": "悬停在变量上，或将光标移入变量并按 Alt+↓ 查看当前值。",
+      "workspace": "工作区",
+      "environment": "环境 · {name}",
+      "temporary": "请求临时值",
+      "empty": "空字符串",
+      "undefined": "未定义",
+      "maskedSet": "敏感值已设置",
+      "maskedEmpty": "敏感值为空",
+      "beforeScript": "脚本执行前的值",
+      "failed": "无法读取此变量",
+      "loading": "正在读取变量…"
+    },
     "request": {
       "actionsLabel": "{name} 的请求操作",
       "copyUrl": "复制 URL",
