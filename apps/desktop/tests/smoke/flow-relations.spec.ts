@@ -41,7 +41,7 @@ test("keeps the r2 A → C connection out of r1 details for A and the removed B"
   await expect(successorEdge).toHaveClass(/selected/);
 
   await page.getByRole("button", { name: "Run history" }).click();
-  await page.getByRole("button", { name: /2026-09-27T10:00:00Z/ }).click();
+  await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-27T10:00:00Z"]') }).click();
   const detail = page.getByRole("complementary", { name: "Run detail" });
   for (const id of ["A", "B"]) {
     await detail.getByLabel("Recorded node").selectOption(id);
@@ -122,7 +122,7 @@ test("keeps branch labels, arrowheads and run statuses readable in dark and narr
   await page.setViewportSize({ width: 2020, height: 830 });
   await openRelease(page);
   await page.getByRole("button", { name: "运行历史", exact: true }).click();
-  await page.getByRole("button", { name: /2026-09-27T10:00:00/ }).click();
+  await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-27T10:00:00"]') }).click();
   await page.getByRole("button", { name: "定位：等待服务就绪 · 失败" }).click();
   const fit = page.getByRole("button", { name: "适应画布" });
   await fit.click();

@@ -6,7 +6,7 @@ test("inspect a failed release, restore its draft and insert into its original b
   await page.goto("/flow-preview.html");
   await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
   await page.getByRole("button", { name: "运行历史", exact: true }).click();
-  await page.getByRole("button", { name: /2026-09-27T10:00:00/ }).click();
+  await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-27T10:00:00"]') }).click();
   await page.getByRole("button", { name: "定位：等待服务就绪 · 失败" }).click();
   await expect(page.getByTestId("rf__node-verify")).toHaveClass(/selected/);
   await page.getByRole("button", { name: "修改此步骤" }).click();

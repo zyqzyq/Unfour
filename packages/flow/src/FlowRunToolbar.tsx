@@ -3,6 +3,7 @@ import { Button, useI18n } from "@unfour/ui";
 import type { FlowEditor } from "./useFlowEditor";
 import type { FlowRuns } from "./useFlowRuns";
 import type { FlowPageValidation } from "./flowPageValidation";
+import { RunDuration, RunStatusBadge, RunTime } from "./RunMetadata";
 import { flowDisplayStatus } from "./runStatus";
 
 export function FlowRunToolbar({ editor, execution, validation, backToEditor }: {
@@ -17,7 +18,12 @@ export function FlowRunToolbar({ editor, execution, validation, backToEditor }: 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--u-color-border)] bg-[var(--u-color-primary-soft)] px-4 py-2.5">
       <strong className="text-xs text-[var(--u-color-primary)]">{t("flow.viewingRun")}</strong>
-      <span className="text-xs text-[var(--u-color-text-muted)]">{currentRun ? `${currentRun.startedAt} · ${t(`flow.status.${flowDisplayStatus(currentRun)}`)} · r${currentRun.definition.revision}` : t(runDetail.isError ? "flow.loadFailed" : "flow.loading")}</span>
+      {currentRun ? <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-[var(--u-color-text-muted)]">
+        <RunStatusBadge status={flowDisplayStatus(currentRun)} />
+        <RunTime value={currentRun.startedAt} />
+        <span title={t("flow.elapsed")}><RunDuration run={currentRun} /></span>
+        <span>r{currentRun.definition.revision}</span>
+      </div> : <span className="text-xs">{t(runDetail.isError ? "flow.loadFailed" : "flow.loading")}</span>}
       {runDetail.isError && <div role="alert">{t("flow.loadFailed")} <Button size="sm" variant="secondary" onClick={() => void runDetail.refetch()}>{t("flow.retry")}</Button></div>}
       <Button ref={backToEditor} variant="secondary" size="sm" onClick={execution.backToEditor}>{t("flow.backToEditor")}</Button>
       {attentionStep && <Button className="max-w-full whitespace-normal break-all text-left" variant="secondary" size="sm" onClick={() => setSelectedNode(attentionStep.stepId)}>{t("flow.locateStep", { name: currentRun?.definition.steps.find((step) => step.id === attentionStep.stepId)?.name ?? attentionStep.stepId })} · {t(`flow.status.${flowDisplayStatus(attentionStep)}`)}</Button>}

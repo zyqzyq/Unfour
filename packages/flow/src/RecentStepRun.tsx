@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Button, StatusBadge, useI18n } from "@unfour/ui";
+import { Button, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
-import { LiveElapsed } from "./RunView";
+import { LiveElapsed, RunStatusBadge, RunTime } from "./RunMetadata";
 import type { FlowRuns } from "./useFlowRuns";
 import { AttemptHistory } from "./AttemptHistory";
 import { compactValue } from "./recordedValues";
@@ -47,7 +47,7 @@ function ValueSummary({ label, value }: { label: string; value: unknown }) {
 export function RecentStepRun({ active, execution, saved, stepId }: {
   active: boolean; execution: FlowRuns; saved: boolean; stepId: string;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const { runs, runDetail } = execution;
   const muted = "text-xs text-[var(--u-color-text-muted)]";
@@ -64,16 +64,14 @@ export function RecentStepRun({ active, execution, saved, stepId }: {
   const status = step ? flowDisplayStatus(step) : "skipped";
   const latestAttempt = step?.attempts[step.attempts.length - 1];
   const error = step?.error ?? latestAttempt?.error;
-  const failed = ["failed", "timedOut", "interrupted", "outcomeUncertain"].includes(status);
-  const started = new Date(run.startedAt);
   return <section className="flow-run-view space-y-3.5">
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--u-color-text-muted)]">
       <span className="font-medium">{t("flow.recordedRevision", { revision: run.definition.revision })}</span>
-      <time dateTime={run.startedAt} title={run.startedAt}>{Number.isNaN(started.valueOf()) ? run.startedAt : started.toLocaleString(locale)}</time>
+      <RunTime value={run.startedAt} />
     </div>
     {skipped ? <p className={muted}>{t(recordedDefinition ? "flow.stepNotExecuted" : "flow.stepAbsentFromRevision")}</p> : <>
       <div className="flex items-center gap-2.5">
-        <StatusBadge tone={failed ? "danger" : status === "succeeded" ? "success" : "neutral"}>{t(`flow.status.${status}`)}</StatusBadge>
+        <RunStatusBadge status={status} />
         <span className={muted}>{t("flow.elapsed")} · {active && run.status === "running" && step.status === "running" && step.startedAt
           ? <LiveElapsed startedAt={step.startedAt} durationMs={step.durationMs} /> : step.durationMs} ms</span>
       </div>

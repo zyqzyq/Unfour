@@ -12,7 +12,7 @@ for (const panel of ["运行详情", "最近运行"]) {
     await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
     if (panel === "运行详情") {
       await page.getByRole("button", { name: "运行历史", exact: true }).click();
-      await page.getByRole("dialog", { name: "运行历史" }).getByRole("button", { name: /\d{4}-\d{2}-\d{2}T/ }).click();
+      await page.getByRole("dialog", { name: "运行历史" }).getByRole("button").filter({ has: page.locator("time[datetime]") }).click();
       await page.getByLabel("历史运行节点").selectOption("verify");
     } else {
       await page.getByRole("button", { name: "适应画布" }).click();
@@ -44,7 +44,7 @@ for (const retry of [false, true]) {
     await expect(page.locator("html")).toHaveAttribute("data-theme", retry ? "dark" : "light");
     await page.getByRole("button", { name: "发布就绪检查", exact: true }).click();
     await page.getByRole("button", { name: retry ? "Run history" : "运行历史", exact: true }).click();
-    await page.getByRole("button", { name: /2026-09-27T10:00:00/ }).click();
+    await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-27T10:00:00"]') }).click();
     await page.getByLabel(retry ? "Recorded node" : "历史运行节点").selectOption("verify");
     const history = page.getByRole("region", { name: retry ? "Attempt history" : "尝试记录" });
     const summaries = history.locator("summary");

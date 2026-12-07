@@ -57,9 +57,9 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
   await expect(page.locator(".flow-canvas-node[data-status]")).toHaveCount(0);
   await page.getByRole("button", { name: "Run history" }).click();
   const history = page.getByRole("dialog", { name: "Run history" });
-  await expect(history).toContainText("1000 ms");
+  await expect(history).toContainText("1 sec");
   await page.screenshot({ animations: "disabled", path: "test-results/flow-run-history.png" });
-  await history.getByRole("button", { name: /2026-09-21T10:00:00Z/ }).click();
+  await history.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-21T10:00:00Z"]') }).click();
   await expect(page.getByText("Viewing run", { exact: true })).toBeVisible();
   await expect(history).not.toBeVisible();
   await page.getByRole("button", { name: "Run again", exact: true }).click();
@@ -72,7 +72,7 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
     await page.getByRole("navigation", { name: locale === "en" ? "Modules" : "模块" }).getByRole("button", { name: "Flow", exact: true }).click();
     await page.getByRole("button", { name: "Release check", exact: true }).click();
     await page.getByRole("button", { name: locale === "en" ? "Run history" : "运行历史" }).click();
-    await page.getByRole("button", { name: /2026-09-21T10:00:00Z/ }).click();
+    await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-21T10:00:00Z"]') }).click();
     await page.getByLabel(locale === "en" ? "Recorded node" : "历史运行节点").selectOption("wait");
     const narrowDetail = page.getByRole("complementary", { name: locale === "en" ? "Run detail" : "运行详情" });
     await expect(narrowDetail.getByRole("button", { name: locale === "en" ? "Edit this step" : "修改此步骤" })).toBeVisible();
@@ -111,7 +111,7 @@ test("failed run navigation and long diagnostics remain usable in a narrow windo
   await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "Flow" }).click();
   await page.getByRole("button", { name: "Long diagnostics", exact: true }).click();
   await page.getByRole("button", { name: "Run history" }).click();
-  await page.getByRole("button", { name: /2026-09-27T00:00:00Z/ }).click();
+  await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-09-27T00:00:00Z"]') }).click();
   await page.getByRole("button", { name: `Locate: ${stepName} · Failed`, exact: true }).click();
   const detail = page.getByRole("complementary", { name: "Run detail" });
   await expect(detail.getByRole("alert")).toHaveText(error);

@@ -54,7 +54,7 @@ for (const locale of ["en", "zh-CN"] as const) {
     await page.getByRole("navigation", { name: text.modules }).getByRole("button", { name: "Flow", exact: true }).click();
     await page.getByRole("button", { name: "Environment check", exact: true }).click();
     await page.getByRole("button", { name: text.history, exact: true }).click();
-    await page.getByRole("button", { name: /2026-10-14T00:00:00Z/ }).click();
+    await page.getByRole("button").filter({ has: page.locator('time[datetime^="2026-10-14T00:00:00Z"]') }).click();
     await expect(page.getByRole("complementary", { name: text.detail })).toContainText(`${text.recorded}: deleted-env`);
     await page.screenshot({ animations: "disabled", path: `test-results/flow-environment-history-${locale}.png` });
     await page.getByRole("button", { name: text.back, exact: true }).click();
