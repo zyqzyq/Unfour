@@ -7,6 +7,7 @@ const menuContent =
   "z-50 min-w-[196px] overflow-hidden rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] p-1.5 text-[12px] font-normal text-[var(--u-color-text)] shadow-lg";
 const menuItem =
   "flex h-8 cursor-default select-none items-center gap-2 rounded-[var(--u-radius-sm)] px-2 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-[var(--u-color-surface-hover)]";
+const menuShortcut = "ml-auto shrink-0 pl-2 text-[length:var(--u-font-size-caption)] text-[var(--u-color-text-muted)]";
 
 export function DropdownMenuContent({
   className,
@@ -32,7 +33,7 @@ export function DropdownMenuItem({
     <DropdownMenuPrimitive.Item className={cn(menuItem, className)} {...props}>
       {children}
       {shortcut && (
-        <span className="ml-auto shrink-0 text-[11px] text-[var(--u-color-text-soft)]">{shortcut}</span>
+        <span className={menuShortcut}>{shortcut}</span>
       )}
     </DropdownMenuPrimitive.Item>
   );
@@ -97,7 +98,7 @@ export function ContextMenuItem({
     >
       {children}
       {shortcut && (
-        <span className="ml-auto shrink-0 text-[11px] text-[var(--u-color-text-soft)]">{shortcut}</span>
+        <span className={menuShortcut}>{shortcut}</span>
       )}
     </ContextMenuPrimitive.Item>
   );

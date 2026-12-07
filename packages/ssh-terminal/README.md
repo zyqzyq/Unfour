@@ -11,7 +11,8 @@ See [AGENTS.md](AGENTS.md) for this package's scope and invariants.
 ## Key Files
 
 - `src/TerminalPage.tsx` - page/dialog composition, workspace lifecycle,
-  Shell Sidebar integration, and search keyboard shortcut.
+  and Shell Sidebar integration.
+- `src/hooks/useTerminalSearch.ts` - search shortcuts and focus for the targeted terminal pane.
 - `src/hooks/useSshConnectionManagement.ts` - connection drafts, save/test
   mutations, and host-key trust/mismatch/reset UI coordination.
 - `src/hooks/useTerminalSessionOrchestration.ts` - session queries, failure

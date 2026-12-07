@@ -12,52 +12,27 @@ function resetStore() {
     dismissedSessionIds: [],
     exportedLog: null,
     frontendFailedSessions: {},
-    searchOpen: false,
+    searchPaneId: null,
     searchQuery: "",
     splitMode: "single",
     terminalEvents: [],
     terminalInput: "",
-    terminalSearchAddon: null,
     workspaceId: null,
     workspaceOrder: [],
   });
 }
 
 describe("terminal-state store", () => {
-  it("stores and clears the search addon reference", () => {
+  it("scopes the search target and query to the workspace", () => {
     resetStore();
     const store = useTerminalStore.getState();
-    expect(store.terminalSearchAddon).toBeNull();
-
-    const mockAddon = {
-      findNext: () => true,
-      findPrevious: () => false,
-      clearDecorations: () => {},
-      dispose: () => {},
-    };
-    store.setTerminalSearchAddon(mockAddon);
-    expect(useTerminalStore.getState().terminalSearchAddon).toBe(mockAddon);
-
-    store.setTerminalSearchAddon(null);
-    expect(useTerminalStore.getState().terminalSearchAddon).toBeNull();
-  });
-
-  it("preserves search addon across workspace activation", () => {
-    resetStore();
-    const store = useTerminalStore.getState();
-
-    const mockAddon = {
-      findNext: () => true,
-      findPrevious: () => false,
-      clearDecorations: () => {},
-      dispose: () => {},
-    };
-    store.setTerminalSearchAddon(mockAddon);
     store.activateWorkspace("ws-1");
-
-    // Addon should be preserved when activating a workspace.
-    expect(useTerminalStore.getState().terminalSearchAddon).toBe(mockAddon);
-    expect(useTerminalStore.getState().workspaceId).toBe("ws-1");
+    store.setSearchPaneId("secondary");
+    store.setSearchQuery("error");
+    store.activateWorkspace("ws-2");
+    expect(useTerminalStore.getState()).toMatchObject({ searchPaneId: null, searchQuery: "" });
+    store.activateWorkspace("ws-1");
+    expect(useTerminalStore.getState()).toMatchObject({ searchPaneId: "secondary", searchQuery: "error" });
   });
 
   it("keeps streaming output chunks immutable for incremental rendering", () => {
@@ -209,17 +184,6 @@ describe("terminal-state store", () => {
       "persisted\r\n",
       "other session\r\n",
     ]);
-  });
-
-  it("toggles search open state", () => {
-    resetStore();
-    const store = useTerminalStore.getState();
-
-    expect(store.searchOpen).toBe(false);
-    store.setSearchOpen(true);
-    expect(useTerminalStore.getState().searchOpen).toBe(true);
-    store.setSearchOpen(false);
-    expect(useTerminalStore.getState().searchOpen).toBe(false);
   });
 
   it("keeps only the most recently used workspace terminal slices", () => {

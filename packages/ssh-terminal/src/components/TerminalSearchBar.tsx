@@ -1,84 +1,50 @@
-import { useCallback } from "react";
+import type { RefObject } from "react";
+import type { SearchAddon } from "@xterm/addon-search";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { IconButton, Input } from "@unfour/ui";
-import { useTerminalSearch } from "../hooks/useTerminalSearch";
+import { IconButton, Input, useI18n } from "@unfour/ui";
 import { useTerminalStore } from "../model/terminal-state";
 
-export function TerminalSearchBar() {
-  const search = useTerminalSearch();
-  const searchAddon = useTerminalStore((s) => s.terminalSearchAddon);
-
-  const handleQueryChange = useCallback(
-    (value: string) => {
-      search.setQuery(value);
-      if (searchAddon && value) {
-        searchAddon.findNext(value);
-      } else if (searchAddon && !value) {
-        searchAddon.clearDecorations();
-      }
-    },
-    [search, searchAddon],
-  );
-
-  const findPrevious = useCallback(() => {
-    if (searchAddon && search.query) {
-      searchAddon.findPrevious(search.query);
-    }
-  }, [searchAddon, search.query]);
-
-  const findNext = useCallback(() => {
-    if (searchAddon && search.query) {
-      searchAddon.findNext(search.query);
-    }
-  }, [searchAddon, search.query]);
-
-  if (!search.open) {
-    return null;
-  }
-
+export function TerminalSearchBar({ inputRef, onClose, addon }: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  onClose: () => void;
+  addon: RefObject<SearchAddon | null>;
+}) {
+  const { t } = useI18n();
+  const query = useTerminalStore((s) => s.searchQuery);
+  const setQuery = useTerminalStore((s) => s.setSearchQuery);
+  const findPrevious = () => addon.current?.findPrevious(query);
+  const findNext = () => addon.current?.findNext(query);
   return (
-    <div className="absolute right-3 top-3 z-10 flex h-8 max-w-[min(420px,calc(100%-24px))] items-center gap-1 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] px-1 shadow-sm">
+    <div className="absolute right-3 top-3 z-10 flex h-8 max-w-[calc(100%-24px)] items-center gap-1 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-surface)] px-1 shadow-sm">
       <Input
-        aria-label="Search terminal output"
+        aria-label={t("ssh.actions.searchOutput")}
         autoFocus
-        className="h-6 w-52 border-transparent bg-transparent px-1"
-        onChange={(event) => handleQueryChange(event.target.value)}
+        className="h-6 w-52 min-w-0 border-transparent bg-transparent px-1"
+        ref={inputRef}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          const value = event.target.value;
+          setQuery(value);
+          if (value) addon.current?.findNext(value);
+          else addon.current?.clearDecorations();
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            searchAddon?.clearDecorations();
-            search.setOpen(false);
-          }
-          if (event.key === "Enter") {
-            event.shiftKey ? findPrevious() : findNext();
+          if (event.key === "Enter" && !event.nativeEvent.isComposing && query) {
+            event.preventDefault();
+            if (event.shiftKey) findPrevious();
+            else findNext();
           }
         }}
-        placeholder="Search terminal output"
-        value={search.query}
+        placeholder={t("ssh.actions.searchOutput")}
+        value={query}
       />
-      <IconButton
-        disabled={!searchAddon || !search.query}
-        label="Previous terminal search result"
-        onClick={findPrevious}
-        size="compact"
-      >
+      <IconButton disabled={!query} label={t("ssh.actions.previousMatch")} onClick={findPrevious} size="compact">
         <ChevronUp size={13} />
       </IconButton>
-      <IconButton
-        disabled={!searchAddon || !search.query}
-        label="Next terminal search result"
-        onClick={findNext}
-        size="compact"
-      >
+      <IconButton disabled={!query} label={t("ssh.actions.nextMatch")} onClick={findNext} size="compact">
         <ChevronDown size={13} />
       </IconButton>
-      <IconButton
-        label="Close terminal search"
-        onClick={() => {
-          searchAddon?.clearDecorations();
-          search.setOpen(false);
-        }}
-        size="compact"
-      >
+      <IconButton label={t("ssh.actions.closeSearch")} onClick={onClose} size="compact">
         <X size={13} />
       </IconButton>
     </div>

@@ -15,12 +15,14 @@ import {
 } from "@unfour/command-client";
 import { cn, useFeedbackErrorHandler } from "@unfour/ui";
 import { useTerminalCommandSuggestions } from "../hooks/useTerminalCommandSuggestions";
+import { useTerminalSearch } from "../hooks/useTerminalSearch";
 import { useTerminalZmodem } from "../hooks/useTerminalZmodem";
 import { TerminalCommandHistoryController } from "../model/command-history";
 import { useTerminalStore } from "../model/terminal-state";
 import { sanitizeTerminalWriteChunk } from "../model/terminal-write-sanitizer";
 import { TerminalCommandSuggestions } from "./TerminalCommandSuggestions";
 import { TerminalContextMenu } from "./TerminalContextMenu";
+import { TerminalSearchBar } from "./TerminalSearchBar";
 import { TerminalDropHint, TerminalZmodemStatus } from "./TerminalZmodemStatus";
 
 export function TerminalPane({
@@ -76,7 +78,10 @@ export function TerminalPane({
   const { recordSubmission } = zmodem;
 
   const appendTerminalEvents = useTerminalStore((s) => s.appendTerminalEvents);
-  const setTerminalSearchAddon = useTerminalStore((s) => s.setTerminalSearchAddon);
+  const { open: searchOpen, openSearch, closeSearch, inputRef: searchInputRef } = useTerminalSearch({
+    active: Boolean(active), visible: paintActive, sessionId: session?.sessionId,
+    paneRef, terminalRef, searchAddonRef,
+  });
   const handleError = useFeedbackErrorHandler();
 
   // Commit input callbacks before the updated terminal can receive keystrokes.
@@ -250,6 +255,8 @@ export function TerminalPane({
       // which corrupts the rendering of full-screen apps (vi, less, top) that
       // move the cursor explicitly. Write the bytes through verbatim instead.
       cursorBlink: true,
+      // The custom menu acts on the existing selection on every platform.
+      rightClickSelectsWord: false,
       fontFamily: token("--u-font-mono") || "Consolas, ui-monospace, monospace",
       fontSize: 13,
       theme: {
@@ -358,14 +365,6 @@ export function TerminalPane({
       renderedEmptyStateRef.current = false;
     };
   }, [acceptSuggestion, applySuggestions, recordSubmission, refreshSuggestions, suggestionsRef, suppressSuggestions]);
-
-  useEffect(() => {
-    if (active) {
-      setTerminalSearchAddon(searchAddonRef.current);
-      return () => setTerminalSearchAddon(null);
-    }
-    return undefined;
-  }, [active, setTerminalSearchAddon]);
 
   useEffect(() => {
     if (!active || !paintActive) return;
@@ -532,19 +531,27 @@ export function TerminalPane({
   }, [events, paintActive, refreshSuggestions, session, temporary]);
 
   return <>
-    <TerminalContextMenu
-      canPaste={Boolean(session?.sessionId && !readOnly && !inputDisabled)}
-      pasteTarget={session && active !== false && paintActive ? `${session.workspaceId}:${session.sessionId}` : null}
-      terminalRef={terminalRef}
+    <div
+      ref={paneRef}
+      className={cn(
+        "ssh-terminal-pane relative min-h-0 flex-1 overflow-hidden bg-[var(--u-color-terminal-bg)]",
+        zmodem.hover === "ready" && "ring-2 ring-inset ring-[var(--u-color-focus)]",
+        className,
+      )}
+      onKeyDownCapture={(event) => {
+        // A portalled Radix menu owns its own Escape.
+        if (searchOpen && event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeSearch();
+        }
+      }}
     >
-      <div
-        ref={paneRef}
-        className={cn(
-          "ssh-terminal-pane relative min-h-0 flex-1 overflow-hidden bg-[var(--u-color-terminal-bg)] p-4",
-          zmodem.hover === "ready" && "ring-2 ring-inset ring-[var(--u-color-focus)]",
-          className,
-        )}
-        onClick={() => terminalRef.current?.focus()}
+      <TerminalContextMenu
+        canPaste={Boolean(session?.sessionId && active !== false && paintActive && !readOnly && !inputDisabled)}
+        onFind={openSearch}
+        pasteTarget={session && active !== false && paintActive ? `${session.workspaceId}:${session.sessionId}` : null}
+        terminalRef={terminalRef}
       >
         <div className="h-full min-h-0 w-full overflow-hidden" ref={hostRef} />
         {zmodem.hover && <TerminalDropHint hint={zmodem.hover} readOnly={readOnly} />}
@@ -572,8 +579,9 @@ export function TerminalPane({
             }}
           />
         ) : null}
-      </div>
-    </TerminalContextMenu>
+      </TerminalContextMenu>
+      {paintActive && searchOpen && <TerminalSearchBar inputRef={searchInputRef} onClose={closeSearch} addon={searchAddonRef} />}
+    </div>
     <TerminalZmodemStatus transfer={zmodem.state} pending={zmodem.pending} canPick={zmodem.canPick} onPick={zmodem.pick} onCancel={zmodem.cancel} />
   </>;
 }

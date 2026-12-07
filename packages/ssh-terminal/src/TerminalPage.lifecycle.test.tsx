@@ -92,7 +92,7 @@ beforeEach(() => {
   mocks.connect.mockReset();
   mocks.close.mockReset();
   useTerminalStore.getState().resetTerminalEvents();
-  useTerminalStore.setState({ workspaceId: null, byWorkspace: {}, workspaceOrder: [], searchOpen: false, splitMode: "single" });
+  useTerminalStore.setState({ workspaceId: null, byWorkspace: {}, workspaceOrder: [], searchPaneId: null, splitMode: "single" });
   useTerminalStore.getState().activateWorkspace("one");
   useTerminalStore.getState().startTerminalSession("one-session", [event("one")]);
   useSftpStore.setState({ tabs: {}, transfers: {} });

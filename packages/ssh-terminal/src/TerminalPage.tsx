@@ -30,7 +30,6 @@ export function SshConnectionsPage({
   const { t } = useI18n();
   const setActiveTab = useWorkspaceStore((state) => state.setActiveTab);
   const activateWorkspace = useTerminalStore((state) => state.activateWorkspace);
-  const setSearchOpen = useTerminalStore((state) => state.setSearchOpen);
   const split = useTerminalSplit();
   const workspaceScope = useRef<string | null>(workspaceId);
   const connectionsQuery = useSshConnections(workspaceId, { active });
@@ -125,19 +124,6 @@ export function SshConnectionsPage({
     onShellSidebarChange(shellSidebar);
     return () => onShellSidebarChange(null);
   }, [sidebarActive, onShellSidebarChange, shellSidebar]);
-
-  // Search has no toolbar button anymore; Ctrl/Cmd+F opens the in-terminal search.
-  useEffect(() => {
-    if (!active) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && (event.key === "f" || event.key === "F")) {
-        event.preventDefault();
-        setSearchOpen(true);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, setSearchOpen]);
 
   const blockingError = connectionsQuery.error ?? terminal.sessionsQuery.error;
 

@@ -34,7 +34,6 @@ import {
 import type { TerminalSplitMode, TerminalSessionTabState } from "../model/types";
 import { formatTerminalError } from "../model/errors";
 import { sshEndpointLabel } from "../model/ssh-connection-state";
-import { TerminalSearchBar } from "./TerminalSearchBar";
 import { TerminalSessionTabMeta } from "./TerminalSessionTab";
 import { TerminalSplitView, type TerminalPaneModel } from "./TerminalSplitView";
 import { useTerminalSplit } from "../hooks/useTerminalSplit";
@@ -207,7 +206,6 @@ export function TerminalWorkspace({
       )}
       <SftpWorkspace session={activeSession}>
         <div className="relative flex min-h-0 min-w-0 flex-1">
-          <TerminalSearchBar />
           {loading ? (
             <LoadingState className="h-full min-h-0 flex-1 rounded-none border-0">
               {t("ssh.state.loadingWorkspace")}

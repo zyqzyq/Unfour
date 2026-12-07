@@ -2,23 +2,13 @@ import { create } from "zustand";
 import type { SshSessionEvent, SshSessionSummary } from "@unfour/command-client";
 import type { TerminalSplitMode } from "./types";
 
-type SearchAddonLike = {
-  findNext: (term: string) => boolean;
-  findPrevious: (term: string) => boolean;
-  clearDecorations: () => void;
-  dispose: () => void;
-};
-
-// The slice of terminal UI state that is scoped to a single workspace. The
-// search addon is intentionally NOT part of the slice: it is a handle to the
-// live xterm instance owned by the mounted `TerminalPage`, so it stays global
-// and is never partitioned or cleared on workspace switch.
+// Search text and the pane displaying it belong to the current workspace.
 type TerminalSlice = {
   activeSessionId: string | null;
   dismissedSessionIds: string[];
   exportedLog: string | null;
   frontendFailedSessions: Record<string, SshSessionSummary>;
-  searchOpen: boolean;
+  searchPaneId: string | null;
   searchQuery: string;
   splitMode: TerminalSplitMode;
   terminalEvents: SshSessionEvent[];
@@ -34,12 +24,11 @@ type TerminalStore = {
   dismissedSessionIds: string[];
   exportedLog: string | null;
   frontendFailedSessions: Record<string, SshSessionSummary>;
-  searchOpen: boolean;
+  searchPaneId: string | null;
   searchQuery: string;
   splitMode: TerminalSplitMode;
   terminalEvents: SshSessionEvent[];
   terminalInput: string;
-  terminalSearchAddon: SearchAddonLike | null;
   workspaceId: string | null;
   workspaceOrder: string[];
   activateWorkspace: (workspaceId: string) => void;
@@ -51,10 +40,9 @@ type TerminalStore = {
   resetTerminalEvents: () => void;
   setActiveSessionId: (sessionId: string | null) => void;
   setExportedLog: (content: string | null) => void;
-  setSearchOpen: (open: boolean) => void;
+  setSearchPaneId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
   setSplitMode: (mode: TerminalSplitMode) => void;
-  setTerminalSearchAddon: (addon: SearchAddonLike | null) => void;
   startTerminalSession: (sessionId: string, events: SshSessionEvent[]) => void;
   setTerminalEvents: (events: SshSessionEvent[]) => void;
   setTerminalInput: (input: string) => void;
@@ -70,7 +58,7 @@ function createDefaultSlice(): TerminalSlice {
     dismissedSessionIds: [],
     exportedLog: null,
     frontendFailedSessions: {},
-    searchOpen: false,
+    searchPaneId: null,
     searchQuery: "",
     splitMode: "single",
     terminalEvents: [],
@@ -84,7 +72,7 @@ function sliceFromFlat(state: TerminalStore): TerminalSlice {
     dismissedSessionIds: state.dismissedSessionIds,
     exportedLog: state.exportedLog,
     frontendFailedSessions: state.frontendFailedSessions,
-    searchOpen: state.searchOpen,
+    searchPaneId: state.searchPaneId,
     searchQuery: state.searchQuery,
     splitMode: state.splitMode,
     terminalEvents: state.terminalEvents,
@@ -98,7 +86,7 @@ function flatFromSlice(slice: TerminalSlice) {
     dismissedSessionIds: slice.dismissedSessionIds,
     exportedLog: slice.exportedLog,
     frontendFailedSessions: slice.frontendFailedSessions,
-    searchOpen: slice.searchOpen,
+    searchPaneId: slice.searchPaneId,
     searchQuery: slice.searchQuery,
     splitMode: slice.splitMode,
     terminalEvents: slice.terminalEvents,
@@ -112,12 +100,11 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
   dismissedSessionIds: [],
   exportedLog: null,
   frontendFailedSessions: {},
-  searchOpen: false,
+  searchPaneId: null,
   searchQuery: "",
   splitMode: "single",
   terminalEvents: [],
   terminalInput: defaultTerminalInput(),
-  terminalSearchAddon: null,
   workspaceId: null,
   workspaceOrder: [],
   activateWorkspace: (workspaceId) =>
@@ -149,9 +136,6 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
       return {
         ...flatFromSlice(nextSlice),
         byWorkspace: nextByWorkspace,
-        // The search addon belongs to the live xterm instance and must survive
-        // workspace switches untouched.
-        terminalSearchAddon: state.terminalSearchAddon,
         workspaceId,
         workspaceOrder,
       };
@@ -217,10 +201,9 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
     }),
   setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
   setExportedLog: (exportedLog) => set({ exportedLog }),
-  setSearchOpen: (searchOpen) => set({ searchOpen }),
+  setSearchPaneId: (searchPaneId) => set({ searchPaneId }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSplitMode: (splitMode) => set({ splitMode }),
-  setTerminalSearchAddon: (terminalSearchAddon) => set({ terminalSearchAddon }),
   startTerminalSession: (sessionId, events) =>
     set((state) => ({
       activeSessionId: sessionId,

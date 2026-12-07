@@ -9,7 +9,6 @@ vi.mock("./SftpWorkspace", () => ({
   SftpWorkspace: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
-vi.mock("./TerminalSearchBar", () => ({ TerminalSearchBar: () => null }));
 
 vi.mock("./TerminalSplitView", () => ({ TerminalSplitView: () => null }));
 

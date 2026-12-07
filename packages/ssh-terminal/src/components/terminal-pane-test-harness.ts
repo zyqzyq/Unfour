@@ -88,7 +88,7 @@ vi.mock("@xterm/addon-fit", () => ({
 
 vi.mock("@xterm/addon-search", () => ({
   SearchAddon: vi.fn().mockImplementation(function SearchAddonMock() {
-    return {};
+    return { findNext: vi.fn(), findPrevious: vi.fn(), clearDecorations: vi.fn() };
   }),
 }));
 

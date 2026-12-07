@@ -46,12 +46,14 @@ const savedRequest = {
 };
 
 /** Fixture interception stays in Playwright: production mocks and services are untouched. */
-export async function prepareWorkbenchScene(page: Page, theme: Appearance) {
+export async function prepareWorkbenchScene(page: Page, theme: Appearance, {
+  locale = "en", sshOutput = terminalOutput,
+}: { locale?: "en" | "zh-CN"; sshOutput?: string } = {}) {
   await page.clock.setFixedTime(new Date(createdAt));
-  await page.addInitScript((mode) => {
-    localStorage.setItem("unfour.locale", "en");
-    if (!localStorage.getItem("unfour.theme")) localStorage.setItem("unfour.theme", mode);
-  }, theme);
+  await page.addInitScript(({ theme, locale }) => {
+    localStorage.setItem("unfour.locale", locale);
+    if (!localStorage.getItem("unfour.theme")) localStorage.setItem("unfour.theme", theme);
+  }, { theme, locale });
   await page.route("**/browser-mocks/state.ts*", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: await response.text() + `
@@ -62,7 +64,7 @@ export async function prepareWorkbenchScene(page: Page, theme: Appearance) {
       mockStore.savedSql.push(${JSON.stringify({ ...common, id: "workbench-query", connectionId: "workbench-db", catalog: "app", schema: "public", name: "Active members", sql: "SELECT id, name FROM users LIMIT 5;" })});
       mockStore.sshConnections.push(${JSON.stringify({ ...common, id: "workbench-ssh", name: "Development server", host: "dev.example.test", port: 22, username: "developer", authKind: "agent", keyPath: null, credentialRef: null })});
       mockStore.sshSessions.push(${JSON.stringify({ sessionId: "workbench-session", workspaceId: "mock-workspace", connectionId: "workbench-ssh", host: "dev.example.test", port: 22, username: "developer", authKind: "agent", status: "connected", cols: 120, rows: 32, createdAt, updatedAt: createdAt })});
-      mockStore.sshEvents.push(${JSON.stringify({ sessionId: "workbench-session", kind: "output", data: terminalOutput, createdAt })});
+      mockStore.sshEvents.push(${JSON.stringify({ sessionId: "workbench-session", kind: "output", data: sshOutput, createdAt })});
     ` });
   });
   await page.route("**/browser-mocks/api-requests.ts*", async (route) => {

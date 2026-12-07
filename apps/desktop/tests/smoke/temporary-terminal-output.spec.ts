@@ -1,12 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("temporary SSH retains the alternate screen across hidden output and cache eviction", async ({ page }) => {
-  const sessionId = "temp-alt-screen";
-  const workspaceId = "mock-workspace";
+const sessionId = "temp-alt-screen";
+const workspaceId = "mock-workspace";
+
+async function openTemporaryTerminal(page: Page, pending: string[]) {
   const terminal = { handle: sessionId, workspaceId, status: "connected", displayName: "Test PTY", endpoint: "" };
-  const primary = "original shell screen";
-  const marker = "last hidden block";
-  const pending = [primary + "\x1b[?1049h\x1b[Halternate screen ready"];
   const inputs: unknown[] = [];
   await page.exposeFunction("drainPty", () => pending.splice(0).map(data => ({
     sessionId, kind: "output", createdAt: "", data,
@@ -32,6 +30,48 @@ test("temporary SSH retains the alternate screen across hidden output and cache 
   const ssh = nav.getByRole("button", { name: "SSH Terminal", exact: true });
   await ssh.click();
   await page.getByRole("tab", { name: "Test PTY" }).click();
+  return { inputs, nav, ssh };
+}
+
+test("temporary SSH finds in the visible pane and copies the screen at menu action time", async ({ page }) => {
+  const pending = ["\x1b[?1049h\x1b[Halternate screen ready"];
+  const { inputs } = await openTemporaryTerminal(page, pending);
+  // Capture this window's write without racing other browsers using the OS clipboard.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { sessionStorage.setItem("copiedScreen", text); };
+  });
+  const pane = page.locator(".xterm:visible");
+  const rows = pane.locator(".xterm-rows");
+  await expect(rows).toContainText("alternate screen ready");
+  const surface = page.locator(".ssh-terminal-pane:visible");
+  await pane.locator(".xterm-screen").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Find…/ }).click();
+  const search = surface.getByRole("textbox", { name: "Search terminal output" });
+  await expect(search).toBeFocused();
+  await page.keyboard.type("alternate");
+  await expect(surface.locator(".xterm-selection > div").first()).toBeVisible();
+  await search.press("Escape");
+  const input = surface.locator(".xterm-helper-textarea");
+  await expect(input).toBeFocused();
+  await input.press("Control+f");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("alternate");
+  await search.press("Escape");
+  expect(inputs).toEqual([]);
+  await pane.locator(".xterm-screen").click({ button: "right" });
+  pending.push("\r\n  日志已更新");
+  await expect(rows).toContainText("日志已更新");
+  await page.getByRole("menuitem", { name: "Copy Current Screen" }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("copiedScreen")))
+    .toContain("alternate screen ready\n  日志已更新\n");
+  await expect(input).toBeFocused();
+});
+
+test("temporary SSH retains the alternate screen across hidden output and cache eviction", async ({ page }) => {
+  const primary = "original shell screen";
+  const marker = "last hidden block";
+  const pending = [primary + "\x1b[?1049h\x1b[Halternate screen ready"];
+  const { inputs, nav, ssh } = await openTemporaryTerminal(page, pending);
   const pane = page.locator(".xterm:visible");
   const rows = pane.locator(".xterm-rows");
   await expect(rows).toContainText("alternate screen ready");
