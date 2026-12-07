@@ -33,8 +33,8 @@ See [AGENTS.md](AGENTS.md) for this package's scope and invariants.
   request mutation, workspace/environment variables, tests, and console output.
 - API Send consumes the shared Workspace variable resolution result.
 - Hover over an underlined variable in the URL, Query or Headers, or place the
-  caret inside it and press Alt+Down. The preview shows its effective source
-  before pre-request scripts run. Sensitive fields show only their set status.
+  caret inside it and press Alt+↓. The card shows the resolved value and its
+  source before pre-request scripts run. Sensitive values are shown in full.
 
 ## Known Gaps
 

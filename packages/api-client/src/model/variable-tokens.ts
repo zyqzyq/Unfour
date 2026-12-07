@@ -49,10 +49,7 @@ export function variableTokens(value: string, kind: "url" | "field"): VariableTo
   const beforeHash = value.split("#", 1)[0];
   const question = beforeHash.indexOf("?");
   const base = question < 0 ? beforeHash : beforeHash.slice(0, question);
-  // The last @ in the authority terminates userinfo, which can contain credentials.
-  const authority = base.match(/^(?:[^/\\:]*:)?[/\\]*[^/\\]*/)?.[0] ?? "";
-  const start = authority.lastIndexOf("@") + 1;
-  scanPart(tokens, base.slice(start), start);
+  scanPart(tokens, base, 0);
   if (question < 0) return tokens;
 
   // queryFromUrl passes the substring after '?' to URLSearchParams, whose

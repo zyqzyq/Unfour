@@ -49,8 +49,15 @@ describe("request variable ranges", () => {
       .toEqual([["{%7b%E5%80%BC+one%7d}", "值 one", "Authorization"], ["{{two}}", "two", "x"]]);
   });
 
-  it("skips URL credentials, malformed names, fragments and omitted blank-key rows", () => {
-    const url = "https://{{account}}:{{pw}}@{{host}}/p/{{path}}?=%7B%7Bignored%7D%7D&bad%ff={{v}}&x={{%ff}}#{{fragment}}";
-    expect(variableTokens(url, "url").map(({ key }) => key)).toEqual(["host", "path"]);
+  it("marks URL credentials and skips malformed names, fragments and blank-key rows", () => {
+    const url = "https://{{account}}:{{pw}}@{{host}}/p/{{path}}@orders"
+      + "?=%7B%7Bignored%7D%7D&bad%ff={{v}}&x={{%ff}}&to={{recipient}}@example.test#{{fragment}}";
+    expect(variableTokens(url, "url").map(({ key, start, end }) => [key, url.slice(start, end)])).toEqual([
+      ["account", "{{account}}"],
+      ["pw", "{{pw}}"],
+      ["host", "{{host}}"],
+      ["path", "{{path}}"],
+      ["recipient", "{{recipient}}"],
+    ]);
   });
 });

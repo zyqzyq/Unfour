@@ -23,10 +23,13 @@ async function openFixture(page: Page, { deferActivation = false } = {}) {
       mockState.workspaces.push({ ...mockWorkspace, id: "second-ws", name: "Second workspace", isDefault: false });
       const template = env.variables[0];
       mockStore.workspaceVariables.push(
+        { ...template, id: "account", key: "account", value: "demo-buyer" },
         { ...template, key: "ENDPOINT", value: "https://lower.example.test" },
         { ...template, key: "FALLBACK", value: "https://demo:synthetic-basic@example.test" },
       );
       env.variables = [
+        { ...template, id: "pw", key: "pw", value: "synthetic-order-password", isSecret: true },
+        { ...template, id: "host", key: "host", value: "orders.example.test" },
         { ...template, key: "BASE_URL", value: "https://api.example.test/orders?apiKey=demo123" },
         { ...template, key: "ENDPOINT", value: "https://example.test/?%61ccess_token=synthetic-query" },
         { ...template, key: "FALLBACK", value: "disabled", isEnabled: false },
@@ -220,6 +223,24 @@ async function hoverText(page: Page, input: Locator, text: string) {
 test("URL previews follow the pointer or keyboard caret and preserve native editing", async ({ page }, testInfo) => {
   const url = await openFixture(page);
   const tip = page.getByRole("tooltip");
+  await url.fill("https://{{account}}:{{pw}}@{{host}}/orders");
+  await hoverText(page, url, "{{account}}");
+  await expect(tip.getByText("demo-buyer", { exact: true })).toBeVisible();
+  await expect(tip.getByText("Workspace", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("account-hover.png") });
+  await url.press("Escape");
+  await url.evaluate((input: HTMLInputElement) => {
+    const caret = input.value.indexOf("pw");
+    input.setSelectionRange(caret, caret);
+  });
+  await url.press("Alt+ArrowDown");
+  await expect(tip.getByText("synthetic-order-password", { exact: true })).toBeVisible();
+  await expect(tip.getByText("Environment · Default", { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("password-keyboard.png") });
+  await url.press("Escape");
+  await hoverText(page, url, "{{host}}");
+  await expect(tip).toContainText("orders.example.test");
+
   const template = "{{BASE_URL}}/orders/{{ORDER_ID}}";
   await url.fill(template);
   await hoverText(page, url, "BASE_URL");
@@ -264,13 +285,13 @@ test("URL previews follow the pointer or keyboard caret and preserve native edit
   await url.press("Alt+ArrowDown");
   await expect(tip).toContainText("42");
 
-  await url.fill("https://user:inline-pw-fixture@example.test/{{ORDER_ID}}?token=inline-key-fixture");
+  await url.fill("https://inline-user-fixture:inline-pw-fixture@example.test/{{ORDER_ID}}?token=inline-key-fixture");
   await url.press("Home");
   await hoverText(page, url, "ORDER_ID");
   await expect(tip).toContainText("42");
   const marks = url.locator("..").locator('[aria-hidden="true"]').first();
   await expect(marks).toHaveText("{{ORDER_ID}}");
-  expect(await marks.innerHTML()).not.toMatch(/inline-(?:pw|key)-fixture/);
+  expect(await marks.innerHTML()).not.toMatch(/inline-(?:user|pw|key)-fixture/);
 });
 
 test("Query and Headers preview raw and encoded references and reveal the selected Authorization token", async ({ page }) => {
