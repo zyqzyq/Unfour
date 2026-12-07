@@ -118,6 +118,14 @@ test("URL previews follow the pointer or keyboard caret and preserve native edit
   await url.dispatchEvent("compositionend", { data: "中" });
   await url.press("Alt+ArrowDown");
   await expect(tip).toContainText("42");
+
+  await url.fill("https://user:inline-pw-fixture@example.test/{{ORDER_ID}}?token=inline-key-fixture");
+  await url.press("Home");
+  await hoverText(page, url, "ORDER_ID");
+  await expect(tip).toContainText("42");
+  const marks = url.locator("..").locator('[aria-hidden="true"]').first();
+  await expect(marks).toHaveText("{{ORDER_ID}}");
+  expect(await marks.innerHTML()).not.toMatch(/inline-(?:pw|key)-fixture/);
 });
 
 test("Query and Headers preview raw and encoded references and mask Authorization", async ({ page }) => {

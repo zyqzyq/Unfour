@@ -129,7 +129,7 @@ export function VariableInput({
       }}
     />
     {marked && <VariableInputMirror input={input} clip={clip} value={value} tokens={tokens}
-      sensitiveField={sensitiveField} password={password} close={close} />}
+      password={password} close={close} />}
     {open && <VariablePreviewCard key={hit.token.start} anchor={hit.anchor} beforeScript={context.beforeScript}
       close={close} id={tipId} onEnter={stay} onLeave={leave}
       name={hit.token.key} workspaceId={context.workspaceId}
