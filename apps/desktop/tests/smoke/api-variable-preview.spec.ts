@@ -6,11 +6,15 @@ declare global {
       version: number;
       replies: unknown[];
       updateOrder: (value: string) => void;
+      holdRead?: boolean;
+      releaseRead?: () => void;
+      finishActivation?: (success: boolean) => void;
     };
+    setPreviewDraftUrl: (value: string) => void;
   }
 }
 
-async function openFixture(page: Page) {
+async function openFixture(page: Page, { deferActivation = false } = {}) {
   await page.addInitScript(() => localStorage.setItem("unfour.locale", "en"));
   await page.route("**/browser-mocks/state.ts*", async route => {
     const response = await route.fetch();
@@ -18,15 +22,25 @@ async function openFixture(page: Page) {
       const env = mockStore.workspaceEnvironments[0];
       mockState.workspaces.push({ ...mockWorkspace, id: "second-ws", name: "Second workspace", isDefault: false });
       const template = env.variables[0];
+      mockStore.workspaceVariables.push(
+        { ...template, key: "ENDPOINT", value: "https://lower.example.test" },
+        { ...template, key: "FALLBACK", value: "https://demo:synthetic-basic@example.test" },
+      );
       env.variables = [
         { ...template, key: "BASE_URL", value: "https://orders.example.test" },
+        { ...template, key: "ENDPOINT", value: "https://example.test/?%61ccess_token=synthetic-query" },
+        { ...template, key: "FALLBACK", value: "disabled", isEnabled: false },
+        { ...template, key: "PUBLIC", value: "https://example.test/%2f?q=a%20b~&next=x%2fy" },
         { ...template, id: "order", key: "ORDER_ID", value: "42" },
         { ...template, id: "key", key: "param", value: "order" },
         { ...template, id: "header", key: "header", value: "X-Order" },
         { ...template, id: "v", key: "v", value: "fixture-sensitive-marker" }
       ];
       mockStore.workspaceEnvironments.push({ ...env, id: "other", name: "Other", isActive: false,
-        variables: [{ ...template, id: "other-order", environmentId: "other", key: "ORDER_ID", value: "other-order" }] });
+        variables: [
+          { ...template, id: "other-order", environmentId: "other", key: "ORDER_ID", value: "other-order" },
+          { ...template, id: "other-base", environmentId: "other", key: "BASE_URL", value: "https://other.example.test" },
+        ] });
       window.variableFixture = { version: 1, replies: [], updateOrder(value) {
         env.variables.find(item => item.id === "order").value = value;
         this.version++;
@@ -40,12 +54,141 @@ async function openFixture(page: Page) {
       handlers.set("workspace_variable_preview", (args) => {
         const reply = preview(args);
         window.variableFixture.replies.push(reply);
+        if (window.variableFixture.holdRead) {
+          window.variableFixture.holdRead = false;
+          return new Promise(resolve => { window.variableFixture.releaseRead = () => resolve(reply); });
+        }
         return reply;
       });
+      if (${deferActivation}) {
+        const activate = handlers.get("workspace_environment_set_active");
+        handlers.set("workspace_environment_set_active", args => new Promise((resolve, reject) => {
+          window.variableFixture.finishActivation = success =>
+            success ? resolve(activate(args)) : reject(new Error("fixture activation failed"));
+        }));
+      }
     ` });
   });
   await page.goto("/");
   return page.getByRole("textbox", { name: "Request URL", exact: true });
+}
+
+test("credential URLs expose only safe previews and enabled override scopes", async ({ page }) => {
+  await page.route("**/model/api-request-tab-state.ts*", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: await response.text() + `
+      window.setPreviewDraftUrl = value => {
+        const state = useApiRequestTabStore.getState();
+        const tab = state.byWorkspace["mock-workspace"].activeTabId;
+        state.updateTabDraft("mock-workspace", tab, { envVariables: [{ enabled: true, key: "ENDPOINT", value }] });
+      };
+    ` });
+  });
+  const url = await openFixture(page);
+  const tip = page.getByRole("tooltip");
+  async function preview(key: string) {
+    await url.fill(`{{${key}}}`);
+    await page.mouse.move(0, 0);
+    await hoverText(page, url, key);
+    await expect(tip).toContainText(key);
+  }
+  const workspaceHint = "Overrides workspace variable of the same name";
+  const environmentHint = "Overrides environment variable of the same name";
+  async function expectMasked(source: string) {
+    await expect(tip).toContainText("Sensitive value set");
+    await expect(tip).toContainText(source);
+    await expect(tip).not.toContainText(/synthetic-|lower\.example/);
+    expect(await page.locator("body").ariaSnapshot()).not.toMatch(/synthetic-|lower\.example/);
+    expect(JSON.stringify(await page.evaluate(() => window.variableFixture.replies))).not.toMatch(/synthetic-|lower\.example/);
+  }
+  await preview("PUBLIC");
+  await expect(tip).toContainText("https://example.test/%2f?q=a%20b~&next=x%2fy");
+  await expect(tip).not.toContainText("Overrides");
+  await preview("FALLBACK");
+  await expectMasked("Workspace");
+  await expect(tip).not.toContainText("Overrides");
+  await preview("ENDPOINT");
+  await expectMasked("Environment · Default");
+  await expect(tip).toContainText(workspaceHint);
+  await expect(tip).not.toContainText(environmentHint);
+  await page.evaluate(() => window.setPreviewDraftUrl("https://example.test/?token=synthetic-draft"));
+  await preview("ENDPOINT");
+  await expectMasked("Request override");
+  await expect(tip).toContainText(workspaceHint);
+  await expect(tip).toContainText(environmentHint);
+});
+
+for (const success of [true, false]) {
+  test(`pending environment activation blocks mouse, keyboard and late replies on ${success ? "success" : "failure"}`, async ({ page }) => {
+    const url = await openFixture(page, { deferActivation: true });
+    const tip = page.getByRole("tooltip");
+    const select = page.getByRole("button", { name: "Active variable environment" });
+    await url.fill("{{BASE_URL}}");
+    await hoverText(page, url, "BASE_URL");
+    await expect(tip).toContainText("https://orders.example.test");
+    await expect(tip).toContainText("Environment · Default");
+    await url.press("Escape");
+    await page.evaluate(() => { window.variableFixture.holdRead = true; });
+    await url.press("Home");
+    await url.press("Alt+ArrowDown");
+    await expect.poll(() => page.evaluate(() => !!window.variableFixture.releaseRead)).toBe(true);
+    await select.click();
+    await page.getByRole("menuitem", { name: "Other", exact: true }).click();
+    await expect(select).toHaveAttribute("aria-busy", "true");
+    const reads = () => page.evaluate(() => window.variableFixture.replies.length);
+    const before = await reads();
+    await expect(tip).toHaveCount(0);
+    await page.clock.install();
+    await hoverText(page, url, "BASE_URL");
+    await page.clock.runFor(250);
+    await expect(tip).toHaveCount(0);
+    await url.press("Alt+ArrowDown");
+    await expect(tip).toHaveCount(0);
+    await page.evaluate(() => window.variableFixture.releaseRead!());
+    await page.clock.runFor(250);
+    await expect(tip).toHaveCount(0);
+    await expect(url).not.toHaveAttribute("aria-describedby", /.+/);
+    expect(await reads()).toBe(before);
+    await page.evaluate(ok => window.variableFixture.finishActivation!(ok), success);
+    await expect(select).toHaveAttribute("aria-busy", "false");
+    await url.press("Alt+ArrowDown");
+    await expect(tip).toContainText(success ? "https://other.example.test" : "https://orders.example.test");
+    await expect(tip).toContainText(success ? "Environment · Other" : "Environment · Default");
+  });
+}
+
+for (const [panel, field] of [["Params", "token"], ["Headers", "Authorization"]]) {
+  test(`${panel} eye toggles literal and template text while variable previews stay masked`, async ({ page }) => {
+    await openFixture(page);
+    await page.getByRole("button", { name: panel, exact: true }).first().click();
+    await page.getByPlaceholder("Key", { exact: true }).first().fill(field);
+    const input = page.getByPlaceholder("Value", { exact: true }).first();
+    const selection = () => input.evaluate((node: HTMLInputElement) => [node.selectionStart, node.selectionEnd]);
+    const tip = page.getByRole("tooltip");
+    for (const value of ["literal-eye-fixture", "Bearer {{v}}"]) {
+      await input.fill(value);
+      await input.press("Home");
+      await input.press("Shift+ArrowRight");
+      expect(await selection()).toEqual([0, 1]);
+      await expect(input).toHaveAttribute("type", "password");
+      await page.getByRole("button", { name: "Show secret value" }).click();
+      await expect(input).toHaveAttribute("type", "text");
+      await expect(input).toHaveValue(value);
+      await expect.poll(selection).toEqual([0, 1]);
+      if (value.includes("{{v}}")) {
+        await input.press("ArrowRight");
+        await hoverText(page, input, "{{v}}");
+        await expect(tip).toContainText("Sensitive value set");
+        await expect(tip).not.toContainText("fixture-sensitive-marker");
+        expect(await page.locator("body").ariaSnapshot()).not.toContain("fixture-sensitive-marker");
+      }
+      const beforeHide = await selection();
+      await page.getByRole("button", { name: "Hide secret value" }).click();
+      await expect(input).toHaveAttribute("type", "password");
+      await expect(input).toHaveValue(value);
+      await expect.poll(selection).toEqual(beforeHide);
+    }
+  });
 }
 
 // Derive native text positions independently of the decorative mirror, including

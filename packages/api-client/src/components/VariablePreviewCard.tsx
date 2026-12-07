@@ -44,6 +44,8 @@ export function VariablePreviewCard({ anchor, beforeScript, close, id, name, onE
         {data ? data.state === "value" ? data.value : t(`api.variablePreview.${data.state}`)
           : t(query.isError ? "api.variablePreview.failed" : "api.variablePreview.loading")}
       </div>
+      {data?.source && data.overriddenScopes?.map(scope =>
+        <p className="text-[var(--u-color-text-muted)]" key={scope}>{t(`api.variablePreview.overrides.${scope}`)}</p>)}
       {beforeScript && <p className="text-[var(--u-color-text-muted)]">{t("api.variablePreview.beforeScript")}</p>}
     </PopoverContent>
   </Popover>;

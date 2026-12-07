@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "./button";
 import { Input } from "./input";
 import { useI18n } from "./i18n";
@@ -12,10 +12,28 @@ export function SecretInput({ className, renderInput, ...props }: Omit<SecretFie
 }) {
   const { t } = useI18n();
   const [revealed, setRevealed] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const selection = useRef<Parameters<HTMLInputElement["setSelectionRange"]> | null>(null);
+  function toggle() {
+    const input = container.current?.querySelector("input");
+    if (input) selection.current = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined];
+    setRevealed(!revealed);
+  }
+  // Chromium resets selection after the type change commits. Restore it on the next frame.
+  useLayoutEffect(() => {
+    const range = selection.current;
+    selection.current = null;
+    if (!range) return;
+    const frame = requestAnimationFrame(() => container.current?.querySelector("input")?.setSelectionRange(...range));
+    return () => cancelAnimationFrame(frame);
+  }, [revealed]);
   const field = { ...props, autoComplete: "off", className: cn("min-w-0 flex-1", className, "pr-8"), type: revealed ? "text" : "password" };
-  return <div className="flex min-w-0 items-center">
+  return <div ref={container} className="relative flex min-w-0 items-center">
     {renderInput ? renderInput(field) : <Input {...field} />}
-    <Button aria-label={t(revealed ? "variables.hideSecret" : "variables.showSecret")} title={t(revealed ? "variables.hideSecret" : "variables.showSecret")} className="-ml-7 h-7 w-7" disabled={props.disabled} onClick={() => setRevealed(!revealed)} size="icon" type="button" variant="ghost">
+    <Button aria-label={t(revealed ? "variables.hideSecret" : "variables.showSecret")} title={t(revealed ? "variables.hideSecret" : "variables.showSecret")}
+      className="absolute right-0 h-7 w-7" disabled={props.disabled}
+      onMouseDown={event => event.preventDefault()} onClick={toggle}
+      size="icon" type="button" variant="ghost">
       {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
     </Button>
   </div>;

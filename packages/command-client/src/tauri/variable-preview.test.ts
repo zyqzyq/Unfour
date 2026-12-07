@@ -15,8 +15,8 @@ it("keeps every temporary value on the draft side of preview IPC and materialize
   vi.mocked(invoke).mockResolvedValueOnce({ state: "maskedSet", source: "temporary" });
   const masked = await previewWorkspaceVariable({ ...input, fieldKey: "Authorization" });
   expect(masked).toEqual({ state: "maskedSet", source: "temporary" });
-  const publicValue = "ordinary-sentinel";
-  vi.mocked(invoke).mockResolvedValueOnce({ state: "temporaryValue", index: 1 });
+  const publicValue = "https://example.test/%2f?q=a%20b~&next=x%2fy";
+  vi.mocked(invoke).mockResolvedValueOnce({ state: "temporaryValue", source: "temporary", index: 1 });
   await expect(previewWorkspaceVariable({ ...input, temporaryVariables: [
     temporaryVariables[0], { ...temporaryVariables[1], value: publicValue },
   ] })).resolves.toEqual({ state: "value", source: "temporary", value: publicValue });
@@ -29,3 +29,14 @@ it("keeps every temporary value on the draft side of preview IPC and materialize
     ],
   } }]);
 });
+
+it.each(["https://demo:synthetic-pw@example.test", "https://example.test/?%61ccess_token=synthetic-query"])(
+  "masks a credential-bearing draft URL locally and retains only scope provenance", async value => {
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    vi.mocked(invoke).mockResolvedValueOnce({ state: "temporaryValue", index: 0, source: "temporary", overriddenScopes: ["workspace", "environment"] });
+    await expect(previewWorkspaceVariable({ workspaceId: "w", key: "BASE_URL",
+      temporaryVariables: [{ enabled: true, key: "BASE_URL", value }],
+    })).resolves.toEqual({ state: "maskedSet", source: "temporary", overriddenScopes: ["workspace", "environment"] });
+    expect(JSON.stringify(vi.mocked(invoke).mock.calls)).not.toContain("synthetic-");
+  },
+);

@@ -4,7 +4,9 @@ use unfour_core::models::{
     KeyValue, TemporaryVariablePreviewInput, VariableScope, VariableSource, WorkspaceEnvironment,
     WorkspaceVariable, WorkspaceVariablePreview,
 };
-use unfour_core::redaction::{is_sensitive_flow_name, is_sensitive_workspace_variable};
+use unfour_core::redaction::{
+    is_sensitive_flow_name, is_sensitive_workspace_variable, url_contains_credentials,
+};
 use unfour_core::{AppError, AppResult};
 
 enum BindingValue {
@@ -21,6 +23,7 @@ struct Binding {
     value: BindingValue,
     is_secret: bool,
     scope: VariableScope,
+    overridden_scopes: Vec<VariableScope>,
 }
 
 /// Ephemeral values and provenance shared by execution and read-only preview.
@@ -36,15 +39,17 @@ impl WorkspaceVariableResolver {
         environment: Option<&WorkspaceEnvironment>,
         overrides: &[KeyValue],
     ) -> Self {
-        let mut values = HashMap::new();
+        let mut resolver = Self {
+            values: HashMap::new(),
+            secrets: OnceLock::new(),
+            environment_name: environment.map(|env| env.name.clone()),
+        };
         for variable in workspace.iter().filter(|v| v.is_enabled) {
-            values.insert(
-                variable.key.clone(),
-                Binding {
-                    value: BindingValue::Text(variable.value.clone()),
-                    is_secret: variable.is_secret,
-                    scope: VariableScope::Workspace,
-                },
+            resolver.bind(
+                &variable.key,
+                BindingValue::Text(variable.value.clone()),
+                VariableScope::Workspace,
+                variable.is_secret,
             );
         }
         for variable in environment
@@ -52,35 +57,43 @@ impl WorkspaceVariableResolver {
             .flat_map(|e| &e.variables)
             .filter(|v| v.is_enabled)
         {
-            values.insert(
-                variable.key.clone(),
-                Binding {
-                    value: BindingValue::Text(variable.value.clone()),
-                    is_secret: variable.is_secret,
-                    scope: VariableScope::Environment,
-                },
+            resolver.bind(
+                &variable.key,
+                BindingValue::Text(variable.value.clone()),
+                VariableScope::Environment,
+                variable.is_secret,
             );
         }
-        let mut resolver = Self {
-            values,
-            secrets: OnceLock::new(),
-            environment_name: environment.map(|env| env.name.clone()),
-        };
         for variable in overrides.iter().filter(|v| v.enabled) {
-            resolver.overlay(&variable.key, BindingValue::Text(variable.value.clone()));
+            resolver.bind(
+                &variable.key,
+                BindingValue::Text(variable.value.clone()),
+                VariableScope::Temporary,
+                false,
+            );
         }
         resolver
     }
 
-    fn overlay(&mut self, key: &str, value: BindingValue) {
+    fn bind(&mut self, key: &str, value: BindingValue, scope: VariableScope, mut is_secret: bool) {
         self.secrets.take();
-        let is_secret = self.values.get(key).is_some_and(|v| v.is_secret);
+        let mut overridden_scopes = Vec::new();
+        if let Some(previous) = self.values.remove(key) {
+            overridden_scopes = previous.overridden_scopes;
+            if previous.scope != scope {
+                overridden_scopes.push(previous.scope);
+            }
+            if scope == VariableScope::Temporary {
+                is_secret |= previous.is_secret;
+            }
+        }
         self.values.insert(
             key.into(),
             Binding {
                 value,
                 is_secret,
-                scope: VariableScope::Temporary,
+                scope,
+                overridden_scopes,
             },
         );
     }
@@ -90,13 +103,15 @@ impl WorkspaceVariableResolver {
         overrides: &[TemporaryVariablePreviewInput],
     ) {
         for (index, variable) in overrides.iter().enumerate().filter(|(_, v)| v.enabled) {
-            self.overlay(
+            self.bind(
                 &variable.key,
                 BindingValue::Local {
                     index,
                     empty: variable.empty,
                     contains_secret_reference: variable.contains_secret_reference,
                 },
+                VariableScope::Temporary,
+                false,
             );
         }
     }
@@ -113,6 +128,7 @@ impl WorkspaceVariableResolver {
         };
         let origin = VariableSource {
             source: binding.scope,
+            overridden_scopes: binding.overridden_scopes.clone(),
             environment_name: if binding.scope == VariableScope::Environment {
                 self.environment_name.clone()
             } else {
@@ -124,7 +140,8 @@ impl WorkspaceVariableResolver {
         let (empty, secret) = match &binding.value {
             BindingValue::Text(value) => (
                 value.is_empty(),
-                is_sensitive_workspace_variable(key, value, binding.is_secret),
+                is_sensitive_workspace_variable(key, value, binding.is_secret)
+                    || url_contains_credentials(value),
             ),
             BindingValue::Local {
                 empty,
@@ -144,7 +161,10 @@ impl WorkspaceVariableResolver {
             (true, false, _) => WorkspaceVariablePreview::MaskedSet(origin),
             (false, true, _) => WorkspaceVariablePreview::Empty(origin),
             (false, false, BindingValue::Local { index, .. }) => {
-                WorkspaceVariablePreview::TemporaryValue { index: *index }
+                WorkspaceVariablePreview::TemporaryValue {
+                    index: *index,
+                    origin,
+                }
             }
             (false, false, BindingValue::Text(value)) => WorkspaceVariablePreview::Value {
                 origin,

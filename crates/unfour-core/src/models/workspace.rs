@@ -184,6 +184,8 @@ pub enum VariableScope {
 #[serde(rename_all = "camelCase")]
 pub struct VariableSource {
     pub source: VariableScope,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub overridden_scopes: Vec<VariableScope>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub environment_name: Option<String>,
 }
@@ -200,6 +202,8 @@ pub enum WorkspaceVariablePreview {
     },
     TemporaryValue {
         index: usize,
+        #[serde(flatten)]
+        origin: VariableSource,
     },
     Empty(VariableSource),
     MaskedSet(VariableSource),

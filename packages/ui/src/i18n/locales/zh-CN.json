@@ -774,6 +774,10 @@
       "saveFailed": "保存失败"
     },
     "variablePreview": {
+      "overrides": {
+        "workspace": "覆盖工作区同名变量",
+        "environment": "覆盖环境同名变量"
+      },
       "hint": "悬停在变量上，或将光标移入变量并按 Alt+↓ 查看当前值。",
       "workspace": "工作区",
       "environment": "环境 · {name}",

@@ -1,4 +1,5 @@
 import { call } from "./invoke";
+import { urlContainsCredentials } from "../sensitive-url";
 
 export type EnvironmentImportPreview = {
   format: "unfour" | "postman";
@@ -278,6 +279,7 @@ export interface WorkspaceVariablePreviewInput {
 interface VariablePreviewSource {
   source: "workspace" | "environment" | "temporary";
   environmentName?: string;
+  overriddenScopes?: ("workspace" | "environment")[];
 }
 
 export type WorkspaceVariablePreview =
@@ -289,7 +291,9 @@ export type WorkspaceVariablePreviewWireInput = Omit<WorkspaceVariablePreviewInp
   temporaryVariables: { key: string; enabled: boolean; empty: boolean; containsSecretReference: boolean }[];
 };
 
-export type WorkspaceVariablePreviewWireResult = WorkspaceVariablePreview | { state: "temporaryValue"; index: number };
+export type WorkspaceVariablePreviewWireResult = WorkspaceVariablePreview | (VariablePreviewSource & {
+  state: "temporaryValue"; index: number; source: "temporary";
+});
 
 export async function previewWorkspaceVariable(input: WorkspaceVariablePreviewInput): Promise<WorkspaceVariablePreview> {
   const { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables } = input;
@@ -300,10 +304,14 @@ export async function previewWorkspaceVariable(input: WorkspaceVariablePreviewIn
     input: { workspaceId, key, fieldKey, sensitiveField, sensitiveFieldKey, temporaryVariables: metadata } satisfies WorkspaceVariablePreviewWireInput,
   });
   if (result.state !== "temporaryValue") return result;
-  // Only an ordinary winning temporary binding gets an index back from Rust.
+  // Rust checks the field and binding metadata. The draft alone can inspect the local URL.
   const local = temporaryVariables[result.index];
-  if (!local?.enabled || local.key !== input.key || local.value.includes("@unfour-secret:")) return { state: "undefined" };
-  return { state: "value", value: local.value, source: "temporary" };
+  if (!local?.enabled || local.key !== key) return { state: "undefined" };
+  const origin = { source: "temporary" as const, overriddenScopes: result.overriddenScopes };
+  if (local.value.includes("@unfour-secret:") || urlContainsCredentials(local.value)) {
+    return { ...origin, state: "maskedSet" };
+  }
+  return { ...origin, state: "value", value: local.value };
 }
 export interface WorkspaceBundlePreview {
   name: string;

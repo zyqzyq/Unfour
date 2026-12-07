@@ -88,11 +88,11 @@ async fn variable_preview_matches_send_and_reads_the_current_environment_on_ever
     assert_eq!(resolved.url, "https://example.invalid/last");
     assert_eq!(
         preview(&bus, &id, "id", None, &temporary).await,
-        json!({"state":"temporaryValue", "index":1})
+        json!({"state":"temporaryValue", "index":1, "source":"temporary", "overriddenScopes":["workspace","environment"]})
     );
     assert_eq!(
         preview(&bus, &id, "id", None, &[]).await,
-        json!({"state":"value", "source":"environment", "environmentName":"QA", "value":"environment"})
+        json!({"state":"value", "source":"environment", "environmentName":"QA", "value":"environment", "overriddenScopes":["workspace"]})
     );
     // MCP also commits environment edits via these CommandBus operations.
     bus.workspace_environment_variable_update(
@@ -174,7 +174,7 @@ async fn variable_preview_projects_sensitive_context_before_serialization() {
             &[temporary("flagged", "private-sentinel", true)]
         )
         .await,
-        json!({"state":"maskedSet","source":"temporary"})
+        json!({"state":"maskedSet","source":"temporary","overriddenScopes":["workspace"]})
     );
     assert_eq!(
         preview(&bus, &id, "credential_id", None, &[]).await,
@@ -186,7 +186,7 @@ async fn variable_preview_projects_sensitive_context_before_serialization() {
     ] {
         assert_eq!(
             preview(&bus, &id, "v", field, &[temporary("v", value, true)]).await,
-            json!({"state":"maskedSet","source":"temporary"})
+            json!({"state":"maskedSet","source":"temporary","overriddenScopes":["workspace"]})
         );
     }
     let alias = bus
@@ -224,4 +224,87 @@ async fn variable_preview_projects_sensitive_context_before_serialization() {
         activity_before,
         "preview is a read-only action"
     );
+}
+
+#[tokio::test]
+async fn variable_preview_masks_url_credentials_while_http_sends_the_original() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let timeout = std::time::Duration::from_secs(2);
+    let bus = test_bus().await;
+    let id = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let (server, workspace_request) = spawn_api_test_server();
+    let password = unfour_core::id::new_id();
+    let basic_url = server.replacen("http://", &format!("http://demo:{password}@"), 1);
+    let public = "https://example.test/%2f?q=a%20b~&next=x%2fy";
+    bus.workspace_variables_replace(
+        id.clone(),
+        vec![
+            variable("BASE_URL", &basic_url, true, false),
+            variable("PUBLIC", public, true, false),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        preview(&bus, &id, "PUBLIC", None, &[]).await["value"],
+        public
+    );
+    assert_eq!(
+        preview(&bus, &id, "BASE_URL", None, &[]).await,
+        json!({"state":"maskedSet","source":"workspace"})
+    );
+    let input = api_script_test_input(id.clone(), "{{BASE_URL}}".into());
+    assert_eq!(
+        bus.send_api_request(input.clone()).await.unwrap().status,
+        200
+    );
+    let auth = format!("Basic {}", STANDARD.encode(format!("demo:{password}")));
+    assert!(workspace_request
+        .recv_timeout(timeout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .any(|(name, value)| name.eq_ignore_ascii_case("authorization") && value.trim() == auth));
+
+    let (server, environment_request) = spawn_api_test_server();
+    let token = unfour_core::id::new_id();
+    let query = format!("access_token={token}");
+    let env = bus
+        .workspace_environment_create(id.clone(), "QA".into())
+        .await
+        .unwrap();
+    bus.workspace_environment_variable_create(
+        id.clone(),
+        env.id,
+        variable("BASE_URL", &format!("{server}?{query}"), true, false),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        preview(&bus, &id, "BASE_URL", None, &[]).await,
+        json!({"state":"maskedSet","source":"environment","environmentName":"QA","overriddenScopes":["workspace"]})
+    );
+    assert_eq!(
+        bus.send_api_request(input.clone()).await.unwrap().status,
+        200
+    );
+    assert!(environment_request
+        .recv_timeout(timeout)
+        .unwrap()
+        .starts_with(&format!("GET /echo?{query} HTTP/1.1")));
+
+    let (server, temporary_request) = spawn_api_test_server();
+    let query = format!("api_key={}", unfour_core::id::new_id());
+    let mut input = input;
+    input.temporary_variables = vec![temporary("BASE_URL", &format!("{server}?{query}"), true)];
+    // Only a draft index and scope metadata may cross IPC. The client masks the URL locally.
+    assert_eq!(
+        preview(&bus, &id, "BASE_URL", None, &input.temporary_variables).await,
+        json!({"state":"temporaryValue","index":0,"source":"temporary","overriddenScopes":["workspace","environment"]})
+    );
+    assert_eq!(bus.send_api_request(input).await.unwrap().status, 200);
+    assert!(temporary_request
+        .recv_timeout(timeout)
+        .unwrap()
+        .starts_with(&format!("GET /echo?{query} HTTP/1.1")));
 }

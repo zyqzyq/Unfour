@@ -203,6 +203,12 @@ pub fn redact_shell_command(value: &str) -> (String, bool) {
     }
 }
 
+pub fn url_contains_credentials(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        url.password().is_some() || url.query_pairs().any(|(key, _)| is_sensitive_key(&key))
+    })
+}
+
 pub fn redact_url_query(value: &str) -> String {
     let Ok(mut url) = reqwest::Url::parse(value) else {
         return value.to_string();
@@ -463,6 +469,23 @@ mod tests {
         assert!(redacted.contains("alice"));
         assert!(!redacted.contains("secret"));
         assert!(redacted.contains("<redacted>"));
+    }
+
+    #[test]
+    fn url_credentials_are_detected_without_reserializing_public_queries() {
+        assert!(url_contains_credentials(
+            "http://demo:fixture@example.test/foo"
+        ));
+        assert!(url_contains_credentials(
+            "https://example.test/foo?page=1&%41CCESS_token=fixture"
+        ));
+        for public in [
+            "plain text",
+            "https://example.test",
+            "https://example.test/%2f?q=a%20b~&next=x%2fy",
+        ] {
+            assert!(!url_contains_credentials(public));
+        }
     }
 
     #[test]

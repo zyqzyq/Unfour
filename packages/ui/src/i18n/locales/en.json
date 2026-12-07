@@ -774,6 +774,10 @@
       "saveFailed": "Save failed"
     },
     "variablePreview": {
+      "overrides": {
+        "workspace": "Overrides workspace variable of the same name",
+        "environment": "Overrides environment variable of the same name"
+      },
       "hint": "Hover over a variable or place the caret inside it and press Alt+Down to preview its value.",
       "workspace": "Workspace",
       "environment": "Environment · {name}",

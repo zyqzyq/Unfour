@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isSensitiveUrlKey } from "./sensitive-url";
 
 declare global {
   interface Window {
@@ -18,31 +19,13 @@ export type FrontendLogEntry = {
 
 const REDACTED = "<redacted>";
 
-const sensitiveKeys = new Set([
-  "authorization",
-  "cookie",
-  "proxy-authorization",
-  "x-api-key",
-  "x-auth-token",
-  "password",
-  "passwd",
-  "token",
-  "access_token",
-  "refresh_token",
-  "secret",
-  "private_key",
-  "api_key",
-  "license_key",
-  "temporaryhandle",
-  "temporaryredispassword",
-]);
-
 function isTauriRuntime() {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
 }
 
 function isSensitiveKey(key: string) {
-  return sensitiveKeys.has(key.trim().toLowerCase());
+  const normalized = key.trim().toLowerCase();
+  return isSensitiveUrlKey(normalized) || normalized === "temporaryhandle" || normalized === "temporaryredispassword";
 }
 
 export function sanitizeLogValue(value: unknown, key?: string): unknown {

@@ -257,7 +257,7 @@ describe("workspace environments and resolution", () => {
     const source = { source: "environment", environmentName: env.name };
     await expect(preview("v")).resolves.toEqual({ ...source, state: "value", value: "fixture" });
     await expect(preview("v", "Authorization")).resolves.toEqual({ ...source, state: "maskedSet" });
-    await expect(preview("Private")).resolves.toEqual({ source: "temporary", state: "maskedEmpty" });
+    await expect(preview("Private")).resolves.toEqual({ source: "temporary", state: "maskedEmpty", overriddenScopes: ["environment"] });
     await expect(preview("missing")).resolves.toEqual({ state: "undefined" });
   });
 });

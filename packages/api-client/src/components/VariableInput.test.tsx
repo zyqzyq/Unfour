@@ -12,6 +12,49 @@ vi.mock("@unfour/command-client", async (original) => ({
 }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
+it("withdraws the open preview for the whole workspace activation, including a late refresh", async () => {
+  const client = new QueryClient();
+  const tab = createNewRequestTab(emptyApiTabsState("ws"), "draft").tabs[0];
+  const read = vi.mocked(previewWorkspaceVariable);
+  const old = { state: "value", source: "environment", environmentName: "Test", value: "test-url" } as const;
+  let finishRead!: (result: WorkspaceVariablePreview) => void;
+  let finishSwitch!: () => void;
+  read.mockResolvedValueOnce(old)
+    .mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }))
+    .mockResolvedValueOnce({ ...old, environmentName: "Next", value: "next-url" });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(12, 8, 90, 20));
+  const view = (environmentId: string) => <QueryClientProvider client={client}>
+    <RequestVariablePreview active workspaceId="ws" tab={tab} environmentId={environmentId}>
+      <VariableInput aria-label="URL" value="{{BASE_URL}}" readOnly />
+    </RequestVariablePreview>
+  </QueryClientProvider>;
+  const { rerender } = render(view("test"));
+  const field = screen.getByLabelText("URL") as HTMLInputElement;
+  const open = () => fireEvent.keyDown(field, { key: "ArrowDown", altKey: true });
+  field.focus();
+  field.setSelectionRange(2, 2);
+  open();
+  expect(await screen.findByText("test-url")).toBeVisible();
+  act(() => { void client.invalidateQueries({ queryKey: ["api-variable-preview", "ws"] }); });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  const mutation = client.getMutationCache().build(client, {
+    mutationKey: ["workspace-environment-activation", "ws"],
+    mutationFn: () => new Promise<void>(resolve => { finishSwitch = resolve; }),
+  });
+  act(() => { void mutation.execute(undefined); });
+  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  open();
+  await act(async () => finishRead(old));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  rerender(view("next"));
+  await act(async () => finishSwitch());
+  await waitFor(() => expect(field).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowDown"));
+  open();
+  expect(await screen.findByText("next-url")).toBeVisible();
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Environment · Next");
+});
+
 it("discards a late read on environment change and refreshes an open card on a local data change", async () => {
   const client = new QueryClient();
   const tab = createNewRequestTab(emptyApiTabsState("ws"), "draft").tabs[0];
