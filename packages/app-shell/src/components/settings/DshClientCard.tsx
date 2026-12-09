@@ -4,11 +4,15 @@ import type { DshMcpProfile, DshMcpProfiles } from "@unfour/command-client";
 import { Button, Select, useI18n } from "@unfour/ui";
 import { ClientCard, type ClientMessage } from "./McpClientCard";
 
-export function DshClientCard({ data, disabled, configuring, loadError, onConfigure }: {
+export function DshClientCard({
+  data, disabled, configuring, loadError, restartHintProfile, onDismissRestartHint, onConfigure,
+}: {
   data: DshMcpProfiles | null;
   disabled: boolean;
   configuring: boolean;
   loadError: string | null;
+  restartHintProfile: string | null;
+  onDismissRestartHint: () => void;
   onConfigure: (profile: DshMcpProfile) => void;
 }) {
   const { t } = useI18n();
@@ -49,7 +53,7 @@ export function DshClientCard({ data, disabled, configuring, loadError, onConfig
     message = { tone: "error", text: profile.detail || t("app.settings.mcp.checkFailedHelp") };
   } else if (profile?.status === "configured" && sourceLabel && (source?.layer === "global" || source?.kind === "manager")) {
     message = { tone: "success", text: t("app.settings.mcp.dshProvided", { source: sourceLabel }) };
-  } else if (profile?.status === "configured") {
+  } else if (profile?.status === "configured" && profile.name === restartHintProfile) {
     message = { tone: "success", text: t("app.settings.mcp.dshConfigured", { profile: profile.name }) };
   }
 
@@ -75,7 +79,10 @@ export function DshClientCard({ data, disabled, configuring, loadError, onConfig
             className="mt-1"
             disabled={configuring}
             value={profile?.name ?? ""}
-            onChange={(event) => setSelectedName(event.target.value)}
+            onChange={(event) => {
+              onDismissRestartHint();
+              setSelectedName(event.target.value);
+            }}
           >
             <option disabled value="">{t("app.settings.mcp.dshSelectProfile")}</option>
             {profiles.map(({ name }) => <option key={name} value={name}>{name}</option>)}

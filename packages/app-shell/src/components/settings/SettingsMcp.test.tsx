@@ -59,18 +59,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("SettingsMcp", () => {
-  const dshProfile = (name: string) => ({
-    name,
-    status: "notConfigured",
-    configPath: `D:\\DSH Home\\profiles\\${name}\\cordis.patch.yml`,
-  });
+const dshProfile = (name: string) => ({
+  name,
+  status: "notConfigured",
+  configPath: `D:\\DSH Home\\profiles\\${name}\\cordis.patch.yml`,
+});
 
-  it("selects the only initialized DSH profile and reports the configured profile", async () => {
+describe("SettingsMcp DSH profiles", () => {
+  it("shows the DSH restart hint after configuration and clears it on refresh or reopen", async () => {
     const profile = dshProfile("desktop");
+    const configured = { ...profile, status: "configured" };
     mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [profile], configSnippet: "" });
-    mocks.configureDshMcpProfile.mockResolvedValue({ ...profile, status: "configured" });
-    renderSettings("zh-CN");
+    mocks.configureDshMcpProfile.mockResolvedValue(configured);
+    const settings = renderSettings("zh-CN");
 
     expect(await screen.findByText("当前 profile · desktop")).toBeVisible();
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -79,6 +80,34 @@ describe("SettingsMcp", () => {
     expect(await screen.findByText(/已配置到 desktop/)).toBeVisible();
     expect(mocks.configureDshMcpProfile).toHaveBeenCalledExactlyOnceWith("desktop");
     expect(screen.getByText(profile.configPath)).toBeVisible();
+
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [configured], configSnippet: "" });
+    fireEvent.click(screen.getByRole("button", { name: "刷新状态" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "刷新状态" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "DSH 已配置" })).toBeDisabled();
+    expect(screen.queryByText(/重启 DSH/)).toBeNull();
+
+    settings.unmount();
+    renderSettings("zh-CN");
+    expect(await screen.findByRole("button", { name: "DSH 已配置" })).toBeDisabled();
+    expect(screen.queryByText(/重启 DSH/)).toBeNull();
+  });
+
+  it("dismisses the DSH restart hint when switching profiles", async () => {
+    const desktop = dshProfile("desktop");
+    const web = { ...dshProfile("web"), status: "configured" };
+    mocks.getDshMcpProfiles.mockResolvedValue({ profiles: [desktop, web], configSnippet: "" });
+    mocks.configureDshMcpProfile.mockResolvedValue({ ...desktop, status: "configured" });
+    renderSettings("zh-CN");
+
+    const select = await screen.findByRole("combobox");
+    fireEvent.change(select, { target: { value: desktop.name } });
+    fireEvent.click(screen.getByRole("button", { name: "配置 DSH" }));
+    expect(await screen.findByText(/已配置到 desktop/)).toBeVisible();
+    fireEvent.change(select, { target: { value: web.name } });
+    expect(screen.queryByText(/重启 DSH/)).toBeNull();
+    fireEvent.change(select, { target: { value: desktop.name } });
+    expect(screen.queryByText(/重启 DSH/)).toBeNull();
   });
 
   it("requires a selection among multiple DSH profiles and isolates their errors", async () => {
@@ -139,7 +168,9 @@ describe("SettingsMcp", () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith(configSnippet);
     expect(mocks.configureDshMcpProfile).not.toHaveBeenCalled();
   });
+});
 
+describe("SettingsMcp", () => {
   it("recovers failed checks in place and prevents configuration while refreshing", async () => {
     mocks.getMcpBinaryPath.mockRejectedValueOnce(new Error("Unavailable"));
     mocks.getMcpClientStatus.mockRejectedValueOnce(new Error("Unavailable"));

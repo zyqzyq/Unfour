@@ -67,6 +67,7 @@ export function SettingsMcp() {
   const [configuring, setConfiguring] = useState<McpClient | "dsh" | null>(null);
   const [dsh, setDsh] = useState<DshMcpProfiles | null>(null);
   const [dshLoadError, setDshLoadError] = useState<string | null>(null);
+  const [restartHintProfile, setRestartHintProfile] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"copied" | "failed" | null>(null);
   const [promptCopyState, setPromptCopyState] = useState<"copied" | "failed" | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -124,6 +125,7 @@ export function SettingsMcp() {
 
   function refreshStatus() {
     if (checking || configuring) return;
+    setRestartHintProfile(null);
     setChecking(true);
     setRefreshVersion((version) => version + 1);
   }
@@ -193,6 +195,7 @@ export function SettingsMcp() {
     let result: DshMcpProfile;
     try {
       result = await configureDshMcpProfile(profile.name);
+      if (result.status === "configured") setRestartHintProfile(result.name);
     } catch (error) {
       const title = t("app.settings.mcp.configureFailed", { client: "DSH" });
       result = { ...profile, status: "error", detail: extractErrorDetail(error) ?? title };
@@ -283,6 +286,8 @@ export function SettingsMcp() {
             disabled={!mcp?.found || mcpError || checking || Boolean(configuring)}
             configuring={configuring === "dsh"}
             loadError={dshLoadError}
+            restartHintProfile={restartHintProfile}
+            onDismissRestartHint={() => setRestartHintProfile(null)}
             onConfigure={configureDsh}
           />
         </div>
