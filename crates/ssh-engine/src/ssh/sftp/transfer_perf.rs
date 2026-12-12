@@ -156,12 +156,10 @@ pub(super) async fn copy_remote_to_local_pipelined(
     cancel_rx: &mut watch::Receiver<bool>,
     mut on_progress: impl FnMut(u64),
 ) -> Result<(), TransferRunError> {
-    if total == 0 {
-        return Ok(());
-    }
-
-    let pipeline =
-        DOWNLOAD_PIPELINE.min(total.div_ceil(TRANSFER_BUFFER_SIZE as u64).max(1) as usize);
+    // Even a zero-length STAT needs a readable handle to verify EOF.
+    let pipeline = total
+        .div_ceil(TRANSFER_BUFFER_SIZE as u64)
+        .clamp(1, DOWNLOAD_PIPELINE as u64) as usize;
     let mut open_set: JoinSet<Result<File, TransferRunError>> = JoinSet::new();
     for _ in 0..pipeline {
         ensure_not_cancelled(cancel_rx)?;
@@ -215,6 +213,27 @@ pub(super) async fn copy_remote_to_local_pipelined(
     if write_offset != total {
         return Err(TransferRunError::Failed(
             "downloaded size did not match remote file size".to_string(),
+        ));
+    }
+
+    // STAT can be stale. Never publish a prefix if the remote file grew or
+    // reported a smaller size. Reuse a pipeline handle rather than reopening it.
+    ensure_not_cancelled(cancel_rx)?;
+    let file = idle_files
+        .last_mut()
+        .ok_or_else(|| TransferRunError::Failed("missing download handle".into()))?;
+    file.seek(SeekFrom::Start(total))
+        .await
+        .map_err(|error| TransferRunError::Failed(error.to_string()))?;
+    let mut extra = [0_u8; 1];
+    if file
+        .read(&mut extra)
+        .await
+        .map_err(|error| TransferRunError::Failed(error.to_string()))?
+        != 0
+    {
+        return Err(TransferRunError::Failed(
+            "remote file exceeds advertised size".into(),
         ));
     }
     Ok(())

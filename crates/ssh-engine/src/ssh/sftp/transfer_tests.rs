@@ -7,6 +7,7 @@ use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, OpenFlags, Statu
 #[derive(Default)]
 struct TransferServer {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    advertised_size: Option<u64>,
     create_remote_on_close: Option<String>,
     delay_publish: bool,
     renames: Arc<Mutex<Vec<String>>>,
@@ -32,7 +33,7 @@ impl russh_sftp::server::Handler for TransferServer {
         let files = self.files.lock().unwrap();
         let bytes = files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let mut attrs = FileAttributes::empty();
-        attrs.size = Some(bytes.len() as u64);
+        attrs.size = Some(self.advertised_size.unwrap_or(bytes.len() as u64));
         attrs.permissions = Some(0o100600);
         Ok(Attrs { id, attrs })
     }
@@ -134,6 +135,64 @@ impl russh_sftp::server::Handler for TransferServer {
             .ok_or(StatusCode::NoSuchFile)?;
         Ok(ok(id))
     }
+}
+
+#[tokio::test]
+async fn download_checks_eof_even_when_remote_reports_an_empty_file() {
+    check_download_size(0, 0).await;
+    check_download_size(0, 1).await;
+}
+
+#[tokio::test]
+async fn download_checks_eof_across_pipelined_chunks_before_replacing_target() {
+    let size = TRANSFER_BUFFER_SIZE + 5;
+    check_download_size(size, size).await;
+    check_download_size(size, size - 1).await;
+    check_download_size(size, size + 1).await;
+}
+
+async fn check_download_size(advertised: usize, actual: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("report.csv");
+    let original = b"existing local report";
+    std::fs::write(&target, original).unwrap();
+    let server = TransferServer {
+        advertised_size: Some(advertised as u64),
+        ..Default::default()
+    };
+    let files = server.files.clone();
+    let (service, input, proxy) = fixture(server).await;
+    let bytes = vec![b'x'; actual];
+    files
+        .lock()
+        .unwrap()
+        .insert(input.path.clone(), bytes.clone());
+    let (sftp, _, generation) = service.sftp_context(&input).await.unwrap();
+    let (_cancel, rx) = tokio::sync::watch::channel(false);
+    let result = service
+        .run_download(
+            "download",
+            &input.session_id,
+            generation,
+            sftp,
+            &input.path,
+            target.to_str().unwrap(),
+            true,
+            rx,
+        )
+        .await;
+    if advertised == actual {
+        result.unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), bytes);
+    } else {
+        assert!(
+            matches!(result, Err(TransferRunError::Failed(_))),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), original);
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    proxy.abort();
 }
 
 #[tokio::test]
