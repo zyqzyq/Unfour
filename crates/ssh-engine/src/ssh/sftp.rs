@@ -430,6 +430,11 @@ impl SshService {
         input: SftpTransferInput,
         direction: &'static str,
     ) -> AppResult<SftpTransferState> {
+        if matches!(input.remote_path.rsplit('/').next(), Some("" | "." | "..")) {
+            return Err(AppError::Validation(
+                "remote transfer path must end with a file name".into(),
+            ));
+        }
         let remote_path = normalize_mutation_path(&input.remote_path)?;
         if input.local_path.trim().is_empty() || input.local_path.contains('\0') {
             return Err(AppError::Validation(
@@ -558,7 +563,8 @@ impl SshService {
             .metadata(remote_path)
             .await
             .map_err(transfer_sftp_error)?
-            .len();
+            .size
+            .ok_or_else(|| TransferRunError::Failed("remote file size unavailable".into()))?;
         self.update_transfer(transfer_id, true, |state| state.total_bytes = total);
         let (mut local, staging) = stage_download(&target).await?;
         let started = std::time::Instant::now();
@@ -685,10 +691,18 @@ impl SshService {
             self.ensure_sftp_generation(session_id, generation)
                 .map_err(|error| TransferRunError::Failed(error.to_string()))?;
             ensure_not_cancelled(&cancel_rx)?;
+            if transferred != total {
+                return Err(TransferRunError::Failed(
+                    "local upload size changed during transfer".into(),
+                ));
+            }
             finalize_remote_upload(&sftp, &temp_path, remote_path, transfer_id, overwrite).await
         }
         .await;
-        if copy_result.is_err() {
+        if matches!(
+            &copy_result,
+            Err(TransferRunError::Cancelled | TransferRunError::Failed(_))
+        ) {
             let _ = sftp.remove_file(temp_path).await;
         }
         copy_result
@@ -745,6 +759,10 @@ impl SshService {
                 Err(TransferRunError::Cancelled) => {
                     state.status = "cancelled".to_string();
                     state.error = None;
+                }
+                Err(TransferRunError::Uncertain) => {
+                    state.status = "uncertain".to_string();
+                    state.error = Some("SFTP_PUBLISH_UNCERTAIN".to_string());
                 }
                 Err(TransferRunError::Failed(error)) => {
                     state.status = "failed".to_string();

@@ -300,3 +300,73 @@ async fn cancel_reclaims_sftp_blocked_on_window_credit_and_keeps_pty() {
     assert!(!target.exists());
     no_run_persistence(&f).await;
 }
+
+#[tokio::test]
+async fn upload_rejects_directory_syntax_and_non_regular_targets_without_publishing() {
+    for (path, mode) in [
+        ("/release/", 0o100600),
+        ("/release", 0o040755),
+        ("/release", 0o120777),
+        ("/release", 0),
+    ] {
+        let f = fixture().await;
+        let source = f._dir.path().join("release.txt");
+        std::fs::write(&source, b"new").unwrap();
+        {
+            let mut state = f.state.lock().unwrap();
+            state.files.insert("/release".into(), b"prior".to_vec());
+            state.file_modes.insert("/release".into(), mode);
+        }
+        let input = input(
+            &f,
+            vec![
+                step(
+                    "upload",
+                    serde_json::json!({"localPath":source, "remotePath":path, "overwrite":true}),
+                ),
+                command("must-not-run"),
+            ],
+        )
+        .await;
+        let run = f
+            .service
+            .run_temporary_task(input, &f.handle)
+            .await
+            .unwrap();
+        assert_eq!(finished(&f, &run).await.status, "failed");
+        let state = f.state.lock().unwrap();
+        assert!(state.commands.is_empty());
+        assert_eq!(state.files.len(), 1);
+        assert_eq!(state.files["/release"], b"prior");
+    }
+}
+
+#[tokio::test]
+async fn download_size_mismatch_preserves_target_and_stops_task() {
+    for reported in [0, 2048] {
+        let f = fixture().await;
+        let target = f._dir.path().join("existing");
+        std::fs::write(&target, b"prior").unwrap();
+        {
+            let mut state = f.state.lock().unwrap();
+            state.files.insert("/changed".into(), b"abc".to_vec());
+            state.reported_size = Some(reported);
+        }
+        let input = input(&f, vec![
+            step("download", serde_json::json!({"localPath":target, "remotePath":"/changed", "overwrite":true})),
+            command("must-not-run"),
+        ]).await;
+        let run = f
+            .service
+            .run_temporary_task(input, &f.handle)
+            .await
+            .unwrap();
+        assert_eq!(finished(&f, &run).await.status, "failed");
+        assert_eq!(std::fs::read(&target).unwrap(), b"prior");
+        assert!(f.state.lock().unwrap().commands.is_empty());
+        assert!(!std::fs::read_dir(f._dir.path())
+            .unwrap()
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().ends_with(".part")));
+    }
+}

@@ -46,11 +46,12 @@ impl NativeTaskDriver {
             }
         }
         let sftp = self.sftp().await?;
-        let total = sftp
+        let expected_size = sftp
             .metadata(remote_path.clone())
             .await
             .map_err(sftp_step_error("read remote download metadata"))?
-            .len();
+            .size;
+        let total = expected_size.unwrap_or_default();
         let mut remote = sftp
             .open(remote_path)
             .await
@@ -94,8 +95,19 @@ impl NativeTaskDriver {
         if let Err(error) = copy_result {
             return Err(error);
         }
+        if expected_size.is_some_and(|size| size != transferred) {
+            return Err(TaskStepError::Failed {
+                message: format!("downloaded {transferred} bytes, expected {total}"),
+                exit_code: None,
+            });
+        }
         replace_local_download(part, target, config.overwrite).await?;
-        emit(transfer_progress("download", total, total, started));
+        emit(transfer_progress(
+            "download",
+            transferred,
+            transferred,
+            started,
+        ));
         Ok(TaskStepResult { exit_code: None })
     }
 }

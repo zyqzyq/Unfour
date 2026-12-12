@@ -1,4 +1,5 @@
 use super::*;
+use crate::ssh::publish::{mutation_error, publish_upload, PublishError};
 
 #[cfg(feature = "ssh-native")]
 impl NativeTaskDriver {
@@ -66,7 +67,9 @@ impl NativeTaskDriver {
                     | russh_sftp::protocol::OpenFlags::EXCLUDE,
             )
             .await
-            .map_err(remote_mutation_error("create remote upload file"))?;
+            .map_err(|error| {
+                task_publish_error(mutation_error("create remote upload file", error))
+            })?;
         let started = std::time::Instant::now();
         let mut progress_throttle = TransferProgressThrottle::new();
         let mut transferred = 0_u64;
@@ -99,6 +102,12 @@ impl NativeTaskDriver {
             }
             remote.flush().await.map_err(io_step_error("flush remote upload file"))?;
             remote.shutdown().await.map_err(io_step_error("close remote upload file"))?;
+            if transferred != total {
+                return Err(TaskStepError::Failed {
+                    message: "local upload size changed during transfer".into(),
+                    exit_code: None,
+                });
+            }
             Ok::<(), TaskStepError>(())
         }
         .await;
@@ -136,54 +145,22 @@ async fn replace_remote_file(
     overwrite: bool,
 ) -> Result<(), TaskStepError> {
     let backup = format!("{target_path}.unfour-task-backup-{attempt_id}");
-    let had_backup = if overwrite {
-        match sftp.rename(target_path, &backup).await {
-            Ok(()) => true,
-            Err(russh_sftp::client::error::Error::Status(status))
-                if status.status_code == russh_sftp::protocol::StatusCode::NoSuchFile =>
-            {
-                false
-            }
-            Err(error) => return Err(remote_mutation_error("backup remote upload target")(error)),
-        }
-    } else {
-        false
-    };
-    if let Err(error) = sftp
-        .rename(temp_path.to_string(), target_path.to_string())
-        .await
+    let result = publish_upload(sftp, temp_path, target_path, &backup, overwrite).await;
+    if matches!(&result, Err(PublishError::Rejected(_)))
+        && sftp.remove_file(temp_path).await.is_err()
     {
-        let outcome = remote_mutation_error("finalize remote upload")(error);
-        // A missing ACK can follow a successful rename. Never issue another
-        // mutation (including rollback) based on an unconfirmed result.
-        if matches!(outcome, TaskStepError::OutcomeUncertain { .. }) {
-            return Err(outcome);
-        }
-        if had_backup && sftp.rename(&backup, target_path).await.is_err() {
-            return Err(TaskStepError::OutcomeUncertain { cancelled: false });
-        }
-        return Err(outcome);
+        return Err(TaskStepError::OutcomeUncertain { cancelled: false });
     }
-    if had_backup {
-        let _ = sftp.remove_file(backup).await;
-    }
-    Ok(())
+    result.map_err(task_publish_error)
 }
 
-fn remote_mutation_error(
-    operation: &'static str,
-) -> impl FnOnce(russh_sftp::client::error::Error) -> TaskStepError {
-    move |error| match error {
-        russh_sftp::client::error::Error::Status(ref status)
-            if !matches!(
-                status.status_code,
-                russh_sftp::protocol::StatusCode::NoConnection
-                    | russh_sftp::protocol::StatusCode::ConnectionLost
-            ) =>
-        {
-            sftp_step_error(operation)(error)
-        }
-        _ => TaskStepError::OutcomeUncertain { cancelled: false },
+fn task_publish_error(error: PublishError) -> TaskStepError {
+    match error {
+        PublishError::Uncertain => TaskStepError::OutcomeUncertain { cancelled: false },
+        PublishError::Rejected(message) => TaskStepError::Failed {
+            message,
+            exit_code: None,
+        },
     }
 }
 

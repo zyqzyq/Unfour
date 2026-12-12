@@ -293,6 +293,7 @@ export type SftpCancelTransferInput = {
 };
 
 export type SftpTransferStatus =
+  | "uncertain"
   | "pending"
   | "running"
   | "success"

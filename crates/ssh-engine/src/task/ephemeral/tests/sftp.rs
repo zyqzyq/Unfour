@@ -21,8 +21,8 @@ impl russh_sftp::server::Handler for Server {
         let state = self.0.lock().unwrap();
         let file = state.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let mut attrs = FileAttributes::empty();
-        attrs.size = Some(file.len() as u64);
-        attrs.permissions = Some(0o100600);
+        attrs.size = Some(state.reported_size.unwrap_or(file.len() as u64));
+        attrs.permissions = Some(state.file_modes.get(&path).copied().unwrap_or(0o100600));
         Ok(Attrs { id, attrs })
     }
     async fn open(

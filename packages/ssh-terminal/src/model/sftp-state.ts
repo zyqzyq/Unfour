@@ -36,7 +36,7 @@ type SftpUiState = {
   upsertTransfer: (transfer: SftpTransferState) => void;
 };
 
-const TERMINAL_STATUSES: SftpTransferStatus[] = ["success", "failed", "cancelled"];
+const TERMINAL_STATUSES: SftpTransferStatus[] = ["success", "failed", "cancelled", "uncertain"];
 const MAX_FINISHED_TRANSFERS_PER_SESSION = 32;
 
 export function hasActiveSftpTransfer(transfers: SftpTransferState[] | undefined) {

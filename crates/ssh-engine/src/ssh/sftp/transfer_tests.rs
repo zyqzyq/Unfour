@@ -8,6 +8,8 @@ use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, OpenFlags, Statu
 struct TransferServer {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     create_remote_on_close: Option<String>,
+    delay_publish: bool,
+    renames: Arc<Mutex<Vec<String>>>,
     create_local_on_read: Option<std::path::PathBuf>,
 }
 
@@ -31,7 +33,12 @@ impl russh_sftp::server::Handler for TransferServer {
         let bytes = files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let mut attrs = FileAttributes::empty();
         attrs.size = Some(bytes.len() as u64);
+        attrs.permissions = Some(0o100600);
         Ok(Attrs { id, attrs })
+    }
+
+    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        self.stat(id, path).await
     }
 
     async fn open(
@@ -104,12 +111,18 @@ impl russh_sftp::server::Handler for TransferServer {
     }
 
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
-        let mut files = self.files.lock().unwrap();
-        if files.contains_key(&to) {
-            return Err(StatusCode::Failure);
+        self.renames.lock().unwrap().push(from.clone());
+        {
+            let mut files = self.files.lock().unwrap();
+            if files.contains_key(&to) {
+                return Err(StatusCode::Failure);
+            }
+            let bytes = files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+            files.insert(to, bytes);
         }
-        let bytes = files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
-        files.insert(to, bytes);
+        if self.delay_publish && from == "/staged" {
+            tokio::time::sleep(std::time::Duration::from_millis(1400)).await;
+        }
         Ok(ok(id))
     }
 
@@ -220,4 +233,32 @@ async fn upload_checks_no_overwrite_on_commit_and_only_cleans_owned_staging() {
     assert_eq!(files.lock().unwrap()[&input.path], b"upload");
     assert_eq!(files.lock().unwrap().len(), 1);
     proxy.abort();
+}
+
+#[tokio::test]
+async fn delayed_publish_reply_never_rolls_back_a_possible_success() {
+    let server = TransferServer {
+        delay_publish: true,
+        ..Default::default()
+    };
+    let files = server.files.clone();
+    let renames = server.renames.clone();
+    files
+        .lock()
+        .unwrap()
+        .insert("/target".into(), b"prior".to_vec());
+    files
+        .lock()
+        .unwrap()
+        .insert("/staged".into(), b"new".to_vec());
+    let (client, stream) = tokio::io::duplex(128 * 1024);
+    russh_sftp::server::run(stream, server).await;
+    let sftp = SftpSession::new(client).await.unwrap();
+    sftp.set_timeout(1);
+    let result = finalize_remote_upload(&sftp, "/staged", "/target", "t", true).await;
+    assert!(matches!(result, Err(TransferRunError::Uncertain)));
+    assert_eq!(*renames.lock().unwrap(), ["/target", "/staged"]);
+    let files = files.lock().unwrap();
+    assert_eq!(files["/target"], b"new");
+    assert_eq!(files["/target.unfour-backup-t"], b"prior");
 }

@@ -232,9 +232,9 @@ pub(super) fn normalize_task_remote_path(path: &str) -> Result<String, TaskStepE
             value => components.push(value),
         }
     }
-    if components.is_empty() {
+    if components.is_empty() || matches!(path.rsplit('/').next(), Some("" | "." | "..")) {
         return Err(TaskStepError::Failed {
-            message: "remote file path cannot be the root directory".to_string(),
+            message: "remote file path must end with a file name".to_string(),
             exit_code: None,
         });
     }

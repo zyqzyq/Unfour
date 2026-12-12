@@ -22,6 +22,9 @@ export function SftpTransferList({
       </div>
       {transfers.slice(0, 8).map((transfer) => {
         const running = transfer.status === "pending" || transfer.status === "running";
+        const error = transfer.status === "uncertain"
+          ? t("ssh.sftp.checkPublication", { path: transfer.remotePath, id: transfer.transferId })
+          : transfer.error;
         const progress = transfer.totalBytes
           ? Math.min(100, (transfer.transferredBytes / transfer.totalBytes) * 100)
           : 0;
@@ -75,9 +78,9 @@ export function SftpTransferList({
                 />
               </div>
             ) : null}
-            {transfer.error ? (
-              <div className="mt-1 truncate text-[10px] text-[var(--u-color-danger)]" title={transfer.error}>
-                {transfer.error}
+            {error ? (
+              <div className="mt-1 truncate text-[10px] text-[var(--u-color-danger)]" title={error}>
+                {error}
               </div>
             ) : null}
           </div>
@@ -94,7 +97,7 @@ function TransferIcon({ transfer }: { transfer: SftpTransferState }) {
   if (transfer.status === "success") {
     return <CheckCircle2 className="shrink-0 text-[var(--u-color-success)]" size={13} />;
   }
-  if (transfer.status === "failed") {
+  if (transfer.status === "failed" || transfer.status === "uncertain") {
     return <XCircle className="shrink-0 text-[var(--u-color-danger)]" size={13} />;
   }
   return transfer.direction === "upload" ? <Upload size={13} /> : <Download size={13} />;

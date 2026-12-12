@@ -4,6 +4,7 @@ use super::*;
 #[derive(Debug)]
 pub(super) enum TransferRunError {
     Cancelled,
+    Uncertain,
     Failed(String),
 }
 
@@ -75,33 +76,14 @@ pub(super) async fn finalize_remote_upload(
     transfer_id: &str,
     overwrite: bool,
 ) -> Result<(), TransferRunError> {
-    if !overwrite {
-        // SSH_FXP_RENAME in SFTP v3 must fail if newpath exists. Let the
-        // server perform the no-replace operation after the upload completes.
-        return sftp
-            .rename(temp_path, target_path)
-            .await
-            .map_err(transfer_sftp_error);
-    }
+    use crate::ssh::publish::{publish_upload, PublishError};
     let backup = format!("{target_path}.unfour-backup-{transfer_id}");
-    // Opportunistic backup avoids a prior try_exists RTT on overwrite uploads.
-    let had_backup = sftp
-        .rename(target_path.to_string(), backup.clone())
+    publish_upload(sftp, temp_path, target_path, &backup, overwrite)
         .await
-        .is_ok();
-    if let Err(error) = sftp
-        .rename(temp_path.to_string(), target_path.to_string())
-        .await
-    {
-        if had_backup {
-            let _ = sftp.rename(backup.clone(), target_path.to_string()).await;
-        }
-        return Err(transfer_sftp_error(error));
-    }
-    if had_backup {
-        let _ = sftp.remove_file(backup).await;
-    }
-    Ok(())
+        .map_err(|error| match error {
+            PublishError::Uncertain => TransferRunError::Uncertain,
+            PublishError::Rejected(message) => TransferRunError::Failed(message),
+        })
 }
 
 pub(super) fn normalize_remote_path(path: &str) -> AppResult<String> {

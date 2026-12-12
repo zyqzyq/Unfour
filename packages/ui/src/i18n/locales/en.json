@@ -1237,6 +1237,7 @@
       "pendingChanges": "{count} pending change(s). Sorting, filtering, paging, and refresh are locked until applied or reverted.",
       "pendingIndicator": "Pending table changes",
       "previewSql": "Preview SQL",
+      "detachedDraft": "The connection target changed. These edits cannot be applied here. Copy the SQL for review before closing this tab.",
       "primaryKeyRequired": "A real table primary key is required to update or delete a row safely.",
       "revert": "Revert",
       "stageInsert": "Stage Row",
@@ -1924,7 +1925,9 @@
       "revealFailed": "Failed to open the containing folder",
       "selectUploadFailed": "Failed to choose a local file",
       "transfers": "Transfers",
+      "checkPublication": "Before retrying, check {path} and any backup ending in .unfour-backup-{id}.",
       "transferStatus": {
+        "uncertain": "Outcome unknown",
         "cancelled": "Cancelled",
         "failed": "Failed",
         "pending": "Pending",

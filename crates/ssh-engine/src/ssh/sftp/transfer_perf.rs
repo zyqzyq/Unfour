@@ -118,11 +118,12 @@ async fn read_chunk_at(
             .await
             .map_err(|error| TransferRunError::Failed(error.to_string()))?;
         if n == 0 {
-            break;
+            return Err(TransferRunError::Failed(
+                "remote file ended before advertised size".into(),
+            ));
         }
         read += n;
     }
-    buffer.truncate(read);
     Ok((offset, buffer, file))
 }
 
@@ -189,7 +190,6 @@ pub(super) async fn copy_remote_to_local_pipelined(
         let (offset, data, file) =
             joined.map_err(|error| TransferRunError::Failed(error.to_string()))??;
         idle_files.push(file);
-        let chunk_len = data.len() as u64;
         pending.insert(offset, data);
 
         while let Some(chunk) = pending.remove(&write_offset) {
@@ -202,13 +202,14 @@ pub(super) async fn copy_remote_to_local_pipelined(
             on_progress(write_offset);
         }
 
-        if chunk_len == 0 && offset < total {
-            return Err(TransferRunError::Failed(
-                "remote file ended before advertised size".to_string(),
-            ));
-        }
-
-        launch_download_chunks(&mut idle_files, &mut inflight, &mut next_offset, total);
+        // A slow first READ must not turn the reorder buffer into the whole file.
+        let window_end = write_offset.saturating_add((pipeline * TRANSFER_BUFFER_SIZE) as u64);
+        launch_download_chunks(
+            &mut idle_files,
+            &mut inflight,
+            &mut next_offset,
+            total.min(window_end),
+        );
     }
 
     if write_offset != total {

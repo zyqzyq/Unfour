@@ -41,6 +41,11 @@ function transfer(
 }
 
 describe("SFTP panel state", () => {
+  it("keeps an uncertain publication terminal when delayed progress arrives", () => {
+    const outcome = transfer({ transferId: "publish", status: "uncertain" });
+    expect(preferFresherTransfer(outcome, { ...outcome, status: "running" })).toBe(outcome);
+  });
+
   it("clamps the resize width to a recoverable range and the available surface", () => {
     expect(clampSftpPanelWidth(10)).toBe(MIN_SFTP_PANEL_WIDTH);
     expect(clampSftpPanelWidth(2_000)).toBe(MAX_SFTP_PANEL_WIDTH);

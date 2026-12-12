@@ -47,6 +47,8 @@ mod login_prompt;
 mod native_auth;
 mod native_supervisor;
 mod native_transport;
+#[cfg(feature = "ssh-native")]
+mod publish;
 mod session;
 mod session_helpers;
 mod sftp;

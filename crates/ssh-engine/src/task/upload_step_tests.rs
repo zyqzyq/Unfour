@@ -14,6 +14,19 @@ impl russh_sftp::server::Handler for RenameServer {
         StatusCode::OpUnsupported
     }
 
+    async fn lstat(
+        &mut self,
+        id: u32,
+        path: String,
+    ) -> Result<russh_sftp::protocol::Attrs, StatusCode> {
+        if !self.directory.join(path.trim_start_matches('/')).is_file() {
+            return Err(StatusCode::NoSuchFile);
+        }
+        let mut attrs = russh_sftp::protocol::FileAttributes::empty();
+        attrs.permissions = Some(0o100600);
+        Ok(russh_sftp::protocol::Attrs { id, attrs })
+    }
+
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
         // Apply the mutation to isolated real files before withholding its ACK.
         std::fs::rename(

@@ -1236,6 +1236,7 @@
       "pendingChanges": "有 {count} 个待处理变更。应用或撤销前将锁定排序、筛选、分页和刷新。",
       "pendingIndicator": "有待处理的表数据变更",
       "previewSql": "预览 SQL",
+      "detachedDraft": "连接目标已变更，此处无法提交原有修改。请在关闭标签页前复制 SQL 并核对。",
       "primaryKeyRequired": "安全更新或删除单行需要数据表具有真实主键。",
       "revert": "撤销暂存",
       "stageInsert": "暂存新行",
@@ -1922,7 +1923,9 @@
       "revealFailed": "打开所在文件夹失败",
       "selectUploadFailed": "选择本地文件失败",
       "transfers": "传输",
+      "checkPublication": "重试前，请检查 {path} 和后缀为 .unfour-backup-{id} 的备份（如有）。",
       "transferStatus": {
+        "uncertain": "结果待核实",
         "cancelled": "已取消",
         "failed": "失败",
         "pending": "等待中",
