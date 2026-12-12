@@ -297,6 +297,27 @@ pub(crate) async fn conflicts_on(
         .map_err(Into::into)
 }
 
+pub(crate) async fn local_move_parent_on(
+    connection: &mut SqliteConnection,
+    binding: &SyncBinding,
+    conflict: &SyncConflict,
+) -> Result<Option<String>, SyncError> {
+    sqlx::query_scalar(
+        "SELECT parent_entity_id FROM cloud_sync_outbox
+         WHERE account_id = ? AND cloud_workspace_id = ? AND local_workspace_id = ?
+           AND entity_type = ? AND entity_id = ? AND operation = 'upsert'
+           AND parent_entity_id IS NOT NULL",
+    )
+    .bind(&binding.account_id)
+    .bind(&binding.cloud_workspace_id)
+    .bind(&binding.local_workspace_id)
+    .bind(&conflict.entity_type)
+    .bind(&conflict.entity_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(Into::into)
+}
+
 pub(crate) async fn abandon_intents_on(
     connection: &mut SqliteConnection,
     binding: &SyncBinding,

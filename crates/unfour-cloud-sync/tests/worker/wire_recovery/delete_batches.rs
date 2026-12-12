@@ -2,6 +2,90 @@
 use super::*;
 
 #[tokio::test]
+async fn reviewed_delete_applies_to_the_same_api_objects_after_a_local_move() {
+    let db = database().await;
+    let (wire, service, bus) = boot(db.clone()).await;
+    let ws = bus
+        .create_workspace("Reviewed move".into())
+        .await
+        .unwrap()
+        .id;
+    let collection = bus
+        .api_collection_create(ws.clone(), "C".into())
+        .await
+        .unwrap()
+        .id;
+    let old = bus
+        .api_collection_folder_create(ws.clone(), collection.clone(), None, "A".into())
+        .await
+        .unwrap()
+        .id;
+    let new = bus
+        .api_collection_folder_create(ws.clone(), collection.clone(), None, "B".into())
+        .await
+        .unwrap()
+        .id;
+    let child = bus
+        .api_collection_folder_create(
+            ws.clone(),
+            collection.clone(),
+            Some(old.clone()),
+            "Nested".into(),
+        )
+        .await
+        .unwrap()
+        .id;
+    let request = bus
+        .save_api_request(saved_api_request(&ws, &collection, Some(old.clone())))
+        .await
+        .unwrap()
+        .id;
+    service.enable(&ws).await.unwrap();
+    let initial = drain(&wire);
+    let cursor = initial.len() as i64;
+    relay(&wire, 0, initial.clone());
+    service.sync_workspace(&ws).await.unwrap();
+    bus.api_request_move(
+        ws.clone(),
+        request.clone(),
+        Some(collection),
+        Some(new.clone()),
+    )
+    .await
+    .unwrap();
+    bus.api_collection_folder_move(ws.clone(), child.clone(), Some(new.clone()))
+        .await
+        .unwrap();
+
+    let mut deletes = initial
+        .into_iter()
+        .filter(|op| op.parent_entity_id.as_ref() == Some(&old))
+        .collect::<Vec<_>>();
+    assert_eq!(deletes.len(), 2);
+    for op in &mut deletes {
+        op.operation_id = uuid::Uuid::new_v4().to_string();
+        op.operation = SyncOperation::Delete;
+        op.payload = None;
+        op.base_version = 1;
+    }
+    relay(&wire, cursor, deletes);
+    assert_eq!(service.sync_workspace(&ws).await, Err(SyncError::Conflict));
+    for (kind, id) in [
+        (SyncEntityType::ApiRequest, request),
+        (SyncEntityType::ApiFolder, child),
+    ] {
+        service.use_remote(&ws, kind, &id).await.unwrap();
+    }
+    let status = service.status(&ws).await.unwrap();
+    assert_eq!((status.conflict_count, status.pending_count), (0, 0));
+    let active: (i64,i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM api_collection_folders WHERE workspace_id=?1 AND deleted_at IS NULL),
+          (SELECT COUNT(*) FROM api_requests WHERE workspace_id=?1 AND deleted_at IS NULL)"
+    ).bind(&ws).fetch_one(db.pool()).await.unwrap();
+    assert_eq!(active, (2, 0));
+}
+
+#[tokio::test]
 async fn api_move_protects_a_retained_child_and_updates_a_following_delete() {
     api_move(false, false).await;
     api_move(true, false).await;

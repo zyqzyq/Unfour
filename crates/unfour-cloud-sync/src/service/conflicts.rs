@@ -1,7 +1,7 @@
 //! Conflict views and explicit keep-local/use-remote orchestration.
 //! Scope selection and durable resolution remain owned by the repository.
 
-use unfour_core::domain::DomainEntityKey;
+use unfour_core::domain::{DomainEntityKey, ExternalApiFolderApply, ExternalApiRequestApply};
 
 use super::SyncService;
 use crate::conflict_scope;
@@ -211,10 +211,23 @@ impl SyncService {
             .await?;
         let change = conflict_change(&conflict, binding.last_pulled_cursor)?;
         ensure_remote_change_is_supported(&change)?;
-        let external = parse_remote_change(workspace_id, &change)?;
+        let mut external = parse_remote_change(workspace_id, &change)?;
         let now = self.dependencies.clock.now().to_rfc3339();
         let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
         SyncRepository::assert_review_on(&mut tx, &binding, &conflict, review).await?;
+        // A reviewed deletion can discard an unsent local move. Core must
+        // still verify the exact object, workspace and current local parent.
+        if let (Some(ExternalApiFolderApply::Delete(delete)), _)
+        | (_, Some(ExternalApiRequestApply::Delete(delete))) = (
+            external.api_folders.first_mut(),
+            external.api_requests.first_mut(),
+        ) {
+            if let Some(parent) =
+                conflict_scope::local_move_parent_on(&mut tx, &binding, &conflict).await?
+            {
+                delete.entity.parent_entity_id = Some(parent);
+            }
+        }
         let scoped_conflicts = conflict_scope::conflicts_on(&mut tx, &binding, &conflict).await?;
         for scoped_conflict in &scoped_conflicts {
             ensure_conflict_is_supported(scoped_conflict)?;
