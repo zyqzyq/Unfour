@@ -101,7 +101,7 @@ impl NativeTaskDriver {
                 exit_code: None,
             });
         }
-        replace_local_download(part, target, config.overwrite).await?;
+        replace_local_download(part, target, config.overwrite, cancel_rx).await?;
         emit(transfer_progress(
             "download",
             transferred,
@@ -172,27 +172,55 @@ async fn replace_local_download(
     part: tempfile::TempPath,
     target: std::path::PathBuf,
     overwrite: bool,
+    cancel_rx: &tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), TaskStepError> {
-    // The publication itself enforces overwrite policy; an exists check cannot
-    // protect against a second run publishing between check and rename.
-    tokio::task::spawn_blocking(move || {
-        if overwrite {
-            part.persist(target)
-        } else {
-            part.persist_noclobber(target)
-        }
-    })
-    .await
-    .map_err(|error| TaskStepError::Failed {
-        message: error.to_string(),
-        exit_code: None,
-    })?
-    .map_err(|error| io_step_error("finalize local download")(error.error))
+    crate::ssh::publish::publish_download(part, target, overwrite, cancel_rx)
+        .await
+        .map_err(super::upload_step::task_publish_error)
 }
 
 #[cfg(test)]
 mod tests {
     use super::resolve_download_local_target;
+
+    #[test]
+    fn download_publication_respects_cancel_while_queued_after_flush() {
+        use super::{replace_local_download, stage_task_download, TaskStepError};
+        use tokio::io::AsyncWriteExt;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let target = directory.path().join("result");
+            std::fs::write(&target, b"original").unwrap();
+            let (mut local, staging) = stage_task_download(&target).await.unwrap();
+            local.write_all(b"new").await.unwrap();
+            local.flush().await.unwrap();
+            drop(local);
+
+            let (cancel, rx) = tokio::sync::watch::channel(false);
+            let (release, wait) = tokio::sync::oneshot::channel::<()>();
+            // Keep the sole blocking worker occupied until publication has
+            // been queued and the caller has requested cancellation.
+            let worker = tokio::task::spawn_blocking(move || wait.blocking_recv());
+            let publish = replace_local_download(staging, target.clone(), true, &rx);
+            tokio::pin!(publish);
+            tokio::select! {
+                biased;
+                _ = &mut publish => panic!("publication bypassed blocking queue"),
+                _ = std::future::ready(()) => {}
+            }
+            cancel.send_replace(true);
+            release.send(()).unwrap();
+            worker.await.unwrap().unwrap();
+            let result = publish.await;
+            assert_eq!(std::fs::read(&target).unwrap(), b"original");
+            assert_eq!(result, Err(TaskStepError::Cancelled));
+            assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
+        });
+    }
 
     #[tokio::test]
     async fn concurrent_download_staging_is_owned_and_publication_does_not_clobber() {
@@ -207,9 +235,10 @@ mod tests {
         second.write_all(b"second").await.unwrap();
         drop(first);
         drop(second);
+        let (_cancel, rx) = tokio::sync::watch::channel(false);
         let (left, right) = tokio::join!(
-            replace_local_download(first_path, target.clone(), false),
-            replace_local_download(second_path, target.clone(), false)
+            replace_local_download(first_path, target.clone(), false, &rx),
+            replace_local_download(second_path, target.clone(), false, &rx)
         );
         assert_ne!(left.is_ok(), right.is_ok());
         let bytes = std::fs::read(&target).unwrap();

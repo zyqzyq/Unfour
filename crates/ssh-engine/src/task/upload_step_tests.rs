@@ -72,7 +72,8 @@ async fn lost_upload_rename_ack_is_uncertain_and_never_rolls_back_or_replays() {
         let client = tokio::net::TcpStream::connect(address).await.unwrap();
         let sftp = russh_sftp::client::SftpSession::new(client).await.unwrap();
         sftp.set_timeout(1);
-        let result = replace_remote_file(&sftp, "/upload", "/target", "attempt", true).await;
+        let (_cancel, rx) = tokio::sync::watch::channel(false);
+        let result = replace_remote_file(&sftp, "/upload", "/target", "attempt", true, &rx).await;
         assert_eq!(
             result,
             Err(TaskStepError::OutcomeUncertain { cancelled: false })

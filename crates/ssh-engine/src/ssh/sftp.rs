@@ -593,8 +593,7 @@ impl SshService {
         drop(local);
         self.ensure_sftp_generation(session_id, generation)
             .map_err(|error| TransferRunError::Failed(error.to_string()))?;
-        ensure_not_cancelled(&cancel_rx)?;
-        publish_download(staging, target, overwrite).await
+        publish_download(staging, target, overwrite, &cancel_rx).await
     }
 
     #[cfg(feature = "ssh-native")]
@@ -696,7 +695,15 @@ impl SshService {
                     "local upload size changed during transfer".into(),
                 ));
             }
-            finalize_remote_upload(&sftp, &temp_path, remote_path, transfer_id, overwrite).await
+            finalize_remote_upload(
+                &sftp,
+                &temp_path,
+                remote_path,
+                transfer_id,
+                overwrite,
+                &cancel_rx,
+            )
+            .await
         }
         .await;
         if matches!(

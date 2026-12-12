@@ -55,17 +55,21 @@ pub(super) async fn publish_download(
     staging: tempfile::TempPath,
     target: std::path::PathBuf,
     overwrite: bool,
+    cancel: &tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), TransferRunError> {
-    tokio::task::spawn_blocking(move || {
-        if overwrite {
-            staging.persist(target)
-        } else {
-            staging.persist_noclobber(target)
-        }
-    })
-    .await
-    .map_err(|error| TransferRunError::Failed(error.to_string()))?
-    .map_err(|error| TransferRunError::Failed(error.error.to_string()))
+    crate::ssh::publish::publish_download(staging, target, overwrite, cancel)
+        .await
+        .map_err(transfer_publish_error)
+}
+
+#[cfg(feature = "ssh-native")]
+fn transfer_publish_error(error: crate::ssh::publish::PublishError) -> TransferRunError {
+    use crate::ssh::publish::PublishError;
+    match error {
+        PublishError::Cancelled => TransferRunError::Cancelled,
+        PublishError::Uncertain => TransferRunError::Uncertain,
+        PublishError::Rejected(message) => TransferRunError::Failed(message),
+    }
 }
 
 #[cfg(feature = "ssh-native")]
@@ -75,15 +79,13 @@ pub(super) async fn finalize_remote_upload(
     target_path: &str,
     transfer_id: &str,
     overwrite: bool,
+    cancel: &tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), TransferRunError> {
-    use crate::ssh::publish::{publish_upload, PublishError};
+    use crate::ssh::publish::publish_upload;
     let backup = format!("{target_path}.unfour-backup-{transfer_id}");
-    publish_upload(sftp, temp_path, target_path, &backup, overwrite)
+    publish_upload(sftp, temp_path, target_path, &backup, overwrite, cancel)
         .await
-        .map_err(|error| match error {
-            PublishError::Uncertain => TransferRunError::Uncertain,
-            PublishError::Rejected(message) => TransferRunError::Failed(message),
-        })
+        .map_err(transfer_publish_error)
 }
 
 pub(super) fn normalize_remote_path(path: &str) -> AppResult<String> {
@@ -203,7 +205,8 @@ mod tests {
         for overwrite in [false, true] {
             let (file, staging) = stage_download(&target).await.unwrap();
             drop(file);
-            publish_download(staging, target.clone(), overwrite)
+            let (_cancel, rx) = tokio::sync::watch::channel(false);
+            publish_download(staging, target.clone(), overwrite, &rx)
                 .await
                 .unwrap();
             assert_eq!(

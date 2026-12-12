@@ -14,6 +14,8 @@ pub(super) struct State {
     pub(super) progress_done: Option<Arc<tokio::sync::Notify>>,
     pub(super) files: HashMap<String, Vec<u8>>,
     pub(super) file_modes: HashMap<String, u32>,
+    pub(super) pause_sftp: Option<(&'static str, Arc<tokio::sync::Notify>)>,
+    pub(super) reject_cleanup: bool,
     pub(super) reported_size: Option<u64>,
     pub(super) hold_open: Option<Arc<tokio::sync::Notify>>,
     pub(super) opened: Option<Arc<tokio::sync::Notify>>,

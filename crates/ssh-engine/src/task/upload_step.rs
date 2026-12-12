@@ -129,6 +129,7 @@ impl NativeTaskDriver {
             &remote_path,
             &attempt_id,
             config.overwrite,
+            cancel_rx,
         )
         .await?;
         emit(transfer_progress("upload", total, total, started));
@@ -143,19 +144,25 @@ async fn replace_remote_file(
     target_path: &str,
     attempt_id: &str,
     overwrite: bool,
+    cancel: &tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), TaskStepError> {
     let backup = format!("{target_path}.unfour-task-backup-{attempt_id}");
-    let result = publish_upload(sftp, temp_path, target_path, &backup, overwrite).await;
-    if matches!(&result, Err(PublishError::Rejected(_)))
-        && sftp.remove_file(temp_path).await.is_err()
+    let result = publish_upload(sftp, temp_path, target_path, &backup, overwrite, cancel).await;
+    if matches!(
+        &result,
+        Err(PublishError::Cancelled | PublishError::Rejected(_))
+    ) && sftp.remove_file(temp_path).await.is_err()
     {
-        return Err(TaskStepError::OutcomeUncertain { cancelled: false });
+        return Err(TaskStepError::OutcomeUncertain {
+            cancelled: matches!(result, Err(PublishError::Cancelled)),
+        });
     }
     result.map_err(task_publish_error)
 }
 
-fn task_publish_error(error: PublishError) -> TaskStepError {
+pub(super) fn task_publish_error(error: PublishError) -> TaskStepError {
     match error {
+        PublishError::Cancelled => TaskStepError::Cancelled,
         PublishError::Uncertain => TaskStepError::OutcomeUncertain { cancelled: false },
         PublishError::Rejected(message) => TaskStepError::Failed {
             message,

@@ -1,6 +1,19 @@
 use super::*;
 use russh_sftp::protocol::{Attrs, Data, FileAttributes, Handle, OpenFlags, Status, StatusCode};
 pub(super) struct Server(pub Arc<Mutex<State>>);
+impl Server {
+    async fn pause(&self, operation: &str) {
+        let gate = self
+            .0
+            .lock()
+            .unwrap()
+            .pause_sftp
+            .take_if(|(op, _)| *op == operation);
+        if let Some((_, resume)) = gate {
+            resume.notified().await;
+        }
+    }
+}
 fn ok(id: u32) -> Status {
     Status {
         id,
@@ -18,6 +31,7 @@ impl russh_sftp::server::Handler for Server {
         self.lstat(id, path).await
     }
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, StatusCode> {
+        self.pause("lstat").await;
         let state = self.0.lock().unwrap();
         let file = state.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let mut attrs = FileAttributes::empty();
@@ -51,6 +65,8 @@ impl russh_sftp::server::Handler for Server {
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, StatusCode> {
+        // The client queues the small final write and drains its ACK on flush.
+        self.pause("write").await;
         let mut state = self.0.lock().unwrap();
         let file = state.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
         let offset = offset as usize;
@@ -77,9 +93,11 @@ impl russh_sftp::server::Handler for Server {
         })
     }
     async fn close(&mut self, id: u32, _: String) -> Result<Status, StatusCode> {
+        self.pause("close").await;
         Ok(ok(id))
     }
     async fn rename(&mut self, id: u32, from: String, to: String) -> Result<Status, StatusCode> {
+        self.pause("rename").await;
         let mut state = self.0.lock().unwrap();
         if state.files.contains_key(&to) {
             return Err(StatusCode::Failure);
@@ -89,6 +107,9 @@ impl russh_sftp::server::Handler for Server {
         Ok(ok(id))
     }
     async fn remove(&mut self, id: u32, path: String) -> Result<Status, StatusCode> {
+        if self.0.lock().unwrap().reject_cleanup {
+            return Err(StatusCode::PermissionDenied);
+        }
         self.0
             .lock()
             .unwrap()

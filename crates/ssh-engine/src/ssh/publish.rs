@@ -1,11 +1,46 @@
-//! Shared publication rules for SSH task and interactive SFTP uploads.
+//! Shared publication rules for SSH task and interactive SFTP transfers.
 use russh_sftp::client::{error::Error, SftpSession};
 use russh_sftp::protocol::StatusCode;
+use tokio::sync::watch;
 
 #[derive(Debug)]
 pub(super) enum PublishError {
+    Cancelled,
     Rejected(String),
     Uncertain,
+}
+
+fn check_cancel(cancel: &watch::Receiver<bool>) -> Result<(), PublishError> {
+    if *cancel.borrow() {
+        Err(PublishError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) async fn publish_download(
+    staging: tempfile::TempPath,
+    target: std::path::PathBuf,
+    overwrite: bool,
+    cancel: &watch::Receiver<bool>,
+) -> Result<(), PublishError> {
+    check_cancel(cancel)?;
+    let cancel = cancel.clone();
+    tokio::task::spawn_blocking(move || {
+        // Queueing work can itself take time. Commit to publication here,
+        // immediately before persist enforces the actual overwrite policy.
+        check_cancel(&cancel)?;
+        if overwrite {
+            staging.persist(target)
+        } else {
+            staging.persist_noclobber(target)
+        }
+        .map_err(|error| {
+            PublishError::Rejected(format!("finalize local download failed: {}", error.error))
+        })
+    })
+    .await
+    .map_err(|_| PublishError::Uncertain)?
 }
 
 pub(super) fn mutation_error(operation: &str, error: Error) -> PublishError {
@@ -41,10 +76,15 @@ pub(super) async fn publish_upload(
     target: &str,
     backup: &str,
     overwrite: bool,
+    cancel: &watch::Receiver<bool>,
 ) -> Result<(), PublishError> {
+    check_cancel(cancel)?;
     // SFTP v3 RENAME is no-replace. If the target is absent, do not move
     // anything that another writer might create before our final rename.
     let moved = overwrite && regular_target(sftp, target).await?;
+    // LSTAT may have blocked. The first rename starts publication. After
+    // that, finish the sequence or preserve any unconfirmed mutation.
+    check_cancel(cancel)?;
     if moved {
         sftp.rename(target, backup)
             .await

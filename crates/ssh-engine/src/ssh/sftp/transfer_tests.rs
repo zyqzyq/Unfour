@@ -314,7 +314,8 @@ async fn delayed_publish_reply_never_rolls_back_a_possible_success() {
     russh_sftp::server::run(stream, server).await;
     let sftp = SftpSession::new(client).await.unwrap();
     sftp.set_timeout(1);
-    let result = finalize_remote_upload(&sftp, "/staged", "/target", "t", true).await;
+    let (_cancel, rx) = tokio::sync::watch::channel(false);
+    let result = finalize_remote_upload(&sftp, "/staged", "/target", "t", true, &rx).await;
     assert!(matches!(result, Err(TransferRunError::Uncertain)));
     assert_eq!(*renames.lock().unwrap(), ["/target", "/staged"]);
     let files = files.lock().unwrap();

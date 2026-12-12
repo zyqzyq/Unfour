@@ -302,6 +302,65 @@ async fn cancel_reclaims_sftp_blocked_on_window_credit_and_keeps_pty() {
 }
 
 #[tokio::test]
+async fn upload_publication_respects_cancel_before_first_rename() {
+    // Pause inside the server so cancellation precedes the selected ACK.
+    for (phase, reject_cleanup) in [
+        ("write", false),
+        ("close", false),
+        ("lstat", false),
+        ("close", true),
+        ("rename", false),
+    ] {
+        let f = fixture().await;
+        let source = f._dir.path().join("source");
+        std::fs::write(&source, b"new").unwrap();
+        let resume = Arc::new(tokio::sync::Notify::new());
+        {
+            let mut state = f.state.lock().unwrap();
+            state.files.insert("/target".into(), b"original".to_vec());
+            state.pause_sftp = Some((phase, resume.clone()));
+            state.reject_cleanup = reject_cleanup;
+        }
+        let input = input(
+            &f,
+            vec![step(
+                "upload",
+                serde_json::json!({"localPath":source,"remotePath":"/target","overwrite":true}),
+            )],
+        )
+        .await;
+        let run = f
+            .service
+            .run_temporary_task(input, &f.handle)
+            .await
+            .unwrap();
+        until(|| f.state.lock().unwrap().pause_sftp.is_none()).await;
+        f.service
+            .cancel_task_run(SshTaskCancelInput {
+                workspace_id: f.workspace.clone(),
+                run_id: run.id.clone(),
+            })
+            .await
+            .unwrap();
+        resume.notify_one();
+        let result = finished(&f, &run).await;
+        let files = f.state.lock().unwrap().files.clone();
+        if phase == "rename" {
+            assert_eq!(files["/target"], b"new");
+            assert_eq!(result.status, "success");
+        } else {
+            assert_eq!(files["/target"], b"original", "{phase}");
+            assert_eq!(result.status, "cancelled");
+        }
+        assert_eq!(files.len(), if reject_cleanup { 2 } else { 1 });
+        assert_eq!(
+            result.error_message.as_deref(),
+            reject_cleanup.then_some(SSH_TASK_OUTCOME_UNCERTAIN)
+        );
+    }
+}
+
+#[tokio::test]
 async fn upload_rejects_directory_syntax_and_non_regular_targets_without_publishing() {
     for (path, mode) in [
         ("/release/", 0o100600),

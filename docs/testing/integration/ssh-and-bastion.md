@@ -9,6 +9,7 @@ Use a disposable workspace and a synthetic target. Follow the [transport ownersh
 | Reusing a logged-in terminal | At an idle, confirmed target shell run a command-only Task. Check delayed or split markers, cancellation before READY, unconfirmed input, nonzero exit, loss after dispatch and normal completion. | Task and terminal curl have exclusive use of the PTY. Payload waits for the associated handshake. A missing restore marker leaves input locked until a new login. A missing exit result can leave the remote outcome unknown. |
 | API over terminal curl | Compare a synthetic JSON POST on curl 7.29.0 and a modern curl. Include leading `@`, an empty response, HTTP 400 and an ordinary JSON response. Follow the request with a harmless prompt check. | Verify the received bytes. A leading `@` needs literal-data support or refusal before send. Check numeric timing fields and distinguish transfer, curl execution and restore. Keep request secrets out of arguments, diagnostics and history. |
 | Ordinary Tasks and reruns | Run a saved Task, recall its inputs from the editor and history, edit a variable or task revision after preparing, and switch workspaces during a delayed log read. | Rerun requires confirmation against the current task and inputs, starts a new run and retains the prior log. Secret sources stay masked. Stale completions cannot repopulate a cleared or different workspace's history. |
+| Task and interactive SFTP publication | Delay an upload write acknowledgement, close, target inspection or first rename. Cancel a download while local replacement is queued after flush. Check existing destination bytes and staging files. | Cancellation observed before the first remote rename or local persist preserves the original. Once publication starts, keep the actual result. A lost rename acknowledgement leaves the backup intact with an uncertain outcome. Failed cleanup of a cancelled Task upload also reports uncertainty. |
 | Tunnels and session teardown | Compare saved and temporary routes, deny forwarding, change target host key, close the parent session during a transfer and inspect resources after cancellation. | Keep route failures visible. No direct fallback, second login or replay. Saved SSH target authentication and identity remain independent of the jump host. |
 | ZMODEM upload | On saved and temporary sessions exercise both receiver-initiated and drop/picker entry, protected existing files, zero-byte and binary files, fragmented frames and cancellation. | Compare bytes at the receiver. The terminal becomes writable after finish or recovery. Run a harmless command over the original channel. SFTP exercises a different subsystem. |
 
@@ -17,6 +18,7 @@ Use a disposable workspace and a synthetic target. Follow the [transport ownersh
 ```sh
 node --test scripts/bastion/launch-shape.test.mjs
 cargo test --locked -p unfour-command-bus --features ssh-native --test ssh_tunnel_native
+cargo test --locked -p unfour-ssh-engine --features ssh-native --lib publication_respects_cancel
 pnpm exec vitest run packages/ssh-terminal/src
 ```
 
