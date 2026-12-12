@@ -453,7 +453,7 @@ async fn history_redacts_credentials_without_changing_runtime_payloads() {
     }
     assert!(stored.2.contains("keep"));
     assert!(stored.3.contains("true"));
-    assert_eq!(stored.4, 1);
+    assert_eq!(stored.4, history_redaction::SUMMARY_VERSION);
 }
 
 #[tokio::test]

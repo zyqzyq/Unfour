@@ -475,3 +475,37 @@ async fn update_request_reuses_existing_record_and_validates_collection() {
         .await;
     assert!(matches!(missing_collection, Err(AppError::NotFound(_))));
 }
+
+#[tokio::test]
+async fn history_summary_keeps_legacy_scrubbing_and_skips_current_payloads() {
+    let service = service().await;
+    for version in [0, 1, 99] {
+        sqlx::query(r#"INSERT INTO api_history
+            (id, workspace_id, name, method, url, request_body, request_headers_json, created_at, updated_at, redaction_version)
+            VALUES (?, 'workspace-a','debug-body-secret','POST','https://example.test/header-secret?token=url-secret',
+            '{"password":"body-secret"}','[{"key":"Authorization","value":"Bearer header-secret","enabled":true}]',
+            '2026-01-01','2026-01-01',?)"#)
+            .bind(format!("legacy-{version}")).bind(version)
+            .execute(service.db.pool()).await.unwrap();
+    }
+    // These sentinels cannot decode as strings. List must not load detail
+    // columns for a current row, even if a body has become unreadable.
+    sqlx::query(r#"INSERT INTO api_history
+        (id, workspace_id, name, method, url, request_body, response_body_preview, created_at, updated_at, redaction_version)
+        VALUES ('current','workspace-a','ok','GET','https://example.test/?token=url-secret',
+        x'FF',x'FF','2026-02-01','2026-02-01',?)"#)
+        .bind(history_redaction::SUMMARY_VERSION).execute(service.db.pool()).await.unwrap();
+    let rows = service
+        .list_history("workspace-a".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0].id, "current");
+    assert_eq!(rows[0].name.as_deref(), Some("ok"));
+    assert!(!serde_json::to_string(&rows).unwrap().contains("-secret"));
+    assert!(service
+        .list_history("workspace-b".into(), None)
+        .await
+        .unwrap()
+        .is_empty());
+}

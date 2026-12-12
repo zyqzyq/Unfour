@@ -326,6 +326,18 @@ documents the existing legacy rows and migration considerations. Use the
 [API and workspace baseline](../testing/integration/api-and-workspace.md)
 to check execution, masking, sharing and local storage independently.
 
+## API history summaries
+
+Current HTTP sends write `redaction_version = 2` after scrubbing the name and URL
+with request and runtime secrets. A list read checks the URL again but does not
+load those rows' request or response bodies. Legacy, repaired and unrecognized
+versions still use the request to identify sensitive values echoed in a summary.
+Detail reads retain full sanitization. Reading the list never changes old rows.
+Older Flow executions could leave a private input in a custom request field or
+an echoed API response even when the Flow run was masked. The original input
+classification cannot be reconstructed reliably from old HTTP history. Protect
+existing history and backups and rotate any affected credentials.
+
 ## Credential Boundary
 
 SSH/database connection passwords and SSH private-key passphrases live in OS

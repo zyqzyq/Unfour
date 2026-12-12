@@ -11,7 +11,11 @@ impl ApiClientService {
 
         let items = sqlx::query_as::<_, ApiHistoryDetail>(
             r#"
-            SELECT *
+            SELECT id, workspace_id, name, method, url, status, duration_ms, created_at, updated_at,
+              CASE WHEN redaction_version = ?3 THEN '[]' ELSE request_headers_json END AS request_headers_json,
+              CASE WHEN redaction_version = ?3 THEN '[]' ELSE request_query_json END AS request_query_json,
+              CASE WHEN redaction_version = ?3 THEN NULL ELSE request_body END AS request_body,
+              request_body_kind, '[]' AS response_headers_json, NULL AS response_body_preview
             FROM api_history
             WHERE workspace_id = ?1
             ORDER BY created_at DESC
@@ -20,13 +24,14 @@ impl ApiClientService {
         )
         .bind(workspace_id)
         .bind(limit)
+        .bind(super::history_redaction::SUMMARY_VERSION)
         .fetch_all(self.db.pool())
         .await?;
 
         items
             .into_iter()
             .map(|mut item| {
-                super::history_redaction::sanitize_detail(&mut item)?;
+                super::history_redaction::sanitize_summary(&mut item)?;
                 Ok(ApiHistoryItem {
                     id: item.id,
                     workspace_id: item.workspace_id,

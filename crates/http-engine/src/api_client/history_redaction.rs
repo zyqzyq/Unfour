@@ -4,6 +4,10 @@ use unfour_core::redaction::{
     is_sensitive_key, redact_json_body, redact_sensitive_lines, REDACTED_VALUE,
 };
 
+// v1 covers both old senders and repaired history. Only v2 writers guarantee
+// that the stored summary was scrubbed with the current runtime provenance.
+pub(super) const SUMMARY_VERSION: i64 = 2;
+
 pub(super) struct SafeHistory {
     pub name: Option<String>,
     pub url: String,
@@ -30,9 +34,10 @@ pub(super) fn sanitize_with_secrets(
 ) -> AppResult<SafeHistory> {
     let secrets = scrub_secrets(input, variable_secrets)?;
     let scrub = |value: &str| scrub_values(value, &secrets);
+    let (name, url) = safe_summary(input, &scrub);
     Ok(SafeHistory {
-        name: input.name.as_deref().map(&scrub),
-        url: scrub(&super::domain::export_url(&scrub(&input.url))),
+        name,
+        url,
         headers: serde_json::to_string(&redacted_rows(
             &input.headers,
             &scrub,
@@ -56,6 +61,16 @@ pub(super) fn sanitize_with_secrets(
             .take(20_000)
             .collect(),
     })
+}
+
+fn safe_summary(
+    input: &ApiRequestInput,
+    scrub: &impl Fn(&str) -> String,
+) -> (Option<String>, String) {
+    (
+        input.name.as_deref().map(scrub),
+        scrub(&super::domain::export_url(&scrub(&input.url))),
+    )
 }
 
 fn scrub_secrets(input: &ApiRequestInput, variable_secrets: &[String]) -> AppResult<Vec<String>> {
@@ -216,7 +231,16 @@ fn safe_detail_with_auth(
     row: &ApiHistoryDetail,
     auth_json: Option<&str>,
 ) -> AppResult<SafeHistory> {
-    let input = ApiRequestInput {
+    let input = history_input(row, auth_json);
+    sanitize(
+        &input,
+        &serde_json::from_str::<Vec<KeyValue>>(&row.response_headers_json).unwrap_or_default(),
+        row.response_body_preview.as_deref().unwrap_or(""),
+    )
+}
+
+fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> ApiRequestInput {
+    ApiRequestInput {
         workspace_id: row.workspace_id.clone(),
         name: row.name.clone(),
         method: row.method.clone(),
@@ -234,12 +258,16 @@ fn safe_detail_with_auth(
         script_schema_version: 1,
         multipart_parts: vec![],
         temporary_variables: vec![],
-    };
-    sanitize(
-        &input,
-        &serde_json::from_str::<Vec<KeyValue>>(&row.response_headers_json).unwrap_or_default(),
-        row.response_body_preview.as_deref().unwrap_or(""),
-    )
+    }
+}
+
+pub(super) fn sanitize_summary(row: &mut ApiHistoryDetail) -> AppResult<()> {
+    // Older rows still need credential extraction from the request, including
+    // secrets repeated in the name or URL. Never render or serialize bodies here.
+    let input = history_input(row, None);
+    let secrets = scrub_secrets(&input, &[])?;
+    (row.name, row.url) = safe_summary(&input, &|value| scrub_values(value, &secrets));
+    Ok(())
 }
 
 pub(super) fn sanitize_detail(row: &mut ApiHistoryDetail) -> AppResult<()> {

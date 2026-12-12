@@ -302,7 +302,7 @@ impl ApiClientService {
               request_body, status, duration_ms, response_headers_json, response_body_preview,
               created_at, updated_at, request_body_kind, redaction_version
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, 1)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15)
             "#,
         )
         .bind(&id)
@@ -322,6 +322,7 @@ impl ApiClientService {
         .bind(safe.response_body)
         .bind(now)
         .bind(&input.body_kind)
+        .bind(super::history_redaction::SUMMARY_VERSION)
         .execute(self.db.pool())
         .await?;
 
