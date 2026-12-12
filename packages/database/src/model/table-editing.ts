@@ -37,6 +37,7 @@ export function createTableEditing({
     .filter((column) => column.primaryKey)
     .map((column) => column.name);
   const keys = tab.tableView.sqlitePrimaryKeys;
+  const cellTypes = tab.tableView.sqliteCellTypes;
   const rowIndices = new Map(tab.queryResult?.rows.map((row, index) => [row, index]));
   const sqliteKey = (row: Array<string | null>) => keys?.[rowIndices.get(row) ?? -1];
   const canEditRow = (row: Array<string | null>) => {
@@ -68,6 +69,7 @@ export function createTableEditing({
       updatePending((changes) =>
         stageRowDelete(changes, tab.queryResult!, row, primaryKeyColumns, {
           rowKeyOverride: rowKey, sqliteKey: sqliteKey(row) ?? undefined,
+          sqliteTypes: cellTypes?.[rowIndices.get(row) ?? -1],
         }),
       );
     },
@@ -89,6 +91,7 @@ export function createTableEditing({
             row,
             rowKeyOverride: rowKey,
             sqliteKey: sqliteKey(row) ?? undefined,
+            sqliteTypes: cellTypes?.[rowIndices.get(row) ?? -1],
           },
         ),
       );

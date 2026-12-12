@@ -629,6 +629,7 @@ async fn sqlite_row_mutation_requires_confirmation_validates_metadata_and_detect
     stale.values = vec![cell("note", DatabaseCellValueMode::Value, Some("changed"))];
     stale.primary_key = vec![cell("id", DatabaseCellValueMode::Value, Some("1"))];
     stale.original_values = vec![cell("label", DatabaseCellValueMode::Value, Some("stale"))];
+    stale.original_values[0].sqlite_type = Some(unfour_core::models::SqliteKeyType::Text);
     assert!(matches!(
         service.mutate_table_row(stale).await,
         Err(AppError::RowConflict(_))
@@ -645,6 +646,7 @@ async fn sqlite_row_mutation_requires_confirmation_validates_metadata_and_detect
         DatabaseCellValueMode::Value,
         Some("generated"),
     )];
+    bound_update.original_values[0].sqlite_type = Some(unfour_core::models::SqliteKeyType::Text);
     let result = service
         .mutate_table_row(bound_update)
         .await

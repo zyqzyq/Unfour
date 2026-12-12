@@ -100,12 +100,16 @@ impl DatabaseService {
                         .map(|c| c.name.as_str())
                         .collect::<Vec<_>>();
                     if !key_names.is_empty() {
-                        browse.sqlite_primary_keys = Some(
-                            rows.iter()
-                                .take(browse.result.rows.len())
-                                .map(|row| sqlite_primary_key(row, &key_names))
-                                .collect(),
-                        );
+                        let (keys, types) = rows
+                            .iter()
+                            .take(browse.result.rows.len())
+                            .map(|row| {
+                                let types = sqlite_cell_types(row);
+                                (sqlite_primary_key(row, &key_names, &types), types)
+                            })
+                            .unzip();
+                        browse.sqlite_primary_keys = Some(keys);
+                        browse.sqlite_cell_types = Some(types);
                     }
                     Ok(browse)
                 }

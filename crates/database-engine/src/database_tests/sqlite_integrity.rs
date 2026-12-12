@@ -24,7 +24,10 @@ fn update(
         operation: "update".into(),
         values: vec![cell("state", "done")],
         primary_key: keys,
-        original_values: vec![cell("state", "new")],
+        original_values: vec![DatabaseCellValue {
+            sqlite_type: Some(SqliteKeyType::Text),
+            ..cell("state", "new")
+        }],
         confirm_mutation: true,
     }
 }
@@ -142,6 +145,103 @@ async fn sqlite_row_keys_preserve_storage_class_across_pages_and_reject_lossy_ke
             .unwrap();
     assert_eq!(unchanged, [5, 6, 7]);
     reopened.close().await;
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn sqlite_originals_distinguish_identical_display_values_on_update_and_delete() {
+    let (service, workspace) = service_with_workspace().await;
+    let path = sqlite_fixture().await;
+    let connection = service
+        .save_connection(sqlite_input(&workspace, &path))
+        .await
+        .unwrap();
+    let pool = sqlite_pool(&connection).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE tasks(id INTEGER PRIMARY KEY, state COLLATE NOCASE, note INTEGER);
+         INSERT INTO tasks VALUES (1,1,1),(2,1.0,2),(3,'1',3),(4,'case',4),(5,NULL,5);",
+    )
+    .execute(&*pool)
+    .await
+    .unwrap();
+    let first = page(&service, &connection, 0).await;
+    let next = page(&service, &connection, 2).await;
+    let last = page(&service, &connection, 4).await;
+    assert_eq!(first.sqlite_cell_types.as_ref().unwrap().len(), 2);
+    assert_eq!(last.sqlite_cell_types.as_ref().unwrap().len(), 1);
+    let edit = |page: &DatabaseBrowseResult, index: usize, kind, delete: bool| {
+        let key = page.sqlite_primary_keys.as_ref().unwrap()[index]
+            .clone()
+            .unwrap();
+        let mut edit = update(&connection, key);
+        let value = page.result.rows[index][1].clone();
+        let sqlite_type = page.sqlite_cell_types.as_ref().unwrap()[index][1];
+        assert_eq!(sqlite_type, kind);
+        edit.original_values = vec![DatabaseCellValue {
+            column: "state".into(),
+            mode: if value.is_none() {
+                DatabaseCellValueMode::Null
+            } else {
+                DatabaseCellValueMode::Value
+            },
+            value,
+            sqlite_type,
+        }];
+        if delete {
+            edit.operation = "delete".into();
+            edit.values.clear();
+        }
+        edit
+    };
+    use SqliteKeyType::*;
+    let integer = edit(&first, 0, Some(Integer), false);
+    let real = edit(&first, 1, Some(Real), true);
+    let text = edit(&next, 0, Some(Text), true);
+    let case = edit(&next, 1, Some(Text), false);
+    let null = edit(&last, 0, None, false);
+    let mut untyped = text.clone();
+    untyped.original_values[0].sqlite_type = None;
+    assert!(matches!(
+        service.mutate_table_row(untyped).await,
+        Err(AppError::Validation(_))
+    ));
+    // A second connection changes only the storage class, case, or NULL.
+    sqlx::raw_sql(
+        "UPDATE tasks SET state='1' WHERE id=1;
+         UPDATE tasks SET state=1 WHERE id IN (2,3);
+         UPDATE tasks SET state='CASE' WHERE id=4;
+         UPDATE tasks SET state='' WHERE id=5;",
+    )
+    .execute(&*pool)
+    .await
+    .unwrap();
+    for change in [&integer, &real, &text, &case, &null] {
+        let result = service.mutate_table_row(change.clone()).await;
+        assert!(
+            matches!(result, Err(AppError::RowConflict(_))),
+            "{change:?}: {result:?}"
+        );
+    }
+    sqlx::raw_sql(
+        "UPDATE tasks SET state=1 WHERE id=1;
+         UPDATE tasks SET state=1.0 WHERE id=2;
+         UPDATE tasks SET state='1' WHERE id=3;
+         UPDATE tasks SET state='case' WHERE id=4;
+         UPDATE tasks SET state=NULL WHERE id=5;",
+    )
+    .execute(&*pool)
+    .await
+    .unwrap();
+    for change in [integer, real, text, case, null] {
+        service.mutate_table_row(change).await.unwrap();
+    }
+    let updated: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM tasks WHERE state='done' ORDER BY id")
+            .fetch_all(&*pool)
+            .await
+            .unwrap();
+    assert_eq!(updated, [1, 4, 5]);
+    pool.close().await;
     let _ = std::fs::remove_file(path);
 }
 

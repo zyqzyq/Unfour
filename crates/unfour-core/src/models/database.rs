@@ -230,7 +230,7 @@ pub enum DatabaseCellValueMode {
     Default,
 }
 
-/// SQLite storage class of a key value, independent of the declared affinity.
+/// Storage class of a SQLite key or comparable original value, independent of affinity.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SqliteKeyType {
@@ -555,6 +555,9 @@ pub struct DatabaseBrowseResult {
     /// Indexed like result.rows. None within the list marks an uneditable row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sqlite_primary_keys: Option<Vec<Option<Vec<DatabaseCellValue>>>>,
+    /// Aligned with result.rows and columns. NULL and lossy cells have no type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqlite_cell_types: Option<Vec<Vec<Option<SqliteKeyType>>>>,
     pub total_rows_exact: bool,
     pub has_more: bool,
     pub table_name: String,

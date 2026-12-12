@@ -1,4 +1,5 @@
 use super::*;
+use unfour_core::models::SqliteKeyType;
 
 pub(super) async fn sqlite_columns(
     pool: &sqlx::SqlitePool,
@@ -195,33 +196,41 @@ pub(super) fn sqlite_result_columns(row: &sqlx::sqlite::SqliteRow) -> Vec<Databa
         .collect()
 }
 
-pub(super) fn sqlite_primary_key(
-    row: &sqlx::sqlite::SqliteRow,
-    columns: &[&str],
-) -> Option<Vec<DatabaseCellValue>> {
-    use unfour_core::models::SqliteKeyType;
-    columns
-        .iter()
-        .map(|&column| {
-            let raw = row.try_get_raw(column).ok()?;
+pub(super) fn sqlite_cell_types(row: &sqlx::sqlite::SqliteRow) -> Vec<Option<SqliteKeyType>> {
+    (0..row.len())
+        .map(|index| {
+            let raw = row.try_get_raw(index).ok()?;
             if raw.is_null() {
                 return None;
             }
-            let (kind, value) = match raw.type_info().name() {
-                "INTEGER" => (
-                    SqliteKeyType::Integer,
-                    row.try_get::<i64, _>(column).ok()?.to_string(),
-                ),
-                "REAL" => {
-                    let number = row.try_get::<f64, _>(column).ok()?;
-                    if !number.is_finite() {
-                        return None;
-                    }
-                    (SqliteKeyType::Real, number.to_string())
+            match raw.type_info().name() {
+                "INTEGER" => Some(SqliteKeyType::Integer),
+                "REAL" if row.try_get::<f64, _>(index).ok()?.is_finite() => {
+                    Some(SqliteKeyType::Real)
                 }
-                "TEXT" => (SqliteKeyType::Text, row.try_get::<String, _>(column).ok()?),
-                // Never send a lossy BLOB placeholder back as a key.
-                _ => return None,
+                "TEXT" if row.try_get::<&str, _>(index).is_ok() => Some(SqliteKeyType::Text),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+pub(super) fn sqlite_primary_key(
+    row: &sqlx::sqlite::SqliteRow,
+    columns: &[&str],
+    types: &[Option<SqliteKeyType>],
+) -> Option<Vec<DatabaseCellValue>> {
+    columns
+        .iter()
+        .map(|&column| {
+            let index = row.try_column(column).ok()?.ordinal();
+            // Decode the key independently of grid formatting. A NULL, BLOB
+            // or unsupported component disables the whole key.
+            let kind = types[index]?;
+            let value = match kind {
+                SqliteKeyType::Integer => row.try_get::<i64, _>(index).ok()?.to_string(),
+                SqliteKeyType::Real => row.try_get::<f64, _>(index).ok()?.to_string(),
+                SqliteKeyType::Text => row.try_get::<String, _>(index).ok()?,
             };
             Some(DatabaseCellValue {
                 column: column.to_owned(),

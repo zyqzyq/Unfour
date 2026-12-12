@@ -239,24 +239,35 @@ fn push_sqlite_predicates(
 ) -> AppResult<()> {
     use unfour_core::models::SqliteKeyType;
     let invalid =
-        || AppError::Validation("reload the table to obtain a typed SQLite row key".into());
+        || AppError::Validation("reload the table to obtain typed SQLite row values".into());
+    // Keys already pin their original value, including on delete.
+    let originals = input.original_values.iter().filter(|cell| {
+        !input
+            .primary_key
+            .iter()
+            .any(|key| key.column == cell.column)
+    });
     query.push(" WHERE ");
-    for (index, cell) in input.primary_key.iter().enumerate() {
+    for (index, cell) in input.primary_key.iter().chain(originals).enumerate() {
         if index != 0 {
             query.push(" AND ");
         }
         let column = dialect.quote_ident(&cell.column);
-        let key = cell.value.as_deref().ok_or_else(invalid)?;
+        if cell.mode == DatabaseCellValueMode::Null {
+            query.push(column).push(" IS NULL");
+            continue;
+        }
+        let original = cell.value.as_deref().ok_or_else(invalid)?;
         // Preserve values outside JS's safe integer range. A type check also
         // prevents a changed affinity or a replacement row from matching.
         query.push(&column).push(" IS ");
         let kind = match cell.sqlite_type.ok_or_else(invalid)? {
             SqliteKeyType::Integer => {
-                query.push_bind(key.parse::<i64>().map_err(|_| invalid())?);
+                query.push_bind(original.parse::<i64>().map_err(|_| invalid())?);
                 "integer"
             }
             SqliteKeyType::Real => {
-                let number = key.parse::<f64>().map_err(|_| invalid())?;
+                let number = original.parse::<f64>().map_err(|_| invalid())?;
                 if !number.is_finite() {
                     return Err(invalid());
                 }
@@ -264,7 +275,7 @@ fn push_sqlite_predicates(
                 "real"
             }
             SqliteKeyType::Text => {
-                query.push_bind(key.to_owned()).push(" COLLATE BINARY");
+                query.push_bind(original.to_owned()).push(" COLLATE BINARY");
                 "text"
             }
         };
@@ -273,21 +284,6 @@ fn push_sqlite_predicates(
             .push(column)
             .push(") = ")
             .push_bind(kind);
-    }
-    for cell in &input.original_values {
-        // The typed key already checks the original value exactly.
-        if input
-            .primary_key
-            .iter()
-            .any(|key| key.column == cell.column)
-        {
-            continue;
-        }
-        query
-            .push(" AND ")
-            .push(dialect.quote_ident(&cell.column))
-            .push(" IS ")
-            .push_bind(value(cell));
     }
     Ok(())
 }

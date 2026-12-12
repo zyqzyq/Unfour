@@ -220,6 +220,8 @@ export type DatabaseBrowseInput = DatabaseActionContext & {
 
 export type DatabaseBrowseResult = {
   sqlitePrimaryKeys?: (DatabaseCellValue[] | null)[];
+  /** Per-cell storage classes on editable SQLite pages. NULL and lossy cells have no type. */
+  sqliteCellTypes?: (NonNullable<DatabaseCellValue["sqliteType"]> | null)[][];
   totalRowsExact?: boolean;
   hasMore?: boolean;
   tableName: string;

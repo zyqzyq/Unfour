@@ -156,8 +156,12 @@ rows. INTEGER and REAL values travel as strings with their storage class and
 are bound as numbers in Rust. This preserves 64-bit integers and distinguishes
 integer and text keys that display identically. A null entry in the key list
 marks a row with a NULL, binary or unsupported key. Such rows cannot be
-edited or deleted in the grid. Updates and deletes require typed SQLite
-keys, so older untyped drafts must be reloaded. Every row mutation checks
+edited or deleted in the grid. Editable pages also include per-cell storage
+classes. Updates compare the edited columns and deletes compare every
+representable original, including NULL. Numeric predicates check the storage
+class and value, and text comparisons use binary collation. Binary or lossy
+placeholders are omitted from non-key comparisons. Older drafts with untyped
+non-null predicates must be reloaded. Every row mutation checks
 the affected count inside its own transaction before commit. Rollback requires
 transactional storage, and applying several staged rows still commits each
 successful row separately.

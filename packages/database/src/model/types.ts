@@ -1,4 +1,5 @@
 import type {
+  DatabaseBrowseResult,
   DatabaseCellValue,
   DatabaseConnectionStamp,
   DatabaseConnection,
@@ -42,6 +43,7 @@ export type PendingTableChange = {
 export type DatabaseTableViewState = {
   browseSql?: string;
   sqlitePrimaryKeys?: (DatabaseCellValue[] | null)[];
+  sqliteCellTypes?: DatabaseBrowseResult["sqliteCellTypes"];
   totalRowsExact?: boolean;
   hasMore?: boolean;
   pageIndex: number;

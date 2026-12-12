@@ -5,7 +5,7 @@ import { databaseValue } from "./table-row-editing";
 import { emptyTableQuery, type DatabaseTableWorkspaceTab } from "./types";
 
 it("keeps typed SQLite keys distinct in the grid, pending edits and SQL preview", () => {
-  const rows = [["1", "new"], ["1", "new"], [null, "new"], [null, "new"], ["<binary 1 bytes>", "new"]];
+  const rows = [["1", "1"], ["1", "1"], [null, "new"], [null, "new"], ["<binary 1 bytes>", "new"]];
   const tab: DatabaseTableWorkspaceTab = {
     id: "table", kind: "table", connectionId: "db", error: null, title: "tasks",
     segment: "data", structureTab: "ddl", tableQuery: emptyTableQuery,
@@ -16,6 +16,9 @@ it("keeps typed SQLite keys distinct in the grid, pending edits and SQL preview"
         [{ ...databaseValue("id", "1"), sqliteType: "integer" }],
         [{ ...databaseValue("id", "1"), sqliteType: "text" }],
         null, null, null,
+      ],
+      sqliteCellTypes: [
+        ["integer", "integer"], ["text", "text"], [null, "text"], [null, "text"], [null, "text"],
       ],
     },
     queryResult: {
@@ -40,6 +43,11 @@ it("keeps typed SQLite keys distinct in the grid, pending edits and SQL preview"
   grid.onUpdateCell(rows[0], "state", databaseValue("state", "done"));
   grid.onDeleteRow(rows[1]);
   expect(tab.pendingChanges.map((change) => change.primaryKey[0].sqliteType)).toEqual(["integer", "text"]);
+  expect(tab.pendingChanges.map((change) =>
+    change.originalValues.find((cell) => cell.column === "state")?.sqliteType,
+  )).toEqual(["integer", "text"]);
+  expect(editing().previewSql).toContain(`"state" IS 1 AND typeof("state") = 'integer'`);
+  expect(editing().previewSql).toContain(`"state" IS '1' COLLATE BINARY AND typeof("state") = 'text'`);
   expect(editing().previewSql).toContain(`"id" IS 1 AND typeof("id") = 'integer'`);
   expect(editing().previewSql).toContain(`"id" IS '1' COLLATE BINARY AND typeof("id") = 'text'`);
   tab.detachedDriver = "sqlite";

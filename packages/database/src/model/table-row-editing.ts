@@ -1,4 +1,5 @@
 import type {
+  DatabaseBrowseResult,
   DatabaseCellValue,
   DatabaseQueryResult,
   DatabaseTable,
@@ -7,6 +8,7 @@ import { qualifiedSqlName, quoteDbIdentifier } from "./database-identifiers";
 import type { PendingTableChange } from "./types";
 
 type DataRow = Array<string | null>;
+type SqliteRowTypes = NonNullable<DatabaseBrowseResult["sqliteCellTypes"]>[number];
 
 export function databaseValue(column: string, value: string | null): DatabaseCellValue {
   return value === null
@@ -18,18 +20,18 @@ export function rowValues(result: DatabaseQueryResult, row: DataRow): DatabaseCe
   return result.columns.map((column, index) => databaseValue(column.name, row[index] ?? null));
 }
 
-function comparableRowValues(result: DatabaseQueryResult, row: DataRow) {
-  return rowValues(result, row).filter(
-    (cell) =>
-      cell.mode === "null" ||
-      (cell.value !== "<unsupported>" && !cell.value?.startsWith("<binary ")),
-  );
-}
-
-function originalCellValue(result: DatabaseQueryResult, row: DataRow, columnName: string) {
-  const index = result.columns.findIndex((column) => column.name === columnName);
+function originalCellValue(
+  result: DatabaseQueryResult,
+  row: DataRow,
+  index: number,
+  sqliteTypes?: SqliteRowTypes,
+) {
   if (index < 0) return null;
-  const cell = databaseValue(columnName, row[index] ?? null);
+  const cell = databaseValue(result.columns[index].name, row[index] ?? null);
+  if (sqliteTypes && cell.mode !== "null") {
+    const sqliteType = sqliteTypes[index];
+    return sqliteType ? { ...cell, sqliteType } : null;
+  }
   return cell.value === "<unsupported>" || cell.value?.startsWith("<binary ") ? null : cell;
 }
 
@@ -67,6 +69,7 @@ export function stageRowUpdate(
     row: DataRow;
     rowKeyOverride?: string;
     sqliteKey?: DatabaseCellValue[];
+    sqliteTypes?: SqliteRowTypes;
   },
 ): PendingTableChange[] {
   const { columnName, nextValue, primaryKeyColumns, result, row, rowKeyOverride } = input;
@@ -82,8 +85,9 @@ export function stageRowUpdate(
         : change,
     );
   }
+  const index = result.columns.findIndex((column) => column.name === columnName);
+  const original = originalCellValue(result, row, index, input.sqliteTypes);
   if (existing?.operation === "update") {
-    const original = originalCellValue(result, row, columnName);
     const stagedOriginal =
       existing.originalValues.find((cell) => cell.column === columnName) ?? original;
     if (stagedOriginal && sameCellValue(stagedOriginal, nextValue)) {
@@ -112,7 +116,6 @@ export function stageRowUpdate(
         : change,
     );
   }
-  const original = originalCellValue(result, row, columnName);
   return [
     ...changes,
     {
@@ -131,7 +134,11 @@ export function stageRowDelete(
   result: DatabaseQueryResult,
   row: DataRow,
   primaryKeyColumns: string[],
-  { rowKeyOverride, sqliteKey }: { rowKeyOverride?: string; sqliteKey?: DatabaseCellValue[] } = {},
+  { rowKeyOverride, sqliteKey, sqliteTypes }: {
+    rowKeyOverride?: string;
+    sqliteKey?: DatabaseCellValue[];
+    sqliteTypes?: SqliteRowTypes;
+  } = {},
 ): PendingTableChange[] {
   const rowKey = rowKeyOverride ?? databaseRowKey(result, row, primaryKeyColumns, sqliteKey);
   const existing = changes.find((change) => change.rowKey === rowKey);
@@ -141,7 +148,8 @@ export function stageRowDelete(
   const deletion: PendingTableChange = {
     id: `delete:${rowKey}`,
     operation: "delete",
-    originalValues: comparableRowValues(result, row),
+    originalValues: result.columns.flatMap((_, index) =>
+      originalCellValue(result, row, index, sqliteTypes) ?? []),
     primaryKey: existing?.primaryKey ?? sqliteKey ?? primaryKeyValues(result, row, primaryKeyColumns),
     rowKey,
     values: [],
