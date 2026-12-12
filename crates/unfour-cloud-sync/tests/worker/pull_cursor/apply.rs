@@ -3,6 +3,112 @@
 use super::*;
 
 #[tokio::test]
+async fn delete_then_recreate_same_key_under_a_new_id_survives_staged_tombstones() {
+    for (fresh, split, edited) in [
+        (true, false, false),
+        (false, false, false),
+        (false, true, false),
+        (false, true, true),
+    ] {
+        let db = database().await;
+        let seed = CommandBus::from_db(db.clone()).await.unwrap();
+        let ws = seed.list_workspaces().await.unwrap().active_workspace_id;
+        let transport = Arc::new(MockTransport::new());
+        let (service, hook, _) = SyncRuntime::build(db.clone(), transport.clone());
+        let bus =
+            CommandBus::from_db_with_extensions(db.clone(), CommandBusExtensions::new(vec![hook]))
+                .await
+                .unwrap();
+        service.enable(&ws).await.unwrap();
+        let binding = service.status(&ws).await.unwrap().binding.unwrap();
+        let base = binding.last_pulled_cursor;
+        let page = |end, next, changes| ChangesPage {
+            protocol_version: PROTOCOL_VERSION,
+            cloud_workspace_id: binding.cloud_workspace_id.clone(),
+            current_cursor: base + end,
+            next_cursor: base + next,
+            changes,
+        };
+        // The replacement sorts before the old id in retained envelope order.
+        let old = remote_variable_change(&ws, base + 1, "create", "z-old", "PORT", "first");
+        if !fresh {
+            transport
+                .changes
+                .lock()
+                .unwrap()
+                .push_back(page(1, 1, vec![old.clone()]));
+            service.sync_workspace(&ws).await.unwrap();
+        }
+        if edited {
+            bus.workspace_variable_update(
+                ws.clone(),
+                "z-old".into(),
+                variable(Some("z-old".into()), "PORT", "local", false),
+            )
+            .await
+            .unwrap();
+        }
+        let delete = RemoteChange {
+            cursor: base + 2,
+            operation_id: "delete".into(),
+            operation: SyncOperation::Delete,
+            server_version: 2,
+            payload: None,
+            deleted_at: Some("2026-09-06T00:00:02Z".into()),
+            ..old.clone()
+        };
+        let new = remote_variable_change(&ws, base + 3, "recreate", "a-new", "PORT", "second");
+        if fresh {
+            transport
+                .changes
+                .lock()
+                .unwrap()
+                .push_back(page(3, 3, vec![old, delete, new]));
+        } else if split {
+            transport
+                .changes
+                .lock()
+                .unwrap()
+                .extend([page(3, 2, vec![delete]), page(3, 3, vec![new])]);
+        } else {
+            transport
+                .changes
+                .lock()
+                .unwrap()
+                .push_back(page(3, 3, vec![delete, new]));
+        }
+        if edited {
+            assert_eq!(service.sync_workspace(&ws).await, Err(SyncError::Conflict));
+            assert_eq!(service.conflicts(&ws).await.unwrap()[0].entity_id, "z-old");
+            service
+                .use_remote(&ws, SyncEntityType::WorkspaceVariable, "z-old")
+                .await
+                .unwrap();
+        }
+        service.sync_workspace(&ws).await.unwrap();
+        let live: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id,value FROM workspace_variables
+             WHERE workspace_id=? AND key='PORT' AND deleted_at IS NULL",
+        )
+        .bind(&ws)
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(live, [("a-new".into(), "second".into())]);
+        assert_eq!(
+            service
+                .status(&ws)
+                .await
+                .unwrap()
+                .binding
+                .unwrap()
+                .last_pulled_cursor,
+            base + 3
+        );
+    }
+}
+
+#[tokio::test]
 async fn delete_then_restore_converges_in_page_across_pages_and_after_old_redelivery() {
     let db = database().await;
     let seed = CommandBus::from_db(db.clone()).await.unwrap();

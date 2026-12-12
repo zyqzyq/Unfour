@@ -138,6 +138,12 @@ or a descendant has local intent. This covers the whole workspace, SSH tasks,
 environments and nested API collections or folders. Independent remote step
 deletions still apply when only task metadata changed.
 
+An absent descendant does not acquire a conflict solely through its parent.
+For a new ID reusing an environment name or variable key, replay releases
+the old key first. If a retained local row still owns the key, the replacement
+stays in remote storage with a `remote_unique_key_in_use` diagnostic. A later
+pull retries the replacement after the local key becomes available.
+
 A deleted cloud workspace container cannot accept a restoring root upsert.
 Keeping the workspace locally pauses that binding and retains its owner,
 pending edits and conflict shadows. Explicit resume reopens the decision.

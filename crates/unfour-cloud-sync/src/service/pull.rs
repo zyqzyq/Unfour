@@ -8,6 +8,7 @@ use super::external_apply::{merge_external_pages, ExternalApplyCleanup};
 use super::{SyncService, MAX_REMOTE_PAGES};
 use crate::canonical::parse_remote_change_as;
 use crate::conflict_scope::{self, DeleteSet};
+use crate::entity_registry::local_delete_is_already_equivalent_on;
 use crate::remote_compatibility::{remote_change_disposition, RemoteEntityDisposition};
 use crate::{
     ChangesPage, RemoteEntityRecord, SyncAccountContext, SyncBinding, SyncEntityType, SyncError,
@@ -125,6 +126,13 @@ impl SyncService {
             }
             let mut safe_pages = Vec::new();
             let mut safe_changes = Vec::new();
+            // A name can be created, deleted and reused on this very page.
+            // Acknowledge each echo, but avoid reserving a superseded key.
+            let latest: HashMap<_, _> = received
+                .iter()
+                .filter(|(_, _, advanced)| *advanced)
+                .map(|(c, _, _)| ((&c.entity_type, &c.entity_id), c.server_version))
+                .collect();
             for (change, disposition, is_latest) in received {
                 if !is_latest {
                     continue;
@@ -134,7 +142,19 @@ impl SyncService {
                     RemoteEntityDisposition::SkipUnknownEntity
                     | RemoteEntityDisposition::SkipUnsupportedPayload => continue,
                 };
-                if change.operation == SyncOperation::Delete {
+                let superseded_key = matches!(
+                    entity_type,
+                    SyncEntityType::WorkspaceVariable
+                        | SyncEntityType::WorkspaceEnvironment
+                        | SyncEntityType::WorkspaceEnvironmentVariable
+                ) && latest.get(&(&change.entity_type, &change.entity_id))
+                    != Some(&change.server_version);
+                if change.operation == SyncOperation::Delete
+                    || superseded_key
+                    || SyncRepository::live_key_owner_on(&mut tx, binding, change, entity_type)
+                        .await?
+                        .is_some()
+                {
                     // The root can be on any later page. Store the tombstone
                     // with this cursor but defer its effects until the terminal
                     // transaction can inspect the entire pending hierarchy.
@@ -237,6 +257,10 @@ impl SyncService {
         }
 
         let mut delete_conflicts = HashMap::new();
+        let mut releasing = HashSet::new();
+        // The retained order is topological, then by id. Release unique
+        // names before inserting replacement ids, independently of id order.
+        pending.sort_by_key(|(record, _)| record.operation != "delete");
         let mut blocked_parents = HashSet::new();
         let mut pages = Vec::new();
         let mut applied = Vec::new();
@@ -250,6 +274,28 @@ impl SyncService {
             {
                 blocked_parents.insert(change.entity_id.clone());
                 continue;
+            }
+            // An unresolved or locally kept delete still owns its unique key.
+            // Leave the replacement in durable remote storage for a later
+            // pull instead of rolling back the conflict and its cursor.
+            if let Some(owner) =
+                SyncRepository::live_key_owner_on(tx, binding, &change, entity_type).await?
+            {
+                if !releasing.contains(&(entity_type, owner.as_str())) {
+                    SyncRepository::record_remote_skip_on(
+                        tx,
+                        &binding.account_id,
+                        &binding.cloud_workspace_id,
+                        "remote_unique_key_in_use",
+                        SyncPhase::Changes,
+                        &change.entity_type,
+                        &change.entity_id,
+                        now,
+                    )
+                    .await?;
+                    blocked_parents.insert(change.entity_id.clone());
+                    continue;
+                }
             }
             let mut aggregate_conflict = false;
             if change.operation == SyncOperation::Delete {
@@ -268,6 +314,20 @@ impl SyncService {
                     delete_conflicts.insert(root, conflict);
                     conflict
                 };
+                // A server-only descendant has no local revision to restore.
+                // Still let preparation check for its own local intent.
+                if aggregate_conflict
+                    && root != (entity_type, record.entity_id.as_str())
+                    && local_delete_is_already_equivalent_on(
+                        tx,
+                        &binding.local_workspace_id,
+                        entity_type,
+                        &record.entity_id,
+                    )
+                    .await?
+                {
+                    aggregate_conflict = false;
+                }
             }
             if !SyncRepository::prepare_remote_replay_on(
                 tx,
@@ -284,6 +344,7 @@ impl SyncService {
                 continue;
             }
             if change.operation == SyncOperation::Delete {
+                releasing.insert((entity_type, record.entity_id.as_str()));
                 blocked_parents.insert(change.entity_id.clone());
             }
             pages.push(parse_remote_change_as(

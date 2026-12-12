@@ -467,6 +467,11 @@ async fn task_case(same_id: bool, padding: usize, split_push: bool) {
         for op in &mut ops {
             op.operation_id = root_id.clone();
         }
+        // A step may exist only on the server. It must not generate a
+        // keep-local conflict requiring a nonexistent local revision.
+        let mut unknown = ops[0].clone();
+        unknown.entity_id = uuid::Uuid::new_v4().to_string();
+        ops.insert(0, unknown);
     }
     if padding > 0 {
         for i in 0..padding {

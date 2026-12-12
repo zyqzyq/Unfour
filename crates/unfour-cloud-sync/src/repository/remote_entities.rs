@@ -11,6 +11,49 @@ use crate::{
 };
 
 impl SyncRepository {
+    /// Identify a different live row that must release a unique name before
+    /// this replacement can be materialized. Mirror the three partial indexes
+    /// used by workspace variables, environments and environment variables.
+    pub(crate) async fn live_key_owner_on(
+        connection: &mut SqliteConnection,
+        binding: &SyncBinding,
+        change: &RemoteChange,
+        kind: SyncEntityType,
+    ) -> Result<Option<String>, SyncError> {
+        let Some(payload) = change.payload.as_ref() else {
+            return Ok(None);
+        };
+        let (sql, field) = match kind {
+            SyncEntityType::WorkspaceVariable => (
+                "SELECT id FROM workspace_variables WHERE workspace_id = ?1
+                 AND id <> ?2 AND key = ?3 AND deleted_at IS NULL",
+                "key",
+            ),
+            SyncEntityType::WorkspaceEnvironment => (
+                "SELECT id FROM workspace_environments WHERE workspace_id = ?1
+                 AND id <> ?2 AND name = ?3 COLLATE NOCASE AND deleted_at IS NULL",
+                "name",
+            ),
+            SyncEntityType::WorkspaceEnvironmentVariable => (
+                "SELECT id FROM workspace_environment_variables WHERE workspace_id = ?1
+                 AND id <> ?2 AND key = ?3 AND deleted_at IS NULL AND environment_id = ?4",
+                "key",
+            ),
+            _ => return Ok(None),
+        };
+        let Some(key) = payload.get(field).and_then(serde_json::Value::as_str) else {
+            return Ok(None);
+        };
+        let mut query = sqlx::query_scalar(sql)
+            .bind(&binding.local_workspace_id)
+            .bind(&change.entity_id)
+            .bind(key.trim());
+        if kind == SyncEntityType::WorkspaceEnvironmentVariable {
+            query = query.bind(change.parent_entity_id.as_deref());
+        }
+        Ok(query.fetch_optional(connection).await?)
+    }
+
     pub(crate) async fn record_remote_change_on(
         connection: &mut SqliteConnection,
         binding: &SyncBinding,
