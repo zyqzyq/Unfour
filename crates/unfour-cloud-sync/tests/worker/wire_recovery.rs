@@ -5,6 +5,9 @@ use std::collections::HashSet;
 use unfour_cloud_sync::{PushOperation, SyncService};
 use unfour_core::models::{SshTaskSaveInput, SshTaskStepInput};
 
+#[path = "wire_recovery/delete_batches.rs"]
+mod delete_batches;
+
 #[tokio::test]
 async fn workspace_cascade_keeps_unchanged_environment_and_its_variables() {
     workspace_cascade(false).await;
@@ -305,7 +308,7 @@ async fn new_child_waits_for_parent_create_retry_but_unrelated_updates_do_not() 
     assert_eq!(service.status(&workspace_id).await.unwrap().dead_count, 0);
 }
 
-async fn task_case(same_id: bool, padding: usize) {
+async fn task_case(same_id: bool, padding: usize, split_push: bool) {
     let source_db = database().await;
     let (sender, source, source_bus) = boot(source_db.clone()).await;
     let workspace_id = source_bus
@@ -380,12 +383,79 @@ async fn task_case(same_id: bool, padding: usize) {
         .await
         .unwrap();
     assert_eq!(pending, vec!["sshTask".to_owned()]);
+    if split_push {
+        for n in 0..48 {
+            source_bus
+                .workspace_variable_create(
+                    workspace_id.clone(),
+                    variable(None, &format!("OTHER{n}"), "ordinary", false),
+                )
+                .await
+                .unwrap();
+        }
+        sender.fail_on_push_number.store(2, Ordering::SeqCst);
+    }
     source_bus
         .delete_ssh_task(workspace_id.clone(), id.clone())
         .await
         .unwrap();
-    source.sync_workspace(&workspace_id).await.unwrap();
-    let mut ops = drain(&sender);
+    let (cursor, mut ops) = if split_push {
+        assert_eq!(
+            source.sync_workspace(&workspace_id).await,
+            Err(SyncError::Transport)
+        );
+        let (committed, failed) = {
+            let mut pushes = sender.pushes.lock().unwrap();
+            assert_eq!(pushes.len(), 2);
+            (pushes.remove(0).operations, pushes.remove(0).operations)
+        };
+        // Deliver only the first server transaction. The rename remains
+        // pending while this device completes a separate pull-only round.
+        let next = cursor + committed.len() as i64;
+        relay(&receiver, cursor, committed);
+        sqlx::query("UPDATE cloud_sync_outbox SET next_attempt_at='2099-01-01T00:00:00Z'")
+            .execute(target_db.pool())
+            .await
+            .unwrap();
+        target.sync_workspace(&workspace_id).await.unwrap();
+        let state = target.status(&workspace_id).await.unwrap();
+        assert_eq!(state.binding.unwrap().last_pulled_cursor, next);
+        assert_eq!(state.pending_count, 1);
+        let between = target_bus
+            .get_ssh_task(workspace_id.clone(), id.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            between.steps.len(),
+            2,
+            "first push exposed a partial delete"
+        );
+        assert_eq!(next - cursor, 48);
+        assert!(drain(&receiver).is_empty());
+
+        // The unknown second Push did not commit. Reopen the runtime and
+        // make only one retry due, then allow the entire group to retry.
+        let (restarted, _, _) = SyncRuntime::build(source_db.clone(), sender.clone());
+        sqlx::query("UPDATE cloud_sync_outbox SET next_attempt_at=CASE WHEN entity_type='sshTask' THEN '2099-01-01T00:00:00Z' ELSE NULL END")
+            .execute(source_db.pool()).await.unwrap();
+        restarted.sync_workspace(&workspace_id).await.unwrap();
+        assert!(drain(&sender).is_empty());
+        sqlx::query("UPDATE cloud_sync_outbox SET next_attempt_at=NULL")
+            .execute(source_db.pool())
+            .await
+            .unwrap();
+        restarted.sync_workspace(&workspace_id).await.unwrap();
+        let retry = sender.pushes.lock().unwrap().pop().unwrap().operations;
+        assert!(drain(&sender).is_empty());
+        assert_eq!(
+            serde_json::to_value(&retry).unwrap(),
+            serde_json::to_value(&failed).unwrap()
+        );
+        (next, retry)
+    } else {
+        source.sync_workspace(&workspace_id).await.unwrap();
+        (cursor, drain(&sender))
+    };
     let ids = ops
         .iter()
         .map(|v| v.operation_id.clone())
@@ -450,14 +520,19 @@ async fn task_case(same_id: bool, padding: usize) {
 }
 
 #[tokio::test]
+async fn task_delete_cannot_straddle_pushes_even_after_retry_and_restart() {
+    task_case(false, 0, true).await;
+}
+
+#[tokio::test]
 async fn sender_task_deletion_preserves_renamed_task_and_all_steps() {
-    task_case(false, 0).await;
+    task_case(false, 0, false).await;
 }
 
 #[tokio::test]
 async fn split_task_delete_preserves_steps_with_distinct_or_shared_operation_ids() {
-    task_case(false, 199).await;
-    task_case(true, 199).await;
+    task_case(false, 199, false).await;
+    task_case(true, 199, false).await;
 }
 
 #[tokio::test]

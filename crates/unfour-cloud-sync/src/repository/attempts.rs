@@ -188,10 +188,19 @@ impl SyncRepository {
         now: DateTime<Utc>,
     ) -> Result<(), SyncError> {
         let now_text = now.to_rfc3339();
+        // Delete members retry together. Different per-row jitter would wake
+        // the scheduler repeatedly before the last member becomes eligible.
+        let delete_retry = entries
+            .iter()
+            .filter(|row| row.operation == "delete")
+            .max_by_key(|row| row.attempt_count);
         let mut tx = self.pool.begin().await?;
         for entry in entries {
-            let exponent = entry.attempt_count.clamp(0, 8) as u32;
-            let jitter_ms = entry.operation_id.bytes().fold(0_u64, |value, byte| {
+            let retry = delete_retry
+                .filter(|_| entry.operation == "delete")
+                .unwrap_or(entry);
+            let exponent = retry.attempt_count.clamp(0, 8) as u32;
+            let jitter_ms = retry.operation_id.bytes().fold(0_u64, |value, byte| {
                 value.wrapping_mul(31).wrapping_add(byte as u64)
             }) % 1_000;
             let next = now
@@ -539,11 +548,41 @@ impl SyncRepository {
             .bind(&entry.operation_id)
             .execute(&mut *connection)
             .await?;
+        Self::advance_replacement_base_on(
+            connection,
+            (&entry.account_id, &entry.cloud_workspace_id),
+            (&entry.entity_type, &entry.entity_id),
+            entry.parent_entity_id.as_deref(),
+            server_version,
+            now,
+        )
+        .await
+    }
+
+    /// A queued delete may replace a move while that move is in flight.
+    /// Advance the confirmed version and its wire parent together, whether
+    /// confirmation arrived in a Push response or a Changes echo.
+    pub(super) async fn advance_replacement_base_on(
+        connection: &mut SqliteConnection,
+        scope: (&str, &str),
+        entity: (&str, &str),
+        parent: Option<&str>,
+        version: i64,
+        now: &str,
+    ) -> Result<(), SyncError> {
         sqlx::query(
-            r#"UPDATE cloud_sync_outbox SET base_version = MAX(base_version, ?1), updated_at = ?2
-               WHERE account_id = ?3 AND cloud_workspace_id = ?4 AND entity_type = ?5 AND entity_id = ?6"#,
-        ).bind(server_version).bind(now).bind(&entry.account_id).bind(&entry.cloud_workspace_id)
-         .bind(&entry.entity_type).bind(&entry.entity_id).execute(&mut *connection).await?;
+            r#"UPDATE cloud_sync_outbox SET base_version = ?1, updated_at = ?2,
+                 parent_entity_id = CASE
+                   WHEN operation = 'delete' AND entity_type IN ('apiFolder', 'apiRequest')
+                     THEN COALESCE(?7, parent_entity_id)
+                   ELSE parent_entity_id END
+               WHERE account_id = ?3 AND cloud_workspace_id = ?4 AND entity_type = ?5 AND entity_id = ?6
+                 AND base_version < ?1 AND NOT EXISTS (
+                   SELECT 1 FROM cloud_sync_attempts a WHERE a.account_id = ?3
+                     AND a.cloud_workspace_id = ?4 AND a.operation_id = cloud_sync_outbox.operation_id
+                 )"#,
+        ).bind(version).bind(now).bind(scope.0).bind(scope.1)
+         .bind(entity.0).bind(entity.1).bind(parent).execute(connection).await?;
         Ok(())
     }
 }

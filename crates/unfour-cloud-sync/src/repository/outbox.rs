@@ -3,11 +3,20 @@
 
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
+use std::collections::{HashMap, HashSet};
 
 use super::SyncRepository;
 use crate::canonical::{canonical_intent_on, canonical_snapshot_intent, CanonicalIntent};
-use crate::{Clock, IdGenerator, OutboxEntry, SyncError};
+use crate::conflict_scope::DeleteSet;
+use crate::{Clock, IdGenerator, OutboxEntry, SyncEntityType, SyncError};
 use unfour_core::domain::{DomainMutation, DomainSnapshot};
+
+const NORMAL_BATCH: i64 = 50;
+// Protocol 5 permits up to 200 operations in one atomic Push.
+const MAX_DELETE_BATCH: usize = 200;
+
+// Map each root operation id to all member operation ids and wire depths.
+type DeleteGroups = HashMap<String, Vec<(String, usize)>>;
 
 impl SyncRepository {
     pub async fn enqueue_mutations_on(
@@ -102,7 +111,7 @@ impl SyncRepository {
         cloud_workspace_id: &str,
         entity_id: &str,
         content_revision: i64,
-        intent: CanonicalIntent,
+        mut intent: CanonicalIntent,
         operation_id: String,
         now: DateTime<Utc>,
     ) -> Result<(), SyncError> {
@@ -111,6 +120,31 @@ impl SyncRepository {
                WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND entity_type = ?3 AND entity_id = ?4"#,
         ).bind(account_id).bind(cloud_workspace_id).bind(intent.entity_type.as_str())
          .bind(entity_id).fetch_optional(&mut *connection).await?.unwrap_or(0);
+        // A queued API move can be coalesced into a delete before it ever
+        // reaches the server. Delete validates the stored parent, so use
+        // only a remote envelope matching the exact version being deleted.
+        if intent.operation == crate::SyncOperation::Delete
+            && matches!(
+                intent.entity_type,
+                SyncEntityType::ApiFolder | SyncEntityType::ApiRequest
+            )
+        {
+            if let Some(parent) = sqlx::query_scalar::<_, String>(
+                "SELECT parent_entity_id FROM cloud_sync_remote_entity
+                 WHERE account_id = ? AND cloud_workspace_id = ? AND entity_type = ?
+                   AND entity_id = ? AND server_version = ? AND parent_entity_id IS NOT NULL",
+            )
+            .bind(account_id)
+            .bind(cloud_workspace_id)
+            .bind(intent.entity_type.as_str())
+            .bind(entity_id)
+            .bind(base_version)
+            .fetch_optional(&mut *connection)
+            .await?
+            {
+                intent.parent_entity_id = Some(parent);
+            }
+        }
         let payload_schema_version = intent.entity_type.payload_schema_version();
         let now = now.to_rfc3339();
         sqlx::query(
@@ -151,7 +185,7 @@ impl SyncRepository {
         snapshot: DomainSnapshot,
         now: DateTime<Utc>,
     ) -> Result<Option<OutboxEntry>, SyncError> {
-        let snapshot = canonical_snapshot_intent(snapshot)?;
+        let mut snapshot = canonical_snapshot_intent(snapshot)?;
         if snapshot.entity.workspace_id != entry.local_workspace_id
             || snapshot.entity.entity_id != entry.entity_id
             || snapshot.intent.entity_type.as_str() != entry.entity_type
@@ -159,6 +193,12 @@ impl SyncRepository {
             || snapshot.revision != entry.content_revision
         {
             return Ok(None);
+        }
+        if entry.operation == "delete" {
+            snapshot
+                .intent
+                .parent_entity_id
+                .clone_from(&entry.parent_entity_id);
         }
         let payload_schema_version = snapshot.intent.entity_type.payload_schema_version();
         let changed = sqlx::query(
@@ -192,11 +232,98 @@ impl SyncRepository {
         Ok(Some(materialized))
     }
 
+    pub(crate) async fn due_push_batch(
+        &self,
+        account_id: &str,
+        cloud_workspace_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<OutboxEntry>, SyncError> {
+        self.select_batch(
+            account_id,
+            cloud_workspace_id,
+            now,
+            NORMAL_BATCH,
+            MAX_DELETE_BATCH,
+        )
+        .await
+    }
+
     pub async fn due_outbox(
         &self,
         account_id: &str,
         cloud_workspace_id: &str,
         now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<OutboxEntry>, SyncError> {
+        self.select_batch(
+            account_id,
+            cloud_workspace_id,
+            now,
+            limit,
+            limit.max(0) as usize,
+        )
+        .await
+    }
+
+    async fn select_batch(
+        &self,
+        account_id: &str,
+        cloud_workspace_id: &str,
+        now: DateTime<Utc>,
+        limit: i64,
+        delete_limit: usize,
+    ) -> Result<Vec<OutboxEntry>, SyncError> {
+        let mut tx = self.pool.begin().await?;
+        // Preserve ordinary mixed batches (including standalone step
+        // deletions). Only aggregate tombstones require an indivisible batch.
+        let mut entries =
+            Self::eligible_on(&mut tx, account_id, cloud_workspace_id, now, None, limit).await?;
+        if entries.iter().any(|row| row.operation == "delete") {
+            let groups =
+                Self::delete_groups_on(&mut tx, account_id, cloud_workspace_id, delete_limit)
+                    .await?;
+            entries.retain(|row| {
+                row.operation != "delete"
+                    || groups
+                        .get(&row.operation_id)
+                        .is_some_and(|members| members.len() == 1)
+            });
+            if entries.is_empty() {
+                let due = Self::eligible_on(
+                    &mut tx,
+                    account_id,
+                    cloud_workspace_id,
+                    now,
+                    Some("delete"),
+                    -1,
+                )
+                .await?;
+                entries = select_deletes(due, groups, limit as usize);
+                // Deferred members of one tree must not starve independent
+                // upserts ordered beyond the first normal batch.
+                if entries.is_empty() {
+                    entries = Self::eligible_on(
+                        &mut tx,
+                        account_id,
+                        cloud_workspace_id,
+                        now,
+                        Some("upsert"),
+                        limit,
+                    )
+                    .await?;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(entries)
+    }
+
+    async fn eligible_on(
+        connection: &mut SqliteConnection,
+        account_id: &str,
+        cloud_workspace_id: &str,
+        now: DateTime<Utc>,
+        operation: Option<&str>,
         limit: i64,
     ) -> Result<Vec<OutboxEntry>, SyncError> {
         sqlx::query_as::<_, OutboxEntry>(
@@ -215,6 +342,49 @@ impl SyncRepository {
                      operation = 'upsert' AND base_version = 0
                      AND (status = 'in_flight' OR next_attempt_at > ?3)
                    ))
+                 -- A new object reusing a live unique key must wait until
+                 -- its predecessor's deletion (possibly a tree) is confirmed.
+                 UNION ALL
+                 SELECT d.entity_type, live.id, d.local_workspace_id
+                 FROM cloud_sync_outbox d
+                 JOIN workspace_variables old ON old.id = d.entity_id AND old.workspace_id = d.local_workspace_id
+                 JOIN workspace_variables live ON live.workspace_id = old.workspace_id
+                   AND live.key = old.key AND live.deleted_at IS NULL AND live.id <> old.id
+                 WHERE d.account_id = ?1 AND d.cloud_workspace_id = ?2
+                   AND d.operation = 'delete' AND d.entity_type = 'workspaceVariable'
+                 UNION ALL
+                 SELECT d.entity_type, live.id, d.local_workspace_id
+                 FROM cloud_sync_outbox d
+                 JOIN workspace_environments old ON old.id = d.entity_id AND old.workspace_id = d.local_workspace_id
+                 JOIN workspace_environments live ON live.workspace_id = old.workspace_id
+                   AND live.name = old.name COLLATE NOCASE AND live.deleted_at IS NULL AND live.id <> old.id
+                 WHERE d.account_id = ?1 AND d.cloud_workspace_id = ?2
+                   AND d.operation = 'delete' AND d.entity_type = 'workspaceEnvironment'
+                 UNION ALL
+                 SELECT d.entity_type, live.id, d.local_workspace_id
+                 FROM cloud_sync_outbox d
+                 JOIN workspace_environment_variables old ON old.id = d.entity_id AND old.workspace_id = d.local_workspace_id
+                 JOIN workspace_environment_variables live ON live.environment_id = old.environment_id
+                   AND live.key = old.key AND live.deleted_at IS NULL AND live.id <> old.id
+                 WHERE d.account_id = ?1 AND d.cloud_workspace_id = ?2
+                   AND d.operation = 'delete' AND d.entity_type = 'workspaceEnvironmentVariable'
+                 -- The server still sees a moved child in its former parent
+                 -- until the move is acknowledged. Deleting that parent first
+                 -- would cascade through the child we intend to keep.
+                 UNION ALL
+                 SELECT d.entity_type, d.entity_id, d.local_workspace_id
+                 FROM cloud_sync_outbox moved
+                 JOIN cloud_sync_remote_entity remote
+                   ON remote.account_id = moved.account_id AND remote.cloud_workspace_id = moved.cloud_workspace_id
+                  AND remote.entity_type = moved.entity_type AND remote.entity_id = moved.entity_id
+                  AND remote.server_version = moved.base_version AND remote.operation = 'upsert'
+                 JOIN cloud_sync_outbox d
+                   ON d.account_id = moved.account_id AND d.cloud_workspace_id = moved.cloud_workspace_id
+                  AND d.entity_id = remote.parent_entity_id AND d.entity_type IN ('apiCollection', 'apiFolder')
+                  AND d.operation = 'delete'
+                 WHERE moved.account_id = ?1 AND moved.cloud_workspace_id = ?2
+                   AND moved.entity_type IN ('apiFolder', 'apiRequest') AND moved.operation = 'upsert'
+                   AND moved.parent_entity_id <> remote.parent_entity_id
                )
                , blocked_folder_tree(blocked_id, local_workspace_id, descendant_id) AS (
                  SELECT entity_id, local_workspace_id, entity_id
@@ -236,6 +406,7 @@ impl SyncRepository {
                FROM cloud_sync_outbox AS outbox
                LEFT JOIN folder_depth ON folder_depth.id = outbox.entity_id
                WHERE outbox.account_id = ?1 AND outbox.cloud_workspace_id = ?2
+                 AND (?5 IS NULL OR outbox.operation = ?5)
                  AND outbox.status IN ('pending', 'uncertain')
                  AND (outbox.next_attempt_at IS NULL OR outbox.next_attempt_at <= ?3)
                  AND EXISTS (
@@ -304,6 +475,9 @@ impl SyncRepository {
                  AND NOT EXISTS (
                    SELECT 1 FROM blocked_parents AS blocked
                    WHERE (
+                     blocked.entity_type = outbox.entity_type AND blocked.entity_id = outbox.entity_id
+                   )
+                   OR (
                      blocked.entity_type = 'workspace'
                      AND outbox.entity_type <> 'workspace'
                    )
@@ -390,7 +564,83 @@ impl SyncRepository {
                           ELSE 0
                         END,
                         outbox.created_at, outbox.entity_id LIMIT ?4"#,
-        ).bind(account_id).bind(cloud_workspace_id).bind(now.to_rfc3339()).bind(limit)
-         .fetch_all(&self.pool).await.map_err(Into::into)
+        ).bind(account_id).bind(cloud_workspace_id).bind(now.to_rfc3339()).bind(limit).bind(operation)
+         .fetch_all(connection).await.map_err(Into::into)
     }
+
+    /// Include deferred and leased heads. Looking at due rows alone could
+    /// expose half a deletion while another member is waiting for a retry.
+    async fn delete_groups_on(
+        connection: &mut SqliteConnection,
+        account: &str,
+        cloud: &str,
+        limit: usize,
+    ) -> Result<DeleteGroups, SyncError> {
+        let heads: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
+            "SELECT entity_type, entity_id, parent_entity_id, operation_id
+             FROM cloud_sync_outbox WHERE account_id = ? AND cloud_workspace_id = ?
+               AND operation = 'delete'",
+        )
+        .bind(account)
+        .bind(cloud)
+        .fetch_all(connection)
+        .await?;
+        let mut deletes = DeleteSet::default();
+        let mut ids = HashMap::new();
+        for (kind, id, parent, op) in &heads {
+            let kind = SyncEntityType::parse(kind)?;
+            deletes.insert(kind, id, parent.as_deref());
+            ids.insert((kind, id.as_str()), op);
+        }
+        let mut groups = DeleteGroups::new();
+        let oversized = deletes.oversized(limit)?;
+        for (&entity, op) in &ids {
+            if oversized.contains(&entity) {
+                continue;
+            }
+            let (root, depth) = deletes.branch(entity, &oversized)?;
+            groups
+                .entry(ids[&root].clone())
+                .or_default()
+                .push(((*op).clone(), depth));
+        }
+        Ok(groups)
+    }
+}
+
+/// Preserve the existing children-first order inside the selected batch.
+/// A larger complete branch gets a dedicated request. Never omit a child
+/// to fit a root; each explicit tombstone carries its own base version.
+fn select_deletes(
+    due: Vec<OutboxEntry>,
+    mut groups: DeleteGroups,
+    limit: usize,
+) -> Vec<OutboxEntry> {
+    let available = due
+        .iter()
+        .map(|entry| &entry.operation_id)
+        .collect::<HashSet<_>>();
+    let mut selected = HashMap::new();
+    for entry in &due {
+        let Some(group) = groups.remove(&entry.operation_id) else {
+            continue;
+        };
+        if !group.iter().all(|(id, _)| available.contains(id)) {
+            continue;
+        }
+        if !selected.is_empty() && selected.len() + group.len() > limit {
+            break;
+        }
+        selected.extend(group);
+        if selected.len() >= limit {
+            break;
+        }
+    }
+    let mut batch: Vec<_> = due
+        .into_iter()
+        .filter(|entry| selected.contains_key(&entry.operation_id))
+        .collect();
+    // A pending API move may leave the local folder at a different depth.
+    batch.sort_by_key(|entry| std::cmp::Reverse(selected[&entry.operation_id]));
+    batch
 }

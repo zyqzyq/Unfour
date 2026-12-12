@@ -107,11 +107,15 @@ impl SyncRepository {
                 .execute(&mut *connection)
                 .await?;
             }
-            sqlx::query(
-                r#"UPDATE cloud_sync_outbox SET base_version = MAX(base_version, ?1), updated_at = ?2
-                   WHERE account_id = ?3 AND cloud_workspace_id = ?4 AND entity_type = ?5 AND entity_id = ?6"#,
-            ).bind(change.server_version).bind(now).bind(&binding.account_id).bind(&binding.cloud_workspace_id)
-             .bind(entity_type.as_str()).bind(&change.entity_id).execute(&mut *connection).await?;
+            Self::advance_replacement_base_on(
+                connection,
+                (&binding.account_id, &binding.cloud_workspace_id),
+                (entity_type.as_str(), &change.entity_id),
+                change.parent_entity_id.as_deref(),
+                change.server_version,
+                now,
+            )
+            .await?;
             Self::record_remote_state_on(connection, binding, change, entity_type, "synced", now)
                 .await?;
             return Ok(true);

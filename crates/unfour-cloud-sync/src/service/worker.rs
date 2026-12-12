@@ -375,8 +375,8 @@ impl SyncService {
             }
         }
 
-        // A deleted cloud container cannot serve further Changes or accept
-        // a root upsert. Resume re-opens the retained choice without a push.
+        // Changes still exposes the final cascade, but its workspace cannot
+        // accept a restoring upsert. Resume reopens the retained choice.
         if self
             .repository
             .has_workspace_delete_conflict(&binding)
@@ -447,11 +447,10 @@ impl SyncService {
         if before_push.dead_count > 0 {
             let due = self
                 .repository
-                .due_outbox(
+                .due_push_batch(
                     &account.account_id,
                     &binding.cloud_workspace_id,
                     self.dependencies.clock.now(),
-                    1,
                 )
                 .await?;
             if due.is_empty() {

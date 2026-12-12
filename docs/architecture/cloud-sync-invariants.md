@@ -98,6 +98,26 @@ credits progress once even if the Push response was lost. Older incomplete
 progress can be repaired after reconciliation verifies an empty queue, no
 conflicts and enough confirmed entity states.
 
+Push treats a delete tree as a unit, including members waiting on an earlier
+retry. A step deleted without its task can share an ordinary payload batch.
+The sender packs complete groups into the normal 50-operation batch in
+child-first order. A tree of 51 to 200 tombstones gets one dedicated
+Protocol 5 request. Every explicit child retains its own base-version and
+parent check. The server permits 200 operations and a 1 MiB request.
+
+Larger trees send complete child branches first and leave their parent
+pending. Readers can observe these intermediate states between transactions.
+An atomic delete checking more than 200 versions would require server
+support. An older sender that already committed standalone child operations
+cannot signal a future parent deletion through the existing wire format.
+
+Reusing a variable key or environment name waits for the previous
+identity's deletion. When a saved API object moves out of a folder, the
+folder deletion waits for the move to succeed. A delete that replaces an
+unsent move targets the confirmed remote parent at its base version. If a
+move was in flight, its acknowledgement advances both version and parent
+on the unsent delete.
+
 ## Conflict decisions
 
 The desktop passes the review returned with the displayed conflict to the

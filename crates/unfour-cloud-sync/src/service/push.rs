@@ -12,8 +12,10 @@ use crate::{
     PROTOCOL_VERSION,
 };
 
-const PUSH_BATCH_LIMIT: i64 = 50;
 const PUSH_BATCH_MAX_BYTES: usize = 512 * 1024;
+// Extended delete batches have no payloads. Reserve the request wrapper
+// and separators inside the server's 1 MiB Protocol 5 body limit.
+const DELETE_BATCH_MAX_BYTES: usize = 1024 * 1024 - 1024;
 
 impl SyncService {
     pub(super) async fn push_one_batch(
@@ -23,16 +25,17 @@ impl SyncService {
     ) -> Result<bool, SyncError> {
         let candidates = self
             .repository
-            .due_outbox(
+            .due_push_batch(
                 &account.account_id,
                 &binding.cloud_workspace_id,
                 self.dependencies.clock.now(),
-                PUSH_BATCH_LIMIT,
             )
             .await?;
         if candidates.is_empty() {
             return Ok(false);
         }
+        let atomic_deletes = candidates.iter().all(|row| row.operation == "delete");
+        let batch_len = candidates.len();
         let mut entries = Vec::new();
         let mut operations = Vec::new();
         let mut bytes = 0;
@@ -103,14 +106,21 @@ impl SyncService {
                 parked_entries = true;
                 break;
             }
-            if !operations.is_empty() && bytes + operation_bytes > PUSH_BATCH_MAX_BYTES {
+            if atomic_deletes && bytes + operation_bytes > DELETE_BATCH_MAX_BYTES {
+                return Err(SyncError::InvalidData);
+            }
+            if !atomic_deletes
+                && !operations.is_empty()
+                && bytes + operation_bytes > PUSH_BATCH_MAX_BYTES
+            {
                 break;
             }
             bytes += operation_bytes;
             entries.push(entry);
             operations.push(operation);
         }
-        if entries.is_empty() {
+        // A stale snapshot or byte cutoff must not publish a delete prefix.
+        if entries.is_empty() || (atomic_deletes && entries.len() != batch_len) {
             return Ok(parked_entries);
         }
         // Recheck at the outbound side-effect boundary. A periodic flight can
