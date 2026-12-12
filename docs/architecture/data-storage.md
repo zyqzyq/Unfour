@@ -373,5 +373,9 @@ passphrases, or raw AI prompts/responses in activity details.
 ## Concurrency
 
 The desktop app and standalone MCP server can open the same local database.
-Database access should use busy-timeout behavior to avoid avoidable
-`database is locked` failures under normal contention.
+Command Bus domain writes begin with `BEGIN IMMEDIATE` before validation reads.
+The SQLite busy timeout then applies when reserving the writer, avoiding a
+deferred transaction's read-to-write upgrade race across pools. Keep network
+requests outside the transaction. Do not replay a command after a lock error,
+since the command may already have had an external effect. Read-only work
+does not need a writer reservation.

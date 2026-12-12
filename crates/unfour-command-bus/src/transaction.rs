@@ -77,6 +77,14 @@ pub(crate) type CommandExecutorFuture<'a, T> =
     Pin<Box<dyn Future<Output = AppResult<DomainCommandResult<T>>> + Send + 'a>>;
 
 impl CommandBus {
+    // Domain executors read validation state before writing to the same local
+    // database. Reserve the writer before those reads so SQLite can wait for
+    // contention instead of failing a read-to-write lock upgrade. Do not replay
+    // closures, hooks or external commands on a lock error.
+    async fn begin_domain_write(&self) -> AppResult<sqlx::Transaction<'static, sqlx::Sqlite>> {
+        Ok(self.db.pool().begin_with("BEGIN IMMEDIATE").await?)
+    }
+
     pub(crate) async fn execute_domain_command<T, F>(
         &self,
         context: CommandContext,
@@ -87,7 +95,7 @@ impl CommandBus {
         T: Send,
         F: for<'a> FnOnce(&'a mut SqliteConnection) -> CommandExecutorFuture<'a, T>,
     {
-        let mut transaction = self.db.pool().begin().await?;
+        let mut transaction = self.begin_domain_write().await?;
         let outcome = match executor(&mut transaction).await {
             Ok(outcome) => outcome,
             Err(error) => {
@@ -158,7 +166,7 @@ impl CommandBus {
         A: FnOnce(&T) -> CommandActivity + Send,
         F: for<'a> FnOnce(&'a mut SqliteConnection) -> CommandExecutorFuture<'a, T>,
     {
-        let mut transaction = self.db.pool().begin().await?;
+        let mut transaction = self.begin_domain_write().await?;
         let outcome = match executor(&mut transaction).await {
             Ok(outcome) => outcome,
             Err(error) => {
