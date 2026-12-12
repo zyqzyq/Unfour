@@ -79,6 +79,7 @@ export function useDatabaseTableBrowse({
         queryResult: browse.result,
         segment: "data",
         tableView: {
+          browseSql: browse.sql,
           sqlitePrimaryKeys: browse.sqlitePrimaryKeys,
           pageIndex: Math.floor(browse.offset / Math.max(1, browse.limit)),
           pageSize: browse.limit,

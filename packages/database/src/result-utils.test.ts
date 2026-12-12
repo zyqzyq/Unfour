@@ -10,7 +10,6 @@ import {
   describeDatabaseError,
   formatDatabaseError,
   formatSql,
-  buildPreviewSql,
 } from "./result-utils";
 import type { DatabaseQueryResult } from "@unfour/command-client";
 
@@ -135,20 +134,6 @@ describe("formatSql", () => {
 
   it("returns blank input unchanged", () => {
     expect(formatSql("   ")).toBe("   ");
-  });
-});
-
-describe("buildPreviewSql", () => {
-  it("builds a paged SELECT for a simple identifier", () => {
-    expect(buildPreviewSql("users", 100, 0)).toBe("SELECT * FROM users LIMIT 100 OFFSET 0");
-  });
-
-  it("computes the offset from the page index", () => {
-    expect(buildPreviewSql("users", 50, 2)).toBe("SELECT * FROM users LIMIT 50 OFFSET 100");
-  });
-
-  it("quotes identifiers that are not bare names", () => {
-    expect(buildPreviewSql("public.users", 25, 0)).toBe('SELECT * FROM "public.users" LIMIT 25 OFFSET 0');
   });
 });
 

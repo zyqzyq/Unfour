@@ -89,20 +89,6 @@ export function formatSql(sql: string): string {
   return formatSqlWithLibrary(sql);
 }
 
-/**
- * Build the read-only SELECT the table grid uses for a given page. Mirrors the
- * generated query shown in the data view's SQL bar; unsafe identifiers are
- * double-quoted so the preview stays copy-pasteable.
- */
-export function buildPreviewSql(tableName: string, pageSize: number, pageIndex: number): string {
-  const size = Math.max(1, Math.floor(pageSize));
-  const offset = Math.max(0, Math.floor(pageIndex)) * size;
-  const safeName = /^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)
-    ? tableName
-    : `"${tableName.replace(/"/g, '""')}"`;
-  return `SELECT * FROM ${safeName} LIMIT ${size} OFFSET ${offset}`;
-}
-
 export function isConfirmationRequired(error: unknown) {
   return (
     typeof error === "object" &&

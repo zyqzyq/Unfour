@@ -27,7 +27,7 @@ import {
   useI18n,
 } from "@unfour/ui";
 import type { DatabaseTableViewState, TableEditing } from "../model/types";
-import { buildPreviewSql } from "../result-utils";
+import { identifierLabel } from "../model/database-identifiers";
 import { DatabaseErrorDetails } from "./DatabaseErrorDetails";
 import { TableDataGrid } from "./TableDataGrid";
 import { TableExportDialog } from "./TableExportDialog";
@@ -85,14 +85,14 @@ export function TableDataTab({
     return <EmptyState className="m-2 min-h-0 flex-1">{t("database.editor.tableDataEmpty")}</EmptyState>;
   }
 
-  const displayName = tableView?.tableName ?? tableMeta?.name ?? "";
+  const displayName = identifierLabel(tableView?.tableName ?? tableMeta?.name ?? "");
   const gridResult = result ?? buildLoadingResult(tableMeta);
   const firstRow = tableView && gridResult.rows.length > 0 ? tableView.pageIndex * tableView.pageSize + 1 : 0;
   const lastRow = firstRow ? firstRow + gridResult.rows.length - 1 : 0;
   const hasPrevious = Boolean(tableView && tableView.pageIndex > 0);
   const hasNext = Boolean(tableView && (tableView.hasMore ?? lastRow < tableView.totalRows));
   const totalPages = tableView ? Math.max(1, Math.ceil(tableView.totalRows / Math.max(1, tableView.pageSize))) : 1;
-  const browseSql = tableView ? buildPreviewSql(tableView.tableName, tableView.pageSize, tableView.pageIndex) : "";
+  const browseSql = tableView?.browseSql ?? "";
   const pendingCount = editing?.pendingChanges.length ?? 0;
   const controlsLocked = executePending || isLoading || pendingCount > 0;
 
@@ -189,7 +189,7 @@ export function TableDataTab({
       </div>
       <div className="flex h-10 shrink-0 items-center gap-3 border-t border-[var(--u-color-border)] bg-[var(--u-color-surface-subtle)] px-3">
         <Database className="shrink-0 text-[var(--u-color-text-soft)]" size={13} />
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--u-color-text-muted)]" title={browseSql}>
+        <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-pre font-mono text-[12px] text-[var(--u-color-text-muted)]" title={browseSql}>
           {browseSql}
         </code>
         {tableView ? (
@@ -343,7 +343,7 @@ function AddRowDialog({
             return (
               <label className="grid grid-cols-[minmax(120px,1fr)_100px_minmax(160px,2fr)] items-center gap-2" key={column.name}>
                 <span className="min-w-0 truncate text-[length:var(--u-font-size-caption)] font-medium text-[var(--u-color-text-muted)]" title={column.name}>
-                  {column.name}
+                  {identifierLabel(column.name)}
                 </span>
                 <Select
                   aria-label={t("database.editing.columnMode", { column: column.name })}

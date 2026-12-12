@@ -49,6 +49,16 @@ const editing: TableEditing = {
 };
 
 describe("TableDataTab", () => {
+  it("shows the exact engine SQL, including the namespace and lookahead limit", () => {
+    const browseSql = "SELECT * FROM ` app`.` tasks` ORDER BY ` state` DESC LIMIT 51 OFFSET 50";
+    render(<TableDataTab executePending={false} onPageChange={vi.fn()} onRefresh={vi.fn()}
+      onTableFilter={vi.fn()} onTableSort={vi.fn()} result={result} table={table}
+      tableFilter="" tableSort={null} tableView={{ browseSql, pageIndex: 1, pageSize: 50,
+        readOnly: false, tableName: " tasks", totalRows: 51 }} />);
+    expect(screen.getByTitle(browseSql).textContent).toBe(browseSql);
+    expect(screen.getByText('" tasks"')).toBeInTheDocument();
+  });
+
   it("uses lookahead without presenting a lower bound as an exact page count", () => {
     const onPageChange = vi.fn();
     render(<TableDataTab executePending={false} onPageChange={onPageChange} onRefresh={vi.fn()}

@@ -40,6 +40,7 @@ export type PendingTableChange = {
 };
 
 export type DatabaseTableViewState = {
+  browseSql?: string;
   sqlitePrimaryKeys?: (DatabaseCellValue[] | null)[];
   totalRowsExact?: boolean;
   hasMore?: boolean;
