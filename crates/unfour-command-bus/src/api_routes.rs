@@ -67,7 +67,7 @@ impl CommandBus {
         id: &str,
         edit: ApiRouteEdit,
     ) -> AppResult<()> {
-        let mut tx = self.db.pool().begin().await?;
+        let mut tx = self.begin_local_write().await?;
         local_routes::save_environment_route(&mut tx, workspace, id, &edit).await?;
         tx.commit().await?;
         Ok(())

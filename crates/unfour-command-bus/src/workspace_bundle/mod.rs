@@ -264,7 +264,7 @@ impl CommandBus {
         let mut preview = safety::preview(&bundle);
         let plan = remap::prepare(bundle, None)?;
         // Exercise every domain validator, including cross-record constraints, without committing.
-        let mut tx = self.db.pool().begin().await?;
+        let mut tx = self.begin_local_write().await?;
         preview.name = self
             .workspace
             .bundle_name_on(&mut tx, &preview.name)
