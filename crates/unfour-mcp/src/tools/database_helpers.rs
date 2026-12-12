@@ -93,6 +93,16 @@ pub(super) fn parse_required_string(
     }
 }
 
+/// Whitespace is significant in identifiers, including confirmation payloads.
+pub(super) fn parse_table_name(
+    arguments: &Map<String, Value>,
+    tool_name: &str,
+) -> Result<String, ToolCallError> {
+    parse_optional_string(arguments, "tableName")?.ok_or_else(|| {
+        ToolCallError::InvalidArguments(format!("{tool_name} requires argument `tableName`"))
+    })
+}
+
 pub(super) fn parse_optional_string(
     arguments: &Map<String, Value>,
     key: &str,
@@ -206,7 +216,6 @@ pub(super) fn parse_export_columns(
             .iter()
             .map(|item| {
                 item.as_str()
-                    .map(str::trim)
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
                     .ok_or_else(|| {
@@ -253,7 +262,6 @@ pub(super) fn parse_export_filters(
             let column = object
                 .get("column")
                 .and_then(Value::as_str)
-                .map(str::trim)
                 .filter(|value| !value.is_empty())
                 .ok_or_else(|| {
                     ToolCallError::InvalidArguments(

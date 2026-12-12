@@ -119,7 +119,7 @@ fn db_describe_table(
     )?;
     let connection_id =
         parse_required_string(&arguments, "connectionId", "unfour.db.describe_table")?;
-    let table_name = parse_required_string(&arguments, "tableName", "unfour.db.describe_table")?;
+    let table_name = parse_table_name(&arguments, "unfour.db.describe_table")?;
     let catalog = parse_optional_string(&arguments, "catalog")?;
     let schema = parse_optional_string(&arguments, "schema")?;
     let workspace_id = evaluation.workspace.workspace_id.clone();
@@ -165,7 +165,7 @@ fn db_export_table(
     )?;
     let connection_id =
         parse_required_string(&arguments, "connectionId", "unfour.db.export_table")?;
-    let table_name = parse_required_string(&arguments, "tableName", "unfour.db.export_table")?;
+    let table_name = parse_table_name(&arguments, "unfour.db.export_table")?;
     let workspace_id = evaluation.workspace.workspace_id.clone();
     let catalog = parse_optional_string(&arguments, "catalog")?;
     let schema = parse_optional_string(&arguments, "schema")?;

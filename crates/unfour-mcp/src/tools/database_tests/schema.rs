@@ -203,15 +203,23 @@ fn unbounded_data_export_requires_confirmation_bound_to_request() {
     assert_eq!(first["_meta"]["riskLevel"], "high");
     let confirmation = prompt["confirmation_text"].as_str().unwrap();
 
-    let mut altered = arguments.clone();
-    altered["filters"][0]["values"] = json!([2]);
-    altered["confirm"] = json!(true);
-    altered["confirmationText"] = json!(confirmation);
-    let second = registry.call("unfour.db.export_table", altered).unwrap();
-    assert_eq!(
-        crate::response::error_json(&second)["error"]["code"],
-        "CONFIRMATION_REQUIRED"
-    );
+    for (path, value) in [
+        ("/filters/0/values", json!([2])),
+        ("/tableName", json!(" users ")),
+        ("/columns/0", json!(" email ")),
+        ("/filters/0/column", json!(" id ")),
+    ] {
+        let mut altered = arguments.clone();
+        *altered.pointer_mut(path).unwrap() = value;
+        altered["confirm"] = json!(true);
+        altered["confirmationText"] = json!(confirmation);
+        let second = registry.call("unfour.db.export_table", altered).unwrap();
+        assert_eq!(
+            crate::response::error_json(&second)["error"]["code"],
+            "CONFIRMATION_REQUIRED",
+            "{path}"
+        );
+    }
 
     let mut confirmed = arguments;
     confirmed["confirm"] = json!(true);
