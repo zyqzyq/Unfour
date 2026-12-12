@@ -85,7 +85,7 @@ export function TableDataTab({
     return <EmptyState className="m-2 min-h-0 flex-1">{t("database.editor.tableDataEmpty")}</EmptyState>;
   }
 
-  const displayName = identifierLabel(tableView?.tableName ?? tableMeta?.name ?? "");
+  const displayName = tableMeta ? tableLabel(tableMeta) : identifierLabel(tableView?.tableName ?? "");
   const gridResult = result ?? buildLoadingResult(tableMeta);
   const firstRow = tableView && gridResult.rows.length > 0 ? tableView.pageIndex * tableView.pageSize + 1 : 0;
   const lastRow = firstRow ? firstRow + gridResult.rows.length - 1 : 0;
@@ -101,7 +101,7 @@ export function TableDataTab({
       <Toolbar className="h-auto min-h-11 flex-wrap gap-y-2 px-3 py-1.5">
         <ToolbarGroup className="min-w-0 gap-2">
           <Table2 aria-hidden="true" className="shrink-0 text-[var(--u-color-primary)]" size={14} />
-          <span className="truncate font-mono text-[12px] font-semibold text-[var(--u-color-text)]">{displayName}</span>
+          <span className="truncate font-mono text-[12px] font-semibold text-[var(--u-color-text)]" title={displayName}>{displayName}</span>
           {!isLoading && tableView ? (
             <span className="text-[length:var(--u-font-size-caption)] tabular-nums text-[var(--u-color-text-muted)]">
               {t(tableView.totalRowsExact === false ? "database.grid.rowRange" : "database.grid.rowRangeTotal", { first: firstRow, last: lastRow, total: tableView.totalRows })}
@@ -231,7 +231,7 @@ export function TableDataTab({
           <ConfirmDialog
             confirmLabel={t("database.editing.apply")}
             description={<>
-              <code className="block break-all">{tableMeta ? tableLabel(tableMeta) : displayName}</code>
+              <code className="block break-all">{displayName}</code>
               {t("database.editing.applyBody", { count: pendingCount })}
             </>}
             onConfirm={() => {

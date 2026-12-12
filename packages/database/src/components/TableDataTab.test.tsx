@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseQueryResult, DatabaseTable } from "@unfour/command-client";
 import type { TableEditing } from "../model/types";
@@ -68,14 +68,17 @@ describe("TableDataTab", () => {
     ]);
   });
 
-  it("shows the exact engine SQL, including the namespace and lookahead limit", () => {
+  it("shows the executed SQL and the same qualified target when confirming edits", () => {
     const browseSql = "SELECT * FROM ` app`.` tasks` ORDER BY ` state` DESC LIMIT 51 OFFSET 50";
-    render(<TableDataTab executePending={false} onPageChange={vi.fn()} onRefresh={vi.fn()}
-      onTableFilter={vi.fn()} onTableSort={vi.fn()} result={result} table={table}
+    const target = { ...table, catalog: " app", name: " tasks" };
+    render(<TableDataTab editing={editing} executePending={false} onPageChange={vi.fn()} onRefresh={vi.fn()}
+      onTableFilter={vi.fn()} onTableSort={vi.fn()} result={result} table={target}
       tableFilter="" tableSort={null} tableView={{ browseSql, pageIndex: 1, pageSize: 50,
         readOnly: false, tableName: " tasks", totalRows: 51 }} />);
     expect(screen.getByTitle(browseSql).textContent).toBe(browseSql);
-    expect(screen.getByText('" tasks"')).toBeInTheDocument();
+    expect(screen.getByText('" app"." tasks"')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(within(screen.getByRole("dialog")).getByText('" app"." tasks"')).toBeInTheDocument();
   });
 
   it("uses lookahead without presenting a lower bound as an exact page count", () => {
