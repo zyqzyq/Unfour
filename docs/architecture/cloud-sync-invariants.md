@@ -108,10 +108,15 @@ clock before applying a choice. A mismatch returns
 The clock covers all workspace domains because a parent decision can affect
 descendants. An unrelated local edit may also require a fresh review.
 
-SSH task deletion can produce separate step and task operation IDs across
-multiple pages. A local task edit protects step tombstones until the worker
-has the entire round. The task and its steps are then resolved together.
-Independent remote step deletions still apply when only task metadata changed.
+Protocol 5 writes child tombstones before their root. A server cascade reuses
+the root operation ID, while explicit child deletions have distinct IDs.
+An echo acknowledges only the matching entity and operation. Each Changes
+page stores tombstones and its cursor together. The terminal transaction
+reconstructs pending delete trees from these durable envelopes, including
+pages saved before an interruption. It protects every member when the root
+or a descendant has local intent. This covers the whole workspace, SSH tasks,
+environments and nested API collections or folders. Independent remote step
+deletions still apply when only task metadata changed.
 
 A deleted cloud workspace container cannot accept a restoring root upsert.
 Keeping the workspace locally pauses that binding and retains its owner,

@@ -10,7 +10,7 @@ use crate::conflict_scope;
 use crate::entity_registry::{local_is_deleted_on, local_revision_on};
 use crate::{
     Clock, IdGenerator, RemoteChange, SyncBinding, SyncConflict, SyncConflictDetails,
-    SyncEntityType, SyncError, SyncOperation,
+    SyncEntityType, SyncError,
 };
 use unfour_core::domain::{
     DomainEntityKey, DomainMutation, DomainSnapshot, MutationOperation, MutationOrigin,
@@ -26,41 +26,52 @@ impl SyncRepository {
         entity_type: SyncEntityType,
         now: &str,
     ) -> Result<bool, SyncError> {
-        Self::prepare_remote_change_with_aggregate_root_on(
+        if Self::acknowledge_echo_on(connection, binding, change, entity_type, now).await? {
+            return Ok(false);
+        }
+        Self::prepare_remote_replay_on(
             connection,
             binding,
             change,
+            Some(&change.operation_id),
             entity_type,
-            None,
+            false,
             now,
         )
         .await
     }
 
-    pub(crate) async fn prepare_remote_change_with_aggregate_root_on(
+    /// A server cascade shares the root operation id across all descendants.
+    /// A child must never consume the root lease or overwrite its result.
+    pub(crate) async fn acknowledge_echo_on(
         connection: &mut SqliteConnection,
         binding: &SyncBinding,
         change: &RemoteChange,
         entity_type: SyncEntityType,
-        aggregate_delete_root: Option<(SyncEntityType, &str)>,
         now: &str,
     ) -> Result<bool, SyncError> {
         let attempt_exists: bool = sqlx::query_scalar(
             r#"SELECT EXISTS(SELECT 1 FROM cloud_sync_attempts
-               WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3)"#,
+               WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3
+                 AND entity_type = ?4 AND entity_id = ?5)"#,
         )
         .bind(&binding.account_id)
         .bind(&binding.cloud_workspace_id)
         .bind(&change.operation_id)
+        .bind(entity_type.as_str())
+        .bind(&change.entity_id)
         .fetch_one(&mut *connection)
         .await?;
         let head_matches: bool = sqlx::query_scalar(
             r#"SELECT EXISTS(SELECT 1 FROM cloud_sync_outbox
-               WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3)"#,
+               WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3
+                 AND entity_type = ?4 AND entity_id = ?5)"#,
         )
         .bind(&binding.account_id)
         .bind(&binding.cloud_workspace_id)
         .bind(&change.operation_id)
+        .bind(entity_type.as_str())
+        .bind(&change.entity_id)
         .fetch_one(&mut *connection)
         .await?;
         if attempt_exists || head_matches {
@@ -103,65 +114,12 @@ impl SyncRepository {
              .bind(entity_type.as_str()).bind(&change.entity_id).execute(&mut *connection).await?;
             Self::record_remote_state_on(connection, binding, change, entity_type, "synced", now)
                 .await?;
-            return Ok(false);
+            return Ok(true);
         }
-        // A task's step tombstones can use distinct operation IDs and the
-        // parent may arrive on the next page. Keep the envelope for terminal
-        // replay until we can distinguish a task delete from a single step.
-        if entity_type == SyncEntityType::SshTaskStep
-            && change.operation == SyncOperation::Delete
-            && aggregate_delete_root.is_none()
-        {
-            if let Some(task) = change.parent_entity_id.as_deref() {
-                if conflict_scope::has_local_intent_on(
-                    connection,
-                    binding,
-                    SyncEntityType::SshTask,
-                    task,
-                    SyncOperation::Delete,
-                )
-                .await?
-                {
-                    return Ok(false);
-                }
-            }
-        }
-        // A children-first aggregate delete must be checked against its root
-        // before any child tombstone is applied. The child still gets its own
-        // conflict shadow so keep-local can re-push its remote base version.
-        let (intent_entity_type, intent_entity_id) =
-            aggregate_delete_root.unwrap_or((entity_type, &change.entity_id));
-        let local_intent = conflict_scope::has_local_intent_on(
-            connection,
-            binding,
-            intent_entity_type,
-            intent_entity_id,
-            change.operation,
-        )
-        .await?;
-        if local_intent {
-            Self::record_remote_state_on(connection, binding, change, entity_type, "conflict", now)
-                .await?;
-            sqlx::query(
-                "UPDATE cloud_sync_workspace_bindings SET state = 'conflict', last_error = 'remote_local_conflict', updated_at = ?1 WHERE account_id = ?2 AND local_workspace_id = ?3",
-            ).bind(now).bind(&binding.account_id).bind(&binding.local_workspace_id).execute(&mut *connection).await?;
-            Self::record_diagnostic_on(
-                connection,
-                &binding.account_id,
-                Some(&binding.cloud_workspace_id),
-                "conflict",
-                "remote_local_conflict",
-                Some(entity_type.as_str()),
-                Some(&change.entity_id),
-                now,
-            )
-            .await?;
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(false)
     }
 
-    /// Re-evaluates a retained remote envelope after a reader upgrade. Unlike
+    /// Checks local intent for a new or retained remote envelope. Unlike
     /// normal pull preparation this never acknowledges an operation attempt:
     /// replay is a local recovery action and must not reinterpret old network
     /// attempt rows. Any current local intent remains authoritative and turns
@@ -172,42 +130,35 @@ impl SyncRepository {
         change: &RemoteChange,
         operation_id: Option<&str>,
         entity_type: SyncEntityType,
+        aggregate_conflict: bool,
         now: &str,
     ) -> Result<bool, SyncError> {
-        let local_intent = conflict_scope::has_local_intent_on(
-            connection,
-            binding,
-            entity_type,
-            &change.entity_id,
-            change.operation,
-        )
-        .await?;
+        let local_intent = aggregate_conflict
+            || conflict_scope::has_local_intent_on(
+                connection,
+                binding,
+                entity_type,
+                &change.entity_id,
+                change.operation,
+            )
+            .await?;
         let already_conflicted: bool = sqlx::query_scalar(
             r#"SELECT EXISTS(SELECT 1 FROM cloud_sync_entity_state
                WHERE account_id = ?1 AND cloud_workspace_id = ?2
                  AND entity_type = ?3 AND entity_id = ?4
-                 AND sync_status = 'conflict')"#,
+                 AND sync_status = 'conflict' AND server_version = ?5
+                 AND conflict_operation_id IS ?6 AND conflict_deleted_at IS ?7)"#,
         )
         .bind(&binding.account_id)
         .bind(&binding.cloud_workspace_id)
         .bind(entity_type.as_str())
         .bind(&change.entity_id)
+        .bind(change.server_version)
+        .bind(operation_id)
+        .bind(&change.deleted_at)
         .fetch_one(&mut *connection)
         .await?;
-        let deleted_task_conflict = entity_type == SyncEntityType::SshTaskStep
-            && change.operation == SyncOperation::Delete
-            && sqlx::query_scalar::<_, bool>(
-                r#"SELECT EXISTS(SELECT 1 FROM cloud_sync_entity_state
-                   WHERE account_id = ?1 AND cloud_workspace_id = ?2
-                     AND entity_type = 'sshTask' AND entity_id = ?3
-                     AND sync_status = 'conflict' AND conflict_remote_operation = 'delete')"#,
-            )
-            .bind(&binding.account_id)
-            .bind(&binding.cloud_workspace_id)
-            .bind(change.parent_entity_id.as_deref())
-            .fetch_one(&mut *connection)
-            .await?;
-        if local_intent || already_conflicted || deleted_task_conflict {
+        if local_intent || already_conflicted {
             if !already_conflicted {
                 Self::record_remote_state_with_operation_id_on(
                     connection,

@@ -1,6 +1,53 @@
+use std::collections::HashMap;
+
 use sqlx::SqliteConnection;
 
-use crate::{SyncBinding, SyncConflict, SyncEntityType, SyncError, SyncOperation};
+use crate::{
+    sync_entity_descriptor, ParentDependency, SyncBinding, SyncConflict, SyncEntityType, SyncError,
+    SyncOperation,
+};
+
+type Entity<'a> = (SyncEntityType, &'a str);
+
+/// Only follow edges between tombstones in the same workspace. A task and a
+/// connection have no wire parent but still belong to a workspace deletion.
+#[derive(Default)]
+pub(crate) struct DeleteSet<'a> {
+    parents: HashMap<Entity<'a>, Option<&'a str>>,
+    workspace: Option<Entity<'a>>,
+}
+
+impl<'a> DeleteSet<'a> {
+    pub(crate) fn insert(&mut self, kind: SyncEntityType, id: &'a str, parent: Option<&'a str>) {
+        if kind == SyncEntityType::Workspace {
+            self.workspace = Some((kind, id));
+        }
+        self.parents.insert((kind, id), parent);
+    }
+
+    pub(crate) fn root(&self, mut entity: Entity<'a>) -> Result<Entity<'a>, SyncError> {
+        if let Some(workspace) = self.workspace {
+            return Ok(workspace);
+        }
+        // Bound the walk even if a corrupt folder graph contains a cycle.
+        for _ in 0..=self.parents.len() {
+            let (ParentDependency::Entity(kinds), Some(Some(parent))) = (
+                sync_entity_descriptor(entity.0).parent_dependency,
+                self.parents.get(&entity),
+            ) else {
+                return Ok(entity);
+            };
+            let Some(kind) = kinds
+                .iter()
+                .find(|kind| self.parents.contains_key(&(**kind, *parent)))
+            else {
+                return Ok(entity);
+            };
+            entity = (*kind, *parent);
+        }
+        Err(SyncError::InvalidData)
+    }
+}
 
 fn is_hierarchical_delete(entity_type: SyncEntityType, operation: SyncOperation) -> bool {
     operation == SyncOperation::Delete

@@ -5,6 +5,128 @@ use std::collections::HashSet;
 use unfour_cloud_sync::{PushOperation, SyncService};
 use unfour_core::models::{SshTaskSaveInput, SshTaskStepInput};
 
+#[tokio::test]
+async fn workspace_cascade_keeps_unchanged_environment_and_its_variables() {
+    workspace_cascade(false).await;
+}
+
+#[tokio::test]
+async fn workspace_cascade_survives_interrupted_pull_and_file_reopen() {
+    workspace_cascade(true).await;
+}
+
+async fn workspace_cascade(interrupt: bool) {
+    let path = std::env::temp_dir().join(format!("unfour-delete-{}.sqlite", uuid::Uuid::new_v4()));
+    let db = LocalDb::connect_path(&path).await.unwrap();
+    unfour_cloud_sync_storage::migrate(db.pool()).await.unwrap();
+    let (transport, service, bus) = boot(db.clone()).await;
+    let ws = bus
+        .create_workspace("Complete local copy".into())
+        .await
+        .unwrap()
+        .id;
+    let env = bus
+        .workspace_environment_create(ws.clone(), "Target".into())
+        .await
+        .unwrap();
+    let count = if interrupt { 200 } else { 1 };
+    for n in 0..count {
+        bus.workspace_environment_variable_create(
+            ws.clone(),
+            env.id.clone(),
+            variable(None, &format!("V{n}"), "kept", false),
+        )
+        .await
+        .unwrap();
+    }
+    let edit = bus
+        .workspace_variable_create(ws.clone(), variable(None, "EDIT", "before", false))
+        .await
+        .unwrap();
+    service.enable(&ws).await.unwrap();
+    let initial = drain(&transport);
+    let cursor = initial.len() as i64;
+    assert_eq!(cursor, count + 3);
+    relay(&transport, 0, initial.clone());
+    service.sync_workspace(&ws).await.unwrap();
+    bus.workspace_variable_update(
+        ws.clone(),
+        edit.id.clone(),
+        variable(Some(edit.id), "EDIT", "after", false),
+    )
+    .await
+    .unwrap();
+
+    // Protocol 5 deleteCloudWorkspaceAggregate reuses the operation id
+    // across child tombstones and writes the workspace itself last.
+    let mut deletes = initial;
+    deletes.sort_by_key(|op| match op.entity_type {
+        SyncEntityType::WorkspaceEnvironmentVariable => 0,
+        SyncEntityType::WorkspaceVariable => 1,
+        SyncEntityType::WorkspaceEnvironment => 2,
+        SyncEntityType::Workspace => 3,
+        _ => unreachable!(),
+    });
+    for op in &mut deletes {
+        op.operation_id = "delete-workspace".into();
+        op.operation = SyncOperation::Delete;
+        op.payload = None;
+        op.base_version += 1;
+    }
+    relay(&transport, cursor, deletes);
+    if interrupt {
+        transport.fail_changes_on_call.store(
+            transport.changes_calls.load(Ordering::SeqCst) + 2,
+            Ordering::SeqCst,
+        );
+        assert_eq!(service.sync_workspace(&ws).await, Err(SyncError::Transport));
+        let binding = service.status(&ws).await.unwrap().binding.unwrap();
+        assert_eq!(binding.last_pulled_cursor, cursor + 200);
+        assert_eq!(live_environment_values(&db, &ws, &env.id).await, count);
+    } else {
+        assert_eq!(service.sync_workspace(&ws).await, Err(SyncError::Conflict));
+    }
+    db.pool().close().await;
+    drop((bus, service, db));
+    let db = LocalDb::connect_path(&path).await.unwrap();
+    let (restarted, _, _) = SyncRuntime::build(db.clone(), transport.clone());
+    assert_eq!(
+        restarted.sync_workspace(&ws).await,
+        Err(SyncError::Conflict)
+    );
+    restarted
+        .keep_local(&ws, SyncEntityType::Workspace, &ws)
+        .await
+        .unwrap();
+    let paused = restarted.status(&ws).await.unwrap();
+    assert_eq!(paused.binding.unwrap().state, "paused");
+    assert_eq!(paused.pending_count, 1);
+    assert_eq!(live_environment_values(&db, &ws, &env.id).await, count);
+    assert_eq!(paused.conflict_count, count + 3);
+    assert!(drain(&transport).is_empty());
+    assert_eq!(restarted.enable(&ws).await, Err(SyncError::Conflict));
+    restarted
+        .use_remote(&ws, SyncEntityType::Workspace, &ws)
+        .await
+        .unwrap();
+    assert_eq!(live_environment_values(&db, &ws, &env.id).await, 0);
+    db.pool().close().await;
+    std::fs::remove_file(&path).unwrap();
+    let lock = path.with_extension("sqlite.credentials.lock");
+    if lock.exists() {
+        std::fs::remove_file(lock).unwrap();
+    }
+}
+
+async fn live_environment_values(db: &LocalDb, ws: &str, env: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM workspace_environment_variables v
+         JOIN workspace_environments e ON e.id = v.environment_id AND e.workspace_id = v.workspace_id
+         WHERE e.workspace_id = ?1 AND e.id = ?2 AND v.value = 'kept'
+           AND e.deleted_at IS NULL AND v.deleted_at IS NULL"
+    ).bind(ws).bind(env).fetch_one(db.pool()).await.unwrap()
+}
+
 async fn boot(db: LocalDb) -> (Arc<MockTransport>, SyncService, CommandBus) {
     let transport = Arc::new(MockTransport::new());
     *transport.created_workspace_id.lock().unwrap() = Some("cloud-1".into());

@@ -39,6 +39,7 @@ pub(crate) struct MockTransport {
     pub(crate) account_calls: AtomicUsize,
     pub(crate) fail_account_on_call: AtomicUsize,
     pub(crate) changes_calls: AtomicUsize,
+    pub(crate) fail_changes_on_call: AtomicUsize,
     pub(crate) snapshot_calls: AtomicUsize,
     pub(crate) push_barrier: Mutex<Option<Arc<Barrier>>>,
     pub(crate) changes_barrier: Mutex<Option<Arc<Barrier>>>,
@@ -359,7 +360,10 @@ impl SyncTransport for MockTransport {
         after_cursor: i64,
         _limit: usize,
     ) -> Result<ChangesPage, TransportError> {
-        self.changes_calls.fetch_add(1, Ordering::SeqCst);
+        let call = self.changes_calls.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.fail_changes_on_call.load(Ordering::SeqCst) == call {
+            return Err(TransportError::Retryable);
+        }
         let barrier = self.changes_barrier.lock().unwrap().take();
         if let Some(barrier) = barrier {
             barrier.wait().await;

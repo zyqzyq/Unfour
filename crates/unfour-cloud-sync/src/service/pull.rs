@@ -1,15 +1,17 @@
 //! Validate and apply incremental pages without acknowledging unseen changes.
 //! Remote preparation, Core application, entity state and cursor commit atomically.
 
-use std::collections::HashSet;
+use sqlx::SqliteConnection;
+use std::collections::{HashMap, HashSet};
 
-use super::external_apply::merge_external_pages;
+use super::external_apply::{merge_external_pages, ExternalApplyCleanup};
 use super::{SyncService, MAX_REMOTE_PAGES};
 use crate::canonical::parse_remote_change_as;
+use crate::conflict_scope::{self, DeleteSet};
 use crate::remote_compatibility::{remote_change_disposition, RemoteEntityDisposition};
 use crate::{
-    ChangesPage, SyncAccountContext, SyncBinding, SyncEntityType, SyncError, SyncOperation,
-    SyncPhase, SyncRepository, TransportError, PROTOCOL_VERSION,
+    ChangesPage, RemoteEntityRecord, SyncAccountContext, SyncBinding, SyncEntityType, SyncError,
+    SyncOperation, SyncPhase, SyncRepository, TransportError, PROTOCOL_VERSION,
 };
 
 const PULL_PAGE_LIMIT: usize = 200;
@@ -123,18 +125,6 @@ impl SyncService {
             }
             let mut safe_pages = Vec::new();
             let mut safe_changes = Vec::new();
-            let ssh_task_aggregate_deletes = page
-                .changes
-                .iter()
-                .filter(|change| {
-                    matches!(
-                        remote_change_disposition(change),
-                        Ok(RemoteEntityDisposition::Apply(SyncEntityType::SshTask))
-                    )
-                })
-                .filter(|change| change.operation == SyncOperation::Delete)
-                .map(|change| change.entity_id.as_str())
-                .collect::<HashSet<_>>();
             for (change, disposition, is_latest) in received {
                 if !is_latest {
                     continue;
@@ -144,18 +134,25 @@ impl SyncService {
                     RemoteEntityDisposition::SkipUnknownEntity
                     | RemoteEntityDisposition::SkipUnsupportedPayload => continue,
                 };
-                let aggregate_delete_root = (entity_type == SyncEntityType::SshTaskStep
-                    && change.operation == SyncOperation::Delete)
-                    .then_some(change.parent_entity_id.as_deref())
-                    .flatten()
-                    .filter(|task_id| ssh_task_aggregate_deletes.contains(task_id))
-                    .map(|task_id| (SyncEntityType::SshTask, task_id));
-                if SyncRepository::prepare_remote_change_with_aggregate_root_on(
+                if change.operation == SyncOperation::Delete {
+                    // The root can be on any later page. Store the tombstone
+                    // with this cursor but defer its effects until the terminal
+                    // transaction can inspect the entire pending hierarchy.
+                    SyncRepository::acknowledge_echo_on(
+                        &mut tx,
+                        binding,
+                        change,
+                        entity_type,
+                        &now,
+                    )
+                    .await?;
+                    continue;
+                }
+                if SyncRepository::prepare_remote_change_on(
                     &mut tx,
                     binding,
                     change,
                     entity_type,
-                    aggregate_delete_root,
                     &now,
                 )
                 .await?
@@ -185,44 +182,66 @@ impl SyncService {
                 )
                 .await?;
             }
+            let terminal = page.next_cursor == page.current_cursor;
+            let replay = if terminal {
+                Some(
+                    self.reapply_retained_remote_on(&mut tx, binding, remote_records, &now)
+                        .await?,
+                )
+            } else {
+                None
+            };
             SyncRepository::advance_cursor_on(&mut tx, binding, page.next_cursor, &now).await?;
             tx.commit().await?;
             self.finish_external_cleanup(cleanup).await;
             cursor = page.next_cursor;
-            if page.next_cursor == page.current_cursor {
-                return self.reapply_retained_remote(binding).await;
+            if let Some(replay) = replay {
+                self.finish_external_cleanup(replay).await;
+                return Ok(());
             }
         }
         Err(SyncError::InvalidData)
     }
 
-    async fn reapply_retained_remote(&self, binding: &SyncBinding) -> Result<(), SyncError> {
-        let now = self.dependencies.clock.now().to_rfc3339();
-        let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
-        SyncRepository::assert_binding_generation_on(&mut tx, binding).await?;
-        // The terminal page already classified every retained envelope.
-        let records = SyncRepository::remote_entities_on(&mut tx, binding).await?;
-        if records
-            .iter()
-            .any(|record| record.compatibility_state == "deferred_compatibility")
-        {
-            SyncRepository::mark_binding_compatibility_waiting_on(&mut tx, binding, &now).await?;
-            tx.commit().await?;
-            return Err(SyncError::CompatibilityWaiting);
+    async fn reapply_retained_remote_on(
+        &self,
+        tx: &mut SqliteConnection,
+        binding: &SyncBinding,
+        records: Vec<RemoteEntityRecord>,
+        now: &str,
+    ) -> Result<ExternalApplyCleanup, SyncError> {
+        let mut pending = Vec::new();
+        let mut deletes = DeleteSet::default();
+        for record in &records {
+            if SyncRepository::entity_state_is_current_synced_on(tx, binding, record).await?
+                || SyncRepository::entity_state_version_on(
+                    tx,
+                    binding,
+                    &record.entity_type,
+                    &record.entity_id,
+                )
+                .await?
+                .is_some_and(|version| version > record.server_version)
+            {
+                continue;
+            }
+            let entity_type = SyncEntityType::parse(&record.entity_type)?;
+            if record.operation == "delete" {
+                deletes.insert(
+                    entity_type,
+                    &record.entity_id,
+                    record.parent_entity_id.as_deref(),
+                );
+            }
+            pending.push((record, entity_type));
         }
 
+        let mut delete_conflicts = HashMap::new();
         let mut blocked_parents = HashSet::new();
         let mut pages = Vec::new();
         let mut applied = Vec::new();
-        for record in records {
-            if SyncRepository::entity_state_is_current_synced_on(&mut tx, binding, &record).await? {
-                continue;
-            }
+        for (record, entity_type) in pending {
             let change = record.as_change(binding.last_pulled_cursor)?;
-            let entity_type = match remote_change_disposition(&change)? {
-                RemoteEntityDisposition::Apply(entity_type) => entity_type,
-                _ => return Err(SyncError::CompatibilityWaiting),
-            };
             if change.operation == SyncOperation::Upsert
                 && change
                     .parent_entity_id
@@ -232,24 +251,32 @@ impl SyncService {
                 blocked_parents.insert(change.entity_id.clone());
                 continue;
             }
-            if SyncRepository::entity_state_version_on(
-                &mut tx,
-                binding,
-                &record.entity_type,
-                &record.entity_id,
-            )
-            .await?
-            .is_some_and(|version| version > record.server_version)
-            {
-                continue;
+            let mut aggregate_conflict = false;
+            if change.operation == SyncOperation::Delete {
+                let root = deletes.root((entity_type, &record.entity_id))?;
+                aggregate_conflict = if let Some(&conflict) = delete_conflicts.get(&root) {
+                    conflict
+                } else {
+                    let conflict = conflict_scope::has_local_intent_on(
+                        tx,
+                        binding,
+                        root.0,
+                        root.1,
+                        SyncOperation::Delete,
+                    )
+                    .await?;
+                    delete_conflicts.insert(root, conflict);
+                    conflict
+                };
             }
             if !SyncRepository::prepare_remote_replay_on(
-                &mut tx,
+                tx,
                 binding,
                 &change,
                 record.operation_id.as_deref(),
                 entity_type,
-                &now,
+                aggregate_conflict,
+                now,
             )
             .await?
             {
@@ -267,24 +294,18 @@ impl SyncService {
             applied.push(record);
         }
         let cleanup = self
-            .apply_external_page_on(
-                &mut tx,
-                "pro.sync.remote_reapply",
-                merge_external_pages(pages),
-            )
+            .apply_external_page_on(tx, "pro.sync.remote_reapply", merge_external_pages(pages))
             .await?;
-        for record in &applied {
+        for record in applied {
             let Ok(entity_type) = crate::SyncEntityType::parse(&record.entity_type) else {
                 continue;
             };
             if !cleanup.materialized(entity_type.into(), &record.entity_id) {
                 continue;
             }
-            SyncRepository::record_replayed_remote_state_on(&mut tx, binding, record, &now).await?;
+            SyncRepository::record_replayed_remote_state_on(tx, binding, record, now).await?;
         }
-        tx.commit().await?;
-        self.finish_external_cleanup(cleanup).await;
-        Ok(())
+        Ok(cleanup)
     }
 }
 
