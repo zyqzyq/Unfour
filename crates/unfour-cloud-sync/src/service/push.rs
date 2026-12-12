@@ -21,7 +21,8 @@ impl SyncService {
     pub(super) async fn push_one_batch(
         &self,
         account: &SyncAccountContext,
-        binding: &SyncBinding,
+        binding: &mut SyncBinding,
+        confirmed_api_parents: &mut HashSet<String>,
     ) -> Result<bool, SyncError> {
         let candidates = self
             .repository
@@ -33,6 +34,18 @@ impl SyncService {
             .await?;
         if candidates.is_empty() {
             return Ok(false);
+        }
+        // A -> B may be acknowledged while a second move B -> C and a
+        // deletion of B are being queued. Pull the acknowledged parent before
+        // considering its deletion, then reselect against the current graph.
+        if candidates.iter().any(|row| {
+            row.operation == "delete"
+                && matches!(row.entity_type.as_str(), "apiCollection" | "apiFolder")
+                && confirmed_api_parents.contains(&row.entity_id)
+        }) {
+            *binding = self.pull_before_push(account, binding).await?;
+            confirmed_api_parents.clear();
+            return Ok(true);
         }
         let atomic_deletes = candidates.iter().all(|row| row.operation == "delete");
         let batch_len = candidates.len();
@@ -182,6 +195,15 @@ impl SyncService {
                         self.dependencies.clock.as_ref(),
                     )
                     .await?;
+                confirmed_api_parents.extend(
+                    entries
+                        .iter()
+                        .filter(|row| {
+                            row.operation == "upsert"
+                                && matches!(row.entity_type.as_str(), "apiFolder" | "apiRequest")
+                        })
+                        .filter_map(|row| row.parent_entity_id.clone()),
+                );
                 Ok(true)
             }
             Err(TransportError::Conflict(details)) => {

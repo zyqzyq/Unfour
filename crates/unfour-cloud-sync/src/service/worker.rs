@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use super::SyncService;
-use crate::{SyncAccountContext, SyncError};
+use crate::{SyncAccountContext, SyncBinding, SyncError};
 
 const LOCAL_DEBOUNCE: Duration = Duration::from_millis(500);
 const PERIODIC_PULL: Duration = Duration::from_secs(5 * 60);
@@ -340,6 +340,23 @@ impl SyncService {
         worker_result
     }
 
+    pub(super) async fn pull_before_push(
+        &self,
+        account: &SyncAccountContext,
+        binding: &SyncBinding,
+    ) -> Result<SyncBinding, SyncError> {
+        self.pull(account, binding).await?;
+        let binding = self
+            .repository
+            .binding(&account.account_id, &binding.local_workspace_id)
+            .await?
+            .ok_or(SyncError::NotFound)?;
+        if binding.state == "conflict" {
+            return Err(SyncError::Conflict);
+        }
+        Ok(binding)
+    }
+
     async fn sync_workspace_inner(
         &self,
         account: &SyncAccountContext,
@@ -410,15 +427,7 @@ impl SyncService {
         // replay intentionally precede local repair: an upgraded reader must
         // restore retained fields before any full replacement payload is
         // generated for the server.
-        self.pull(account, &binding).await?;
-        let mut binding = self
-            .repository
-            .binding(&account.account_id, workspace_id)
-            .await?
-            .ok_or(SyncError::NotFound)?;
-        if binding.state == "conflict" {
-            return Err(SyncError::Conflict);
-        }
+        let mut binding = self.pull_before_push(account, &binding).await?;
         // Normal first sync is registry-driven initial upload. This generic
         // pass is only an idempotent repair for missing state/outbox caused by
         // abnormal local history or a mutation hook gap.
@@ -469,7 +478,11 @@ impl SyncService {
             }
         }
         let mut pushed = false;
-        while self.push_one_batch(account, &binding).await? {
+        let mut confirmed_api_parents = HashSet::new();
+        while self
+            .push_one_batch(account, &mut binding, &mut confirmed_api_parents)
+            .await?
+        {
             pushed = true;
         }
         binding = self

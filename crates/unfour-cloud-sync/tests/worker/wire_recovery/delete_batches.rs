@@ -87,12 +87,20 @@ async fn reviewed_delete_applies_to_the_same_api_objects_after_a_local_move() {
 
 #[tokio::test]
 async fn api_move_protects_a_retained_child_and_updates_a_following_delete() {
-    api_move(false, false).await;
-    api_move(true, false).await;
-    api_move(true, true).await;
+    api_move(AfterMove::DeleteOldParent).await;
+    api_move(AfterMove::DeleteRequest).await;
+    api_move(AfterMove::DeleteRequestLostResponse).await;
+    api_move(AfterMove::MoveAgainAndDeleteIntermediate).await;
 }
 
-async fn api_move(delete_in_flight: bool, lose_response: bool) {
+enum AfterMove {
+    DeleteOldParent,
+    DeleteRequest,
+    DeleteRequestLostResponse,
+    MoveAgainAndDeleteIntermediate,
+}
+
+async fn api_move(after_move: AfterMove) {
     let db = database().await;
     let (wire, service, bus) = boot(db).await;
     let ws = bus
@@ -128,12 +136,12 @@ async fn api_move(delete_in_flight: bool, lose_response: bool) {
     bus.api_request_move(
         ws.clone(),
         request.clone(),
-        Some(collection),
+        Some(collection.clone()),
         Some(new.clone()),
     )
     .await
     .unwrap();
-    if !delete_in_flight {
+    if matches!(after_move, AfterMove::DeleteOldParent) {
         bus.api_collection_folder_delete(ws.clone(), old.clone())
             .await
             .unwrap();
@@ -147,6 +155,7 @@ async fn api_move(delete_in_flight: bool, lose_response: bool) {
 
     let barrier = Arc::new(Barrier::new(2));
     *wire.push_barrier.lock().unwrap() = Some(barrier.clone());
+    let lose_response = matches!(after_move, AfterMove::DeleteRequestLostResponse);
     if lose_response {
         wire.fail_on_push_number.store(1, Ordering::SeqCst);
     }
@@ -158,6 +167,36 @@ async fn api_move(delete_in_flight: bool, lose_response: bool) {
     tokio::time::timeout(Duration::from_secs(5), barrier.wait())
         .await
         .unwrap();
+    if matches!(after_move, AfterMove::MoveAgainAndDeleteIntermediate) {
+        // A -> B is still in flight. Move the request up to the collection
+        // and delete B. The retained remote envelope still points at A.
+        bus.api_request_move(ws.clone(), request.clone(), Some(collection.clone()), None)
+            .await
+            .unwrap();
+        bus.api_collection_folder_delete(ws.clone(), new.clone())
+            .await
+            .unwrap();
+        let pulling = Arc::new(Barrier::new(2));
+        *wire.changes_barrier.lock().unwrap() = Some(pulling.clone());
+        barrier.wait().await;
+        tokio::time::timeout(Duration::from_secs(5), pulling.wait())
+            .await
+            .unwrap();
+        let confirmed = drain(&wire);
+        assert_eq!(confirmed.len(), 1);
+        assert_eq!(confirmed[0].parent_entity_id.as_ref(), Some(&new));
+        relay(&wire, cursor, confirmed);
+        pulling.wait().await;
+        worker.await.unwrap().unwrap();
+        let sent = drain(&wire);
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0].entity_id, request);
+        assert_eq!(sent[0].parent_entity_id.as_ref(), Some(&collection));
+        assert_eq!(sent[0].base_version, 2);
+        assert_eq!(sent[1].entity_id, new);
+        assert_eq!(sent[1].operation, SyncOperation::Delete);
+        return;
+    }
     bus.delete_api_request(ws.clone(), request.clone())
         .await
         .unwrap();
