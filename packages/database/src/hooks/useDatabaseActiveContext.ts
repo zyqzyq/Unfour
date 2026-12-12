@@ -63,7 +63,7 @@ export function useDatabaseActiveContext({
       ? databaseTableTreeId(selectedConnectionId, selectedTable)
       : null,
     structureEnabled: Boolean(
-      active && activeTableTab && activeTableTab.segment === "structure" &&
+      active && activeTableTab && !activeTableTab.detachedDriver && activeTableTab.segment === "structure" &&
         canLoadDatabaseSchema(connectionStates[activeTableTab.connectionId]?.status),
     ),
     toolbarConnection,

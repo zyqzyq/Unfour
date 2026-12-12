@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseConnection, DatabaseTable } from "@unfour/command-client";
 import { DatabaseWorkspace } from "./DatabaseWorkspace";
-import type { DatabaseWorkspaceTab } from "../model/types";
+import type { DatabaseQueryWorkspaceTab, DatabaseTableWorkspaceTab, DatabaseWorkspaceTab } from "../model/types";
 
 afterEach(cleanup);
 
@@ -36,7 +36,7 @@ const table: DatabaseTable = {
   columns: [],
 };
 
-const tabs: DatabaseWorkspaceTab[] = [
+const tabs: [DatabaseQueryWorkspaceTab, DatabaseTableWorkspaceTab] = [
   {
     activeResultIndex: 0,
     catalog: null,

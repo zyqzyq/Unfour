@@ -320,6 +320,7 @@ async fn query_and_mutate(service: &DatabaseService, workspace: &str, connection
         }
     }
     let cell = |column: &str, value: &str| DatabaseCellValue {
+        sqlite_type: None,
         column: column.into(),
         value: Some(value.into()),
         mode: Default::default(),

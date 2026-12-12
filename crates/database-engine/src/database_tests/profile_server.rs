@@ -123,6 +123,11 @@ async fn serve(
                 if answer_read_only_control(&mut stream, &query, &transaction_read_only).await? {
                     continue;
                 }
+                if query.trim().eq_ignore_ascii_case("BEGIN") {
+                    send(&mut stream, b'C', b"BEGIN\0").await?;
+                    send(&mut stream, b'Z', b"T").await?;
+                    continue;
+                }
                 if query.starts_with("SET search_path") {
                     send(&mut stream, b'C', b"SET\0").await?;
                 } else if query.starts_with("UPDATE ") {

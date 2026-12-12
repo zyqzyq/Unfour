@@ -14,6 +14,20 @@ use unfour_core::{
 
 use super::trace_command;
 
+// Legacy desktop calls may omit the displayed target on reads or preflight.
+// A confirmation must carry the original target through to the engine.
+fn require_confirmation_target(
+    confirmed: bool,
+    target: Option<&DatabaseConnectionVersion>,
+) -> AppResult<()> {
+    if confirmed && target.is_none() {
+        return Err(unfour_core::AppError::Validation(
+            "SSH_TUNNEL_ROUTE_CHANGED".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn database_script_execute(
     input: unfour_core::models::DatabaseScriptInput,
@@ -21,6 +35,10 @@ pub async fn database_script_execute(
     expected_connection: Option<DatabaseConnectionVersion>,
     state: State<'_, AppState>,
 ) -> AppResult<unfour_core::models::DatabaseScriptResult> {
+    require_confirmation_target(
+        input.query.confirm_mutation == Some(true),
+        expected_connection.as_ref(),
+    )?;
     trace_command(
         "database_script_execute",
         state
@@ -150,6 +168,10 @@ pub async fn database_query_execute(
     expected_connection: Option<DatabaseConnectionVersion>,
     state: State<'_, AppState>,
 ) -> AppResult<DatabaseQueryResult> {
+    require_confirmation_target(
+        input.confirm_mutation == Some(true),
+        expected_connection.as_ref(),
+    )?;
     trace_command(
         "database_query_execute",
         state
@@ -266,9 +288,23 @@ pub async fn database_row_mutate(
     expected_connection: Option<DatabaseConnectionVersion>,
     state: State<'_, AppState>,
 ) -> AppResult<DatabaseRowMutationResult> {
+    require_confirmation_target(input.confirm_mutation, expected_connection.as_ref())?;
     state
         .command_bus
         .with_database_route(temporary_handle.as_deref(), expected_connection)
         .mutate_database_row(input)
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_confirmation_requires_a_displayed_target() {
+        assert!(require_confirmation_target(false, None).is_ok());
+        assert!(require_confirmation_target(true, None).is_err());
+        let stamp = serde_json::from_value(serde_json::json!({ "revision": 1 })).unwrap();
+        assert!(require_confirmation_target(true, Some(&stamp)).is_ok());
+    }
 }

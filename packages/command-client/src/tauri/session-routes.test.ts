@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { call } from "./invoke";
-import { databaseActionContext, listDatabaseConnections, saveDatabaseConnection, executeDatabaseQuery, testDatabaseConnectionInput } from "./database";
+import { databaseActionContext, listDatabaseConnections, saveDatabaseConnection, executeDatabaseQuery, executeDatabaseScript, mutateDatabaseRow, testDatabaseConnectionInput } from "./database";
 import { saveRedisConnection, inspectRedisKey } from "./redis";
 import { saveSshConnection, connectSshSession, testSshConnection, runSshTask } from "./ssh";
 import { cancelTemporarySsh, listTemporaryRouteHandles, listTemporaryRoutes, temporaryRouteOptions, temporarySshLabel } from "./temporary-ssh";
@@ -73,6 +73,24 @@ it("pins the SQL target displayed for a query, across another window's saved-rou
   vi.mocked(call).mockResolvedValueOnce([{ ...before, sshConnectionId: "b" }]);
   await listDatabaseConnections(before.workspaceId);
   expect(() => executeDatabaseQuery(input)).toThrow();
+});
+
+it("invalidates both pending SQL and row edits after a local-only SQLite file change", async () => {
+  const before = { id: "local-db", workspaceId: "local-ws", driver: "sqlite", revision: 1, sqlitePath: "a.sqlite" } as DatabaseConnection;
+  vi.mocked(call).mockResolvedValueOnce([before]).mockResolvedValueOnce([{ ...before, sqlitePath: "b.sqlite" }]);
+  await listDatabaseConnections(before.workspaceId);
+  const displayed = databaseActionContext(before.workspaceId, before.id, before);
+  expect(displayed.expectedConnection?.sqlitePath).toBe("a.sqlite");
+  await listDatabaseConnections(before.workspaceId);
+  const next = databaseActionContext(before.workspaceId, before.id);
+  expect(next.expectedConnection?.sqlitePath).toBe("b.sqlite");
+  expect(next.routeVersion).not.toBe(displayed.routeVersion);
+  const input = { workspaceId: before.workspaceId, connectionId: before.id, confirmMutation: true, ...displayed };
+  expect(() => executeDatabaseScript({ ...input, runId: "old-run", sql: "UPDATE tasks SET state='done'" })).toThrow();
+  expect(() => mutateDatabaseRow({ ...input, tableName: "tasks", operation: "update" })).toThrow();
+  expect(() => executeDatabaseScript({ ...input, expectedConnection: undefined, routeVersion: undefined,
+    runId: "unstamped", sql: "UPDATE tasks SET state='done'" })).toThrow();
+  expect(call).toHaveBeenCalledTimes(2);
 });
 
 it("a late Redis save cannot restore a password after the source disappears in another window", async () => {

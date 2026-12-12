@@ -73,6 +73,10 @@ function indexedPendingValue(
   return cell.value ?? "";
 }
 
+function editableRow(editing: TableEditing, row: DataRow) {
+  return Boolean(row.pendingRowKey) || (editing.canEditRow?.(row) ?? editing.canUpdateDelete);
+}
+
 export function TableDataGrid({
   columns,
   editing,
@@ -277,7 +281,7 @@ export function TableDataGrid({
           </IconButton>
           {editing ? (
             <IconButton
-              disabled={(!editing.canUpdateDelete && !row.pendingRowKey) || editing.pending || deleted}
+              disabled={!editableRow(editing, row) || editing.pending || deleted}
               label={t("database.editing.deleteRow")}
               onClick={() => editing.onDeleteRow(row, rowKey)}
               size="compact"
@@ -355,7 +359,7 @@ export function TableDataGrid({
             ].join(" ")}
             onDoubleClick={
               editing &&
-              (editing.canUpdateDelete || Boolean(row.pendingRowKey)) &&
+              editableRow(editing, row) &&
               !columns?.find((candidate) => candidate.name === column.name)?.generated &&
               !editing.pending &&
               !deleted
@@ -367,7 +371,7 @@ export function TableDataGrid({
                 : undefined
             }
             title={
-              editing && (editing.canUpdateDelete || row.pendingRowKey)
+              editing && editableRow(editing, row)
                 ? t("database.editing.editHint")
                 : (value === null ? "NULL" : truncateText(value, MAX_CELL_TITLE_LENGTH))
             }

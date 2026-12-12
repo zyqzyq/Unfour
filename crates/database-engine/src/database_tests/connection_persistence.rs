@@ -10,6 +10,11 @@ async fn local_and_external_writes_keep_distinct_revision_and_credential_policie
     let (service, workspace) = service_with_workspace().await;
     let mut input = mysql_input(&workspace, None);
     let saved = service.save_connection(input.clone()).await.unwrap();
+    let legacy: DatabaseConnectionVersion = serde_json::from_value(serde_json::json!({
+        "revision": saved.revision, "sshConnectionId": null, "sshRevision": null
+    }))
+    .unwrap();
+    assert!(legacy.matches(&saved));
     input.id = Some(saved.id.clone());
     input.credential_ref = Some(format!("test:{workspace}:database:rotated"));
     let local = CommandContext::local("database.connection.save");
@@ -23,6 +28,7 @@ async fn local_and_external_writes_keep_distinct_revision_and_credential_policie
     assert_eq!(outcome.value.updated_at, saved.updated_at);
     assert_eq!(outcome.value.sync_status, saved.sync_status);
     assert_eq!(outcome.value.credential_ref, input.credential_ref);
+    assert!(!legacy.matches(&outcome.value));
     tx.commit().await.unwrap();
 
     input.name = "Changed locally".into();

@@ -109,7 +109,7 @@ describe("table row editing", () => {
       rowKeyOverride: "new:draft-1",
     });
     expect(edited[0].values).toEqual([databaseValue("name", "Lin Chen")]);
-    expect(stageRowDelete(edited, result, [null, "Lin Chen", null], [], "new:draft-1")).toEqual([]);
+    expect(stageRowDelete(edited, result, [null, "Lin Chen", null], [], { rowKeyOverride: "new:draft-1" })).toEqual([]);
   });
 
   it("renders escaped SQL previews and driver-specific default inserts", () => {

@@ -12,6 +12,7 @@ import type {
 export type TableEditing = {
   canInsert: boolean;
   canUpdateDelete: boolean;
+  canEditRow?: (row: Array<string | null>) => boolean;
   pending: boolean;
   pendingChanges: PendingTableChange[];
   previewSql: string;
@@ -39,6 +40,7 @@ export type PendingTableChange = {
 };
 
 export type DatabaseTableViewState = {
+  sqlitePrimaryKeys?: (DatabaseCellValue[] | null)[];
   totalRowsExact?: boolean;
   hasMore?: boolean;
   pageIndex: number;
@@ -157,6 +159,8 @@ export type DatabaseQueryWorkspaceTab = {
 };
 
 export type DatabaseTableWorkspaceTab = {
+  sourceDriver?: DatabaseConnection["driver"];
+  detachedDriver?: DatabaseConnection["driver"];
   expectedConnection?: DatabaseConnectionStamp;
   routeVersion?: number;
   connectionId: string;

@@ -239,6 +239,8 @@ async fn stale_window_cannot_confirm_sql_or_apply_table_edits_after_route_change
         revision: direct.revision,
         ssh_connection_id: direct.ssh_connection_id.clone(),
         ssh_revision: direct.ssh_revision,
+        sqlite_path: direct.sqlite_path.clone(),
+        credential_ref: direct.credential_ref.clone(),
     };
     let stale_window = f.bus.with_database_route(None, Some(viewed));
     let routed = f

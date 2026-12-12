@@ -72,12 +72,14 @@ export function useDatabaseTableBrowse({
       }
       databaseTabs.updateTableTab(request.tabId, {
         routeVersion: request.routeVersion,
+        sourceDriver: connections.find((item) => item.id === request.connectionId)?.driver,
         expectedConnection: request.expectedConnection,
         error: null,
         loading: false,
         queryResult: browse.result,
         segment: "data",
         tableView: {
+          sqlitePrimaryKeys: browse.sqlitePrimaryKeys,
           pageIndex: Math.floor(browse.offset / Math.max(1, browse.limit)),
           pageSize: browse.limit,
           readOnly: browse.readOnly,
@@ -107,6 +109,10 @@ export function useDatabaseTableBrowse({
     const connection = connections.find((item) => item.id === connectionId);
     if (!connection) return;
     const existingTab = databaseTabs.tabs.find((tab) => tab.id === databaseTableTabId(connectionId, table));
+    if (existingTab?.kind === "table" && existingTab.detachedDriver) {
+      databaseTabs.setActiveTabId(existingTab.id);
+      return;
+    }
     const effectiveQuery =
       query ?? (existingTab?.kind === "table" ? existingTab.tableQuery : { ...emptyTableQuery });
     const tabId = databaseTabs.openTableTab(connectionId, table, "data", true);

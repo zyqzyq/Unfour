@@ -164,6 +164,13 @@ fn validate_mutation(
                 "primary key columns do not match the table primary key".to_string(),
             ));
         }
+        if input
+            .primary_key
+            .iter()
+            .any(|cell| cell.mode != DatabaseCellValueMode::Value || cell.value.is_none())
+        {
+            return Err(AppError::Validation("a row key cannot contain NULL".into()));
+        }
     }
     Ok(())
 }
@@ -231,8 +238,71 @@ async fn execute_sqlite_mutation(
     build_sqlite_query(&mut query, dialect, schema, table, operation, input)?;
     let built = query.build();
     let sql = built.sql().to_string();
-    let result = built.execute(pool).await?;
-    finish_result(result.rows_affected(), sql)
+    let mut transaction = pool.begin().await?;
+    let result = built.execute(&mut *transaction).await?;
+    let outcome = finish_result(result.rows_affected(), sql)?;
+    transaction.commit().await?;
+    Ok(outcome)
+}
+
+fn push_sqlite_predicates(
+    query: &mut QueryBuilder<'_, Sqlite>,
+    dialect: SqlDialect,
+    input: &DatabaseRowMutationInput,
+) -> AppResult<()> {
+    use unfour_core::models::SqliteKeyType;
+    let invalid =
+        || AppError::Validation("reload the table to obtain a typed SQLite row key".into());
+    query.push(" WHERE ");
+    for (index, cell) in input.primary_key.iter().enumerate() {
+        if index != 0 {
+            query.push(" AND ");
+        }
+        let column = dialect.quote_ident(&cell.column);
+        let key = cell.value.as_deref().ok_or_else(invalid)?;
+        // Preserve values outside JS's safe integer range. A type check also
+        // prevents a changed affinity or a replacement row from matching.
+        query.push(&column).push(" IS ");
+        let kind = match cell.sqlite_type.ok_or_else(invalid)? {
+            SqliteKeyType::Integer => {
+                query.push_bind(key.parse::<i64>().map_err(|_| invalid())?);
+                "integer"
+            }
+            SqliteKeyType::Real => {
+                let number = key.parse::<f64>().map_err(|_| invalid())?;
+                if !number.is_finite() {
+                    return Err(invalid());
+                }
+                query.push_bind(number);
+                "real"
+            }
+            SqliteKeyType::Text => {
+                query.push_bind(key.to_owned()).push(" COLLATE BINARY");
+                "text"
+            }
+        };
+        query
+            .push(" AND typeof(")
+            .push(column)
+            .push(") = ")
+            .push_bind(kind);
+    }
+    for cell in &input.original_values {
+        // The typed key already checks the original value exactly.
+        if input
+            .primary_key
+            .iter()
+            .any(|key| key.column == cell.column)
+        {
+            continue;
+        }
+        query
+            .push(" AND ")
+            .push(dialect.quote_ident(&cell.column))
+            .push(" IS ")
+            .push_bind(value(cell));
+    }
+    Ok(())
 }
 
 fn build_sqlite_query<'a>(
@@ -257,31 +327,11 @@ fn build_sqlite_query<'a>(
                     .push_unseparated(" = ");
                 separated.push_bind_unseparated(value(cell));
             }
-            push_predicates(
-                query,
-                dialect,
-                &input.primary_key,
-                &input.original_values,
-                " IS ",
-                |query, cell| {
-                    query.push_bind(value(cell));
-                },
-            );
-            Ok(())
+            push_sqlite_predicates(query, dialect, input)
         }
         "delete" => {
             query.push("DELETE FROM ").push(qualified);
-            push_predicates(
-                query,
-                dialect,
-                &input.primary_key,
-                &input.original_values,
-                " IS ",
-                |query, cell| {
-                    query.push_bind(value(cell));
-                },
-            );
-            Ok(())
+            push_sqlite_predicates(query, dialect, input)
         }
         _ => unreachable!(),
     }
@@ -345,8 +395,11 @@ async fn execute_mysql_mutation(
     }
     let built = query.build();
     let sql = built.sql().to_string();
-    let result = built.execute(pool).await?;
-    finish_result(result.rows_affected(), sql)
+    let mut transaction = pool.begin().await?;
+    let result = built.execute(&mut *transaction).await?;
+    let outcome = finish_result(result.rows_affected(), sql)?;
+    transaction.commit().await?;
+    Ok(outcome)
 }
 
 async fn execute_postgres_mutation(
@@ -414,8 +467,11 @@ async fn execute_postgres_mutation(
     }
     let built = query.build();
     let sql = built.sql().to_string();
-    let result = built.execute(pool).await?;
-    finish_result(result.rows_affected(), sql)
+    let mut transaction = pool.begin().await?;
+    let result = built.execute(&mut *transaction).await?;
+    let outcome = finish_result(result.rows_affected(), sql)?;
+    transaction.commit().await?;
+    Ok(outcome)
 }
 
 fn build_insert<'a, DB, F>(

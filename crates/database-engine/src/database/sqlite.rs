@@ -195,6 +195,44 @@ pub(super) fn sqlite_result_columns(row: &sqlx::sqlite::SqliteRow) -> Vec<Databa
         .collect()
 }
 
+pub(super) fn sqlite_primary_key(
+    row: &sqlx::sqlite::SqliteRow,
+    columns: &[&str],
+) -> Option<Vec<DatabaseCellValue>> {
+    use unfour_core::models::SqliteKeyType;
+    columns
+        .iter()
+        .map(|&column| {
+            let raw = row.try_get_raw(column).ok()?;
+            if raw.is_null() {
+                return None;
+            }
+            let (kind, value) = match raw.type_info().name() {
+                "INTEGER" => (
+                    SqliteKeyType::Integer,
+                    row.try_get::<i64, _>(column).ok()?.to_string(),
+                ),
+                "REAL" => {
+                    let number = row.try_get::<f64, _>(column).ok()?;
+                    if !number.is_finite() {
+                        return None;
+                    }
+                    (SqliteKeyType::Real, number.to_string())
+                }
+                "TEXT" => (SqliteKeyType::Text, row.try_get::<String, _>(column).ok()?),
+                // Never send a lossy BLOB placeholder back as a key.
+                _ => return None,
+            };
+            Some(DatabaseCellValue {
+                column: column.to_owned(),
+                mode: Default::default(),
+                sqlite_type: Some(kind),
+                value: Some(value),
+            })
+        })
+        .collect()
+}
+
 pub(super) fn sqlite_row_values(row: &sqlx::sqlite::SqliteRow) -> AppResult<Vec<Option<String>>> {
     (0..row.columns().len())
         .map(|index| {

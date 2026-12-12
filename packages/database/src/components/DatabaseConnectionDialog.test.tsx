@@ -34,7 +34,7 @@ it("makes saved and live SSH sources selectable for a network database", async (
 
 it("prevents editing and closing while a connection save is pending", () => {
   const close = vi.fn();
-  render(<DatabaseConnectionEditor {...draftActions} canTest savePending testPending={false} onClose={close}
+  render(<DatabaseConnectionEditor {...draftActions} canTest error={null} savePending testPending={false} onClose={close}
     form={{ workspaceId: "ws", name: "Database", driver: "sqlite" }} password=""
     onPasswordChange={vi.fn()} onSubmit={vi.fn()} onTest={vi.fn()} onUpdate={vi.fn()} />);
   expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();

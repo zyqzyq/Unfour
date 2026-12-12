@@ -62,6 +62,15 @@ MySQL uses `START TRANSACTION READ ONLY`, and SQLite uses `PRAGMA query_only`.
 Product detection does not establish that constraint. The existing three
 families retain their supported feature baseline.
 
+For a saved read-only connection the desktop script runner checks the entire
+batch before opening a connection, then establishes and verifies the native
+constraint on the single checkout used by every statement. A failed check
+prevents execution. The runner releases the constraint after the batch and
+discards the checkout even on failure. Writable scripts retain their own
+transaction boundaries. The separate MCP single-query flag applies only to
+single queries. Native read-only transactions cannot prevent effects through
+external functions or other connections, so database roles still matter.
+
 ## Dependency boundaries
 
 | Concern | Dependency and owner |
@@ -125,6 +134,31 @@ require their own evidence.
 
 ## Execution context and exports
 
+The desktop captures the displayed connection revision, saved SSH route,
+SQLite path and credential reference for script confirmation and row edits.
+These additional device-local fields stay in desktop command arguments and
+do not enter synchronization records. The desktop also tracks its temporary
+route locally. A confirmed desktop write without a displayed target is
+rejected. An older stamp cannot authorize a connection with a populated
+device field it omitted. Replacing a file in place at the same path is
+outside this configuration check.
+
+Changing the display name preserves table edits when the execution target
+can be verified as unchanged. A changed target invalidates pending SQL
+confirmation. Dirty table drafts remain available as copyable SQL until the
+user closes them. They cannot be submitted to the replacement target.
+
+SQLite browse results include typed primary keys aligned with the displayed
+rows. INTEGER and REAL values travel as strings with their storage class and
+are bound as numbers in Rust. This preserves 64-bit integers and distinguishes
+integer and text keys that display identically. A null entry in the key list
+marks a row with a NULL, binary or unsupported key. Such rows cannot be
+edited or deleted in the grid. Updates and deletes require typed SQLite
+keys, so older untyped drafts must be reloaded. Every row mutation checks
+the affected count inside its own transaction before commit. Rollback requires
+transactional storage, and applying several staged rows still commits each
+successful row separately.
+
 Query tabs, Saved SQL and query history retain the connection and optional
 catalog/schema. The [SQL context migration](../../crates/local-storage/migrations/20260927000000_core_sql_execution_context.sql)
 backfills the catalog of an existing Saved SQL or history row only when its
@@ -143,7 +177,12 @@ script. MySQL queries can still use qualified names in other databases.
 
 Desktop and MCP share the engine's staged single-table export. Rows stream into a
 temporary file beside the destination and replace the destination only on successful
-completion. MCP chooses the path under its managed exports directory. Repeatable
+completion. A complete SQLite structure-and-data SQL export reads rows and
+the table's AUTOINCREMENT high-water mark from one snapshot and restores the
+mark even when the table is empty. Filters, a row limit, a column subset or
+exporting only structure or data omit the sequence. The export covers one
+table and does not provide a database-wide backup. MCP chooses the path
+under its managed exports directory. Repeatable
 checks and the boundaries of live restore evidence are in the
 [Database and MCP baseline](../testing/integration/database-and-mcp.md).
 

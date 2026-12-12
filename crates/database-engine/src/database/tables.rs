@@ -39,15 +39,11 @@ impl DatabaseService {
                     let offset = input.offset.unwrap_or(0);
                     let fetch_limit = if include_total { limit } else { limit + 1 };
 
-                    let column_names = if needs_columns {
-                        sqlite_columns(&pool, table_name)
-                            .await?
-                            .into_iter()
-                            .map(|column| column.name)
-                            .collect::<Vec<_>>()
-                    } else {
-                        Vec::new()
-                    };
+                    let metadata = sqlite_columns(&pool, table_name).await?;
+                    let column_names = metadata
+                        .iter()
+                        .map(|column| column.name.clone())
+                        .collect::<Vec<_>>();
                     let order_sql =
                         order_by_clause(order_by, descending, &column_names, quote_identifier)?;
                     let active_filter = filter.as_ref().filter(|_| !column_names.is_empty());
@@ -97,9 +93,25 @@ impl DatabaseService {
                         .map(sqlite_row_values)
                         .collect::<AppResult<Vec<_>>>()?;
 
-                    Ok(browse_result(
+                    let mut browse = browse_result(
                         table_name, sql, limit, offset, total_rows, columns, values, started,
-                    ))
+                    );
+                    // Use the storage class of each row, not the declared type
+                    // or the first row's type. Exclude the look-ahead row.
+                    let key_names = metadata
+                        .iter()
+                        .filter(|c| c.primary_key)
+                        .map(|c| c.name.as_str())
+                        .collect::<Vec<_>>();
+                    if !key_names.is_empty() {
+                        browse.sqlite_primary_keys = Some(
+                            rows.iter()
+                                .take(browse.result.rows.len())
+                                .map(|row| sqlite_primary_key(row, &key_names))
+                                .collect(),
+                        );
+                    }
+                    Ok(browse)
                 }
                 "postgres" => {
                     let effective =

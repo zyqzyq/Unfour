@@ -441,17 +441,20 @@ async fn sqlite_row_mutation_inserts_updates_and_deletes_by_primary_key() {
             operation: "insert".to_string(),
             values: vec![
                 DatabaseCellValue {
+                    sqlite_type: None,
                     column: "id".to_string(),
                     mode: DatabaseCellValueMode::Value,
                     value: Some("99".to_string()),
                 },
                 DatabaseCellValue {
+                    sqlite_type: None,
                     column: "service".to_string(),
                     mode: DatabaseCellValueMode::Value,
                     // Embedded quote must be escaped, not break the statement.
                     value: Some("ai'gent".to_string()),
                 },
                 DatabaseCellValue {
+                    sqlite_type: None,
                     column: "version".to_string(),
                     mode: DatabaseCellValueMode::Value,
                     value: Some("9.9.9".to_string()),
@@ -474,11 +477,13 @@ async fn sqlite_row_mutation_inserts_updates_and_deletes_by_primary_key() {
             table_name: "deploys".to_string(),
             operation: "update".to_string(),
             values: vec![DatabaseCellValue {
+                sqlite_type: None,
                 column: "version".to_string(),
                 mode: DatabaseCellValueMode::Value,
                 value: Some("10.0.0".to_string()),
             }],
             primary_key: vec![DatabaseCellValue {
+                sqlite_type: Some(unfour_core::models::SqliteKeyType::Integer),
                 column: "id".to_string(),
                 mode: DatabaseCellValueMode::Value,
                 value: Some("99".to_string()),
@@ -500,6 +505,7 @@ async fn sqlite_row_mutation_inserts_updates_and_deletes_by_primary_key() {
             table_name: "deploys".to_string(),
             operation: "update".to_string(),
             values: vec![DatabaseCellValue {
+                sqlite_type: None,
                 column: "version".to_string(),
                 mode: DatabaseCellValueMode::Value,
                 value: Some("0".to_string()),
@@ -521,6 +527,7 @@ async fn sqlite_row_mutation_inserts_updates_and_deletes_by_primary_key() {
             operation: "delete".to_string(),
             values: vec![],
             primary_key: vec![DatabaseCellValue {
+                sqlite_type: Some(unfour_core::models::SqliteKeyType::Integer),
                 column: "id".to_string(),
                 mode: DatabaseCellValueMode::Value,
                 value: Some("99".to_string()),
@@ -555,6 +562,8 @@ async fn sqlite_row_mutation_requires_confirmation_validates_metadata_and_detect
         .expect("save connection");
 
     let cell = |column: &str, mode: DatabaseCellValueMode, value: Option<&str>| DatabaseCellValue {
+        sqlite_type: (column == "id" && mode == DatabaseCellValueMode::Value)
+            .then_some(unfour_core::models::SqliteKeyType::Integer),
         column: column.to_string(),
         mode,
         value: value.map(str::to_string),

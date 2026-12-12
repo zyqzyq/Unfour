@@ -145,10 +145,17 @@ impl DatabaseService {
             }
         }
         let timeout = resolve_timeout(input.query.timeout_ms);
-        let mut conn =
-            tokio::time::timeout(timeout, self.script_connection(&connection, &input.query))
-                .await
-                .map_err(|_| AppError::Timeout("database connection setup timed out".into()))??;
+        let mut conn = tokio::time::timeout(timeout, async {
+            let mut conn = self.script_connection(&connection, &input.query).await?;
+            // Keep the native constraint on the same checkout for the full batch.
+            // The separate per-query MCP flag does not change script semantics.
+            if connection.read_only {
+                conn.establish_read_only().await?;
+            }
+            Ok::<_, AppError>(conn)
+        })
+        .await
+        .map_err(|_| AppError::Timeout("database connection setup timed out".into()))??;
         if input.explain {
             require_capability(conn.profile.capabilities.explain, "explain")?;
         }
@@ -210,6 +217,13 @@ impl DatabaseService {
             }
         }
         output.stopped = stopped.load(Ordering::SeqCst);
+        if connection.read_only {
+            // Preserve the statement's own error even if cleanup also fails.
+            let released = tokio::time::timeout(timeout, conn.release_read_only()).await;
+            if !output.statements.iter().any(|s| s.status == "failed") {
+                released.map_err(|_| AppError::Timeout("read-only cleanup timed out".into()))??;
+            }
+        }
         // close_on_drop also discards failed/timed-out connections and rolls
         // back open transactions. No transaction/session survives this batch.
         Ok(output)

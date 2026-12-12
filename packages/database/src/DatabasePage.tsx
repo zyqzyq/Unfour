@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { connectionTemporaryHandle, databaseActionContext, databaseConnectionStamp, type DatabaseTable } from "@unfour/command-client";
+import { connectionTemporaryHandle, databaseActionContext, databaseConnectionStamp, type DatabaseConnection, type DatabaseTable } from "@unfour/command-client";
 import { useWorkspaceStore } from "@unfour/workspace-core";
 import {
   ConfirmDialog,
@@ -21,7 +21,7 @@ import { useSavedSql } from "./hooks/useSavedSql";
 import { useTableStructure } from "./hooks/useTableStructure";
 import { useDatabaseQueryContext, useDatabaseTabSelection } from "./hooks/useDatabaseTabSynchronization";
 import { EMPTY_CONNECTION_STATES, useDatabaseConnectionStore } from "./model/database-connection-state";
-import { emptyDatabaseConnectionForm } from "./model/database-credentials";
+import { databaseExecutionTarget, emptyDatabaseConnectionForm } from "./model/database-credentials";
 import type { DatabaseConnectionSessionState } from "./model/types";
 import { useDatabaseConnectionForm } from "./hooks/useDatabaseConnectionForm";
 import type { DatabasePageProps } from "./model/database-page";
@@ -31,6 +31,7 @@ import { useDatabaseTreeController, useDatabaseTreeRootLoading, useDatabaseTreeS
 import { useRedisWorkspace } from "./redis/useRedisWorkspace";
 
 const DEFAULT_PREVIEW_PAGE_SIZE = 100;
+type DisplayedDefinition = { stamp: string; target: string | null; driver: DatabaseConnection["driver"] };
 
 export function DatabasePage({
   active = true,
@@ -143,7 +144,7 @@ export function DatabasePage({
   });
   useDatabaseQueryContext(activeTab, tree.treeModel, context.activeQueryConnection?.driver === "sqlite" ? null : context.activeQueryConnection?.database, databaseTabs.updateQueryTab);
 
-  function resetRouteViews(id: string) {
+  function resetRouteViews(id: string, previous?: DisplayedDefinition, renamed?: DatabaseConnection) {
     for (const family of ["database-schema", "database-catalogs", "database-table-structure"]) {
       queryClient.removeQueries({ queryKey: [family, workspaceId, id] });
     }
@@ -152,21 +153,46 @@ export function DatabasePage({
     tree.setTreeErrors((old) => Object.fromEntries(Object.entries(old).filter(([key]) => key !== "names::" + id && !key.startsWith(id + "::"))));
     for (const tab of databaseTabs.tabs) {
       if (tab.connectionId !== id) continue;
-      if (tab.kind === "table") databaseTabs.closeTab(tab.id);
+      if (tab.kind === "table" && !tab.detachedDriver) {
+        if (renamed && previous && JSON.stringify(tab.expectedConnection) === previous.stamp && !tab.loading) {
+          databaseTabs.updateTableTab(tab.id, databaseActionContext(workspaceId, id, renamed));
+        } else if (tab.pendingChanges.length) {
+          // Keep the draft available for copying, never retarget it to a
+          // different connection. Normal close still asks before discarding.
+          databaseTabs.updateTableTab(tab.id, {
+            detachedDriver: previous?.driver ?? tab.sourceDriver ?? connections.find((item) => item.id === id)?.driver ?? "sqlite",
+            queryResult: null, tableView: null, loading: false,
+          });
+        } else {
+          databaseTabs.closeTab(tab.id);
+        }
+      }
       if (tab.kind === "query") databaseTabs.updateQueryTab(tab.id, { result: null, results: [], statements: [],
         error: null, loading: false, executionRunId: null, pendingConfirmation: false, pendingSqlBatch: null, confirmationSql: null, executionNotice: null });
     }
     setSelectedTable(null);
   }
-  const lastDefinitions = useRef(new Map<string, string>());
+  const lastDefinitions = useRef(new Map<string, DisplayedDefinition>());
   useEffect(() => {
-    const next = new Map<string, string>();
+    const next = new Map<string, DisplayedDefinition>();
     for (const connection of connections) {
       const key = JSON.stringify([workspaceId, connection.id]);
       const stamp = JSON.stringify(databaseConnectionStamp(connection));
       const old = lastDefinitions.current.get(key);
-      next.set(key, stamp);
-      if (old && old !== stamp) resetRouteViews(connection.id);
+      const target = databaseExecutionTarget(connection);
+      next.set(key, { stamp, target, driver: connection.driver });
+      if (old && old.stamp !== stamp) {
+        resetRouteViews(connection.id, old, old.target === target ? connection : undefined);
+      } else if (!old && databaseTabs.tabs.some((tab) => {
+        if (tab.connectionId !== connection.id || tab.kind === "redis") return false;
+        const expected = tab.kind === "query" ? tab.pendingSqlBatch?.input.expectedConnection
+          : !tab.detachedDriver && tab.expectedConnection;
+        return expected && JSON.stringify(expected) !== stamp;
+      })) {
+        // Workspace tabs outlive DatabasePage. Review stale data even when a
+        // different workspace was open at the time the definition changed.
+        resetRouteViews(connection.id);
+      }
     }
     lastDefinitions.current = next;
   });

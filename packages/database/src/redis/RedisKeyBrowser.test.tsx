@@ -10,7 +10,10 @@ vi.mock("@unfour/command-client", async (load) => ({
 const connection: RedisConnection = { workspaceId: "w", id: "r", name: "Cache", host: "localhost", port: 6379, username: null, dbIndex: 1, tls: false, revision: 1, hasPassword: false };
 const info: RedisKeyInfo = { exists: true, keyType: "string", length: 5, pttlMs: -1, fieldFound: null, preview: { base64: btoa("value"), truncated: false } };
 beforeEach(() => vi.resetAllMocks());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it.each(["ROW_CONFLICT", "NOT_FOUND"])("refreshes just the connection list after %s and allows a failed refresh to be retried", async (code) => {
   const writable = { ...connection, allowWrites: true };
@@ -72,7 +75,7 @@ it("keeps a multiline key selected by scan byte-exact after a write", async () =
   vi.mocked(inspectRedisKey).mockResolvedValue(info);
   render(<RedisKeyBrowser connection={{ ...connection, allowWrites: true }} />);
   fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   fireEvent.click(await screen.findByRole("button", { name: '"line\\nbreak"' }));
   const actions = await screen.findByRole("button", { name: "Edit key…" });
   fireEvent.keyDown(actions, { key: "Enter" });
@@ -89,7 +92,7 @@ it("continues an empty non-final batch, deduplicates binary keys and reads the o
   vi.mocked(inspectRedisKey).mockResolvedValue(info);
   render(<RedisKeyBrowser connection={connection} onCreateFlow={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue scan" }));
   expect(scanRedisKeys).toHaveBeenLastCalledWith("w", "r", "4", "*", 1);
   fireEvent.click(await screen.findByRole("button", { name: "HEX ff" }));
@@ -108,7 +111,7 @@ it("selects the scanned row for the detail that wins an asynchronous key switch"
     .mockResolvedValueOnce(info);
   render(<RedisKeyBrowser connection={connection} />);
   fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   const first = await screen.findByRole("button", { name: "a", pressed: false });
   fireEvent.click(first);
   fireEvent.click(screen.getByRole("button", { name: "HEX ff", pressed: false }));
@@ -143,7 +146,7 @@ it("stops retaining key bytes when repeated large scan batches reach the display
   }
   render(<RedisKeyBrowser connection={connection} />);
   fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   fireEvent.click(await screen.findByRole("button", { name: "Continue scan" }));
   await screen.findByText(/8 unique keys/);
   fireEvent.click(screen.getByRole("button", { name: "Continue scan" }));
@@ -153,6 +156,7 @@ it("stops retaining key bytes when repeated large scan batches reach the display
 });
 
 it("can retry a hash field read without scanning or losing the key after a denied read", async () => {
+  const errors = vi.spyOn(console, "error");
   const hash = { ...info, keyType: "hash", preview: null };
   vi.mocked(inspectRedisKey).mockResolvedValueOnce(hash)
     .mockRejectedValueOnce({ code: "REDIS_PERMISSION_DENIED" })
@@ -167,6 +171,7 @@ it("can retry a hash field read without scanning or losing the key after a denie
   expect(await screen.findByText("Field does not exist.")).toBeVisible();
   expect(inspectRedisKey).toHaveBeenLastCalledWith("w", "r", btoa("hash"), btoa("price"), 1);
   expect(scanRedisKeys).not.toHaveBeenCalled();
+  expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
 });
 
 it.each(["workspace", "revision"] as const)("discards pending key and scan replies when the %s changes", async (change) => {
@@ -178,7 +183,7 @@ it.each(["workspace", "revision"] as const)("discards pending key and scan repli
   const { rerender } = render(<RedisKeyBrowser connection={connection} />);
   fireEvent.click(screen.getByRole("button", { name: "Inspect key" }));
   fireEvent.click(screen.getByRole("button", { name: "Browse by pattern" }));
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   rerender(<RedisKeyBrowser connection={next} />);
   await act(async () => {
     finishRead(info);
@@ -189,7 +194,7 @@ it.each(["workspace", "revision"] as const)("discards pending key and scan repli
   expect(screen.queryByText("old-host-key")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Continue scan" })).not.toBeInTheDocument();
   vi.mocked(scanRedisKeys).mockResolvedValueOnce({ cursor: "0", keys: [] });
-  fireEvent.click(screen.getByRole("button", { name: "Scan", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan" }));
   await screen.findByText(/Scan complete/);
   expect(scanRedisKeys).toHaveBeenLastCalledWith(next.workspaceId, next.id, "0", "*", next.revision);
 });

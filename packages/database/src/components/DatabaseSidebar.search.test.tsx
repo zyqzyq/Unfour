@@ -26,8 +26,8 @@ function search(value: string) {
   fireEvent.change(screen.getByRole("textbox", { name: "Search database resources" }), { target: { value } });
 }
 function toggle(name: string, action: "Expand" | "Collapse") {
-  const row = screen.getByRole("button", { name, exact: true }).closest("[role=treeitem]") as HTMLElement;
-  fireEvent.click(within(row).getAllByRole("button", { name: action, exact: true })[0]);
+  const row = screen.getByRole("button", { name }).closest("[role=treeitem]") as HTMLElement;
+  fireEvent.click(within(row).getAllByRole("button", { name: action })[0]);
 }
 
 describe("Database sidebar local search", () => {
@@ -37,10 +37,10 @@ describe("Database sidebar local search", () => {
     toggle("Production", "Collapse");
     search("  UsErS  ");
     for (const name of ["Production", "app", "public", "Tables", "users"]) {
-      expect(screen.getByRole("button", { name, exact: true })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     for (const name of ["Local", "reporting", "orders", "private"]) {
-      expect(screen.queryByRole("button", { name, exact: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole("button", { name: "users" }).closest("[role=treeitem]")).toHaveAttribute("aria-selected", "true");
     search("report");

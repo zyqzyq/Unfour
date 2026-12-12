@@ -139,10 +139,23 @@ impl DatabaseService {
                     for value in &binds {
                         query = query.bind(value);
                     }
-                    let mut rows = query.fetch(&*pool);
+                    // Read rows and the AUTOINCREMENT high-water mark from one snapshot.
+                    let mut snapshot = pool.begin().await?;
+                    let mut rows = query.fetch(&mut *snapshot);
                     while let Some(row) = rows.try_next().await? {
                         writer.write_row(sqlite_export_values(&row)?)?;
                     }
+                    drop(rows);
+                    if matches!(input.content, DatabaseExportContent::StructureAndData)
+                        && input.limit.is_none()
+                        && input.filters.is_empty()
+                        && export_columns.len() == structure.columns.len()
+                    {
+                        writer
+                            .restore_sqlite_sequence(&mut snapshot, table_name)
+                            .await?;
+                    }
+                    snapshot.commit().await?;
                 }
                 "postgres" => {
                     let effective =
@@ -346,6 +359,39 @@ impl<W: Write> ExportWriter<W> {
             }
         }
         self.out.write_all(b"\r\n")?;
+        Ok(())
+    }
+
+    async fn restore_sqlite_sequence(
+        &mut self,
+        connection: &mut sqlx::SqliteConnection,
+        table: &str,
+    ) -> AppResult<()> {
+        // sqlite_sequence exists only after the first AUTOINCREMENT table.
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence')",
+        )
+        .fetch_one(&mut *connection)
+        .await?;
+        if !exists {
+            return Ok(());
+        }
+        let sequence: Option<i64> =
+            sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name=?")
+                .bind(table)
+                .fetch_optional(connection)
+                .await?;
+        if let Some(seq) = sequence {
+            self.flush_inserts()?;
+            let name = quote_sql_text(table, DatabaseDialect::Sqlite);
+            // Empty tables have no target sequence row. sqlite_sequence.name
+            // is not unique, so INSERT OR REPLACE would duplicate it.
+            writeln!(self.out, "DELETE FROM sqlite_sequence WHERE name = {name};")?;
+            writeln!(
+                self.out,
+                "INSERT INTO sqlite_sequence(name, seq) VALUES ({name}, {seq});"
+            )?;
+        }
         Ok(())
     }
 

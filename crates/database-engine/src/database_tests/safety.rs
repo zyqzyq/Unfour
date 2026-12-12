@@ -499,6 +499,7 @@ async fn read_only_connection_blocks_writes_and_row_edits() {
             operation: "delete".to_string(),
             values: vec![],
             primary_key: vec![DatabaseCellValue {
+                sqlite_type: None,
                 column: "id".to_string(),
                 mode: DatabaseCellValueMode::Value,
                 value: Some("1".to_string()),

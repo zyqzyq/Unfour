@@ -193,8 +193,106 @@ async fn sqlite_enforced_read_only_blocks_same_connection_writes_and_recovers() 
         .await
         .expect("saved read-only flag also enables the constraint");
     assert_eq!(flagged.rows[0][0].as_deref(), Some("1"));
+    let script = service.execute_script(read_script(&workspace_id, &read_only.id,
+        "SELECT * FROM pragma_query_only; SELECT * FROM pragma_query_only; SELECT * FROM missing_table; SELECT 1;",
+    )).await.unwrap();
+    for statement in &script.statements[..2] {
+        assert_eq!(
+            statement.result.as_ref().unwrap().rows[0][0].as_deref(),
+            Some("1")
+        );
+    }
+    assert_eq!(script.statements[2].status, "failed");
+    assert_eq!(script.statements[3].status, "skipped");
+    let script = service
+        .execute_script(read_script(
+            &workspace_id,
+            &connection.id,
+            "SELECT * FROM pragma_query_only",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        script.statements[0].result.as_ref().unwrap().rows[0][0].as_deref(),
+        Some("0")
+    );
 
     let _ = fs::remove_file(path);
+}
+
+fn read_script(workspace: &str, id: &str, sql: &str) -> DatabaseScriptInput {
+    DatabaseScriptInput {
+        query: query(workspace, id, sql, None, false),
+        run_id: uuid::Uuid::new_v4().to_string(),
+        cursor_offset: None,
+        explain: false,
+    }
+}
+
+#[tokio::test]
+async fn saved_read_only_scripts_verify_once_for_the_whole_network_batch() {
+    let (service, workspace) = service_with_workspace().await;
+    for version in [
+        "PostgreSQL 16.4 on fixture",
+        "PostgreSQL 9.2.4 (openGauss 5.0.0 fixture)",
+        "MySQL",
+    ] {
+        let pg;
+        let mysql;
+        let (mut input, port, queries, flag, begin, check) = if version == "MySQL" {
+            mysql = super::mysql_profile_server::MysqlProfileServer::start().await;
+            (
+                mysql_input(&workspace, None),
+                mysql.port,
+                &mysql.queries,
+                &mysql.transaction_read_only,
+                "START TRANSACTION READ ONLY",
+                "SELECT @@transaction_read_only",
+            )
+        } else {
+            pg = super::profile_server::ProfileServer::start(version).await;
+            (
+                postgres_input(&workspace),
+                pg.port,
+                &pg.queries,
+                &pg.transaction_read_only,
+                "BEGIN READ ONLY",
+                "SHOW transaction_read_only",
+            )
+        };
+        input.port = Some(port);
+        input.read_only = true;
+        let connection = service.save_connection(input.clone()).await.unwrap();
+        let script = read_script(&workspace, &connection.id, "SELECT 1; SELECT 1");
+        *flag.lock().unwrap() = "on".into();
+        let output = service.execute_script(script.clone()).await.unwrap();
+        assert_eq!(output.statements.len(), 2);
+        assert!(output.statements.iter().all(|s| s.status == "success"));
+        assert_read_only_sequence(
+            &queries.lock().unwrap(),
+            &[begin, check, "SELECT 1;", "SELECT 1", "ROLLBACK"],
+        );
+        queries.lock().unwrap().clear();
+        *flag.lock().unwrap() = "off".into();
+        let result = service.execute_script(script.clone()).await;
+        assert!(matches!(result, Err(AppError::ReadOnly(_))), "{result:?}");
+        assert_read_only_sequence(&queries.lock().unwrap(), &[begin, check, "ROLLBACK"]);
+        queries.lock().unwrap().clear();
+        *flag.lock().unwrap() = "on".into();
+        let retried = service.execute_script(script.clone()).await.unwrap();
+        assert!(retried.statements.iter().all(|s| s.status == "success"));
+        assert_read_only_sequence(
+            &queries.lock().unwrap(),
+            &[begin, check, "SELECT 1;", "SELECT 1", "ROLLBACK"],
+        );
+        queries.lock().unwrap().clear();
+        input.id = Some(connection.id);
+        input.read_only = false;
+        service.save_connection(input).await.unwrap();
+        let writable = service.execute_script(script).await.unwrap();
+        assert!(writable.statements.iter().all(|s| s.status == "success"));
+        assert_read_only_sequence(&queries.lock().unwrap(), &["SELECT 1;", "SELECT 1"]);
+    }
 }
 
 async fn count_deploys(service: &DatabaseService, workspace_id: &str, connection_id: &str) -> i64 {

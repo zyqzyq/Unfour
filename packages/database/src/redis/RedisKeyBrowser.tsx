@@ -155,7 +155,7 @@ function RedisKeySession({ connection, active = true, onCreateFlow, onRefreshCon
         {scan.cursor !== "0" && !scan.limited && <Button size="sm" variant="outline" disabled={task !== null} onClick={() => void runScan(scan)}>{t("redis.more")}</Button>}
       </section>}
       {result && <>
-        <RedisKeyDetails key={result.encoded} result={result.info} keyLabel={result.label} readAt={result.readAt} />
+        <RedisKeyDetails key={`details:${result.encoded}`} result={result.info} keyLabel={result.label} readAt={result.readAt} />
         {connection.allowWrites && result.info.exists && <div className="mx-3 mb-2">
           <RedisKeyWriteMenu info={result.info} fieldBase64={result.fieldBase64} select={(kind) => setWrite({
             kind, keyBase64: result.encoded, info: result.info, fieldBase64: result.fieldBase64,
@@ -174,7 +174,7 @@ function RedisKeySession({ connection, active = true, onCreateFlow, onRefreshCon
           <Button type="submit" size="sm" variant="outline" disabled={task !== null}>{t("redis.readField")}</Button>
         </form>}
         {result.info.exists && isRedisCollectionKind(result.info.keyType) &&
-          <RedisCollectionBrowser key={result.encoded} connection={connection} kind={result.info.keyType} keyBase64={result.encoded}
+          <RedisCollectionBrowser key={`collection:${result.encoded}`} connection={connection} kind={result.info.keyType} keyBase64={result.encoded}
             onSelectHashField={(encoded) => {
               setField(keyCaption(encoded, t("redis.write.emptyField")));
               void runInspect(result.encoded, result.label, encoded);

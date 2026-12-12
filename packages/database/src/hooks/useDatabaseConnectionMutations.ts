@@ -24,7 +24,7 @@ import {
   replaceDatabaseConnectionInCache,
 } from "./useDatabaseConnections";
 import { formatDatabaseError } from "../result-utils";
-import { onlyTemporaryRouteChanged } from "../model/database-credentials";
+import { databaseExecutionTarget, onlyTemporaryRouteChanged } from "../model/database-credentials";
 
 type EditorScope = { workspaceId: string; connectionId?: string };
 type EditorAction = "save" | "test";
@@ -103,18 +103,22 @@ export function useDatabaseConnectionMutations({
       );
       void queryClient.invalidateQueries({ queryKey });
       if (scope.workspaceId !== connection.workspaceId || editorScope.current !== scope) return;
-      if (input.id && (previous !== connectionTemporaryHandle("database", connection.workspaceId, connection.id)
-        || input.expectedSnapshot?.sshConnectionId !== connection.sshConnectionId
-        || input.expectedSnapshot?.sshRevision !== connection.sshRevision)) {
+      const temporaryChanged = previous !== connectionTemporaryHandle("database", connection.workspaceId, connection.id);
+      // Persistent changes are reconciled from the connection list by
+      // DatabasePage. Only temporary bindings live outside that list.
+      if (input.id && temporaryChanged) {
         onRouteChanged?.(connection.id);
       }
       hydrateFormFromConnection(connection);
       setSelectedDatabaseConnection(connection.id);
       setEditorOpen(false);
-      setConnectionState(connection.id, {
-        message: t("database.connection.savedBrowseSchema"),
-        status: "disconnected",
-      });
+      if (temporaryChanged || !input.expectedSnapshot ||
+          databaseExecutionTarget(input.expectedSnapshot) !== databaseExecutionTarget(connection)) {
+        setConnectionState(connection.id, {
+          message: t("database.connection.savedBrowseSchema"),
+          status: "disconnected",
+        });
+      }
     },
   });
 

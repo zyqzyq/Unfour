@@ -13,6 +13,7 @@ mod safety;
 mod scripts;
 mod sql_context;
 mod sqlite;
+mod sqlite_integrity;
 mod support;
 mod tunnels;
 mod workspace;

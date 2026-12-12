@@ -273,7 +273,7 @@ describe("DatabaseConnectionTree", () => {
 
 
 it("places saved queries under their database and starts queries with that catalog", async () => {
-  const server = { ...sqliteConnection, driver: "postgres", database: "analytics", name: "Server" };
+  const server: DatabaseConnection = { ...sqliteConnection, driver: "postgres", database: "analytics", name: "Server" };
   const onNewQuery = vi.fn();
   const onOpenSavedSql = vi.fn();
   const saved = { id: "saved", connectionId: "conn-1", workspaceId: "ws-1", catalog: "analytics", name: "Analytics SQL", sql: "select 1", createdAt: "now", updatedAt: "now" };
@@ -298,7 +298,7 @@ it("places saved queries under their database and starts queries with that catal
 });
 
 describe("DatabaseConnectionTree lazy catalog interactions", () => {
-  const server = { ...sqliteConnection, driver: "postgres", database: "app" };
+  const server: DatabaseConnection = { ...sqliteConnection, driver: "postgres", database: "app" };
 
   it("routes expansion without selection and preserves a manually collapsed catalog after refresh", () => {
     const onToggleCatalog = vi.fn();

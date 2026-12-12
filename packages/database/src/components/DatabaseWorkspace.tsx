@@ -10,6 +10,7 @@ import type {
 import type {
   DatabaseResultTab,
   DatabaseStructureTab,
+  DatabaseTableWorkspaceTab,
   DatabaseWorkspaceTab,
   DatabaseWorkspaceTabId,
   RunSqlOptions,
@@ -18,6 +19,7 @@ import type {
   TableSegment,
 } from "../model/types";
 import { queryTabHasUnsavedDraft } from "../model/query-tab-draft";
+import { buildPendingChangesSql } from "../model/table-row-editing";
 import { ConfirmDialog, SplitPane, Tabs, useI18n, type WorkspaceTab } from "@unfour/ui";
 import { QueryResultPanel } from "./QueryResultPanel";
 import { SqlEditorTab } from "./SqlEditorTab";
@@ -207,7 +209,9 @@ export function DatabaseWorkspace({
         <div className={showTable ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {renderTable && (
             <>
-              {renderTable.segment === "data" ? (
+              {renderTable.detachedDriver ? (
+                <DetachedTableDraft tab={renderTable} driver={renderTable.detachedDriver} />
+              ) : renderTable.segment === "data" ? (
                 <TableDataTab
                   readContext={renderTable.expectedConnection ? { expectedConnection: renderTable.expectedConnection, routeVersion: renderTable.routeVersion } : undefined}
                   connection={connections.find((candidate) => candidate.id === renderTable.connectionId) ?? null}
@@ -351,6 +355,18 @@ function databaseTabItem(tab: DatabaseWorkspaceTab, redisConnections: RedisConne
     <span className="h-2 w-2 rounded-full bg-[var(--u-color-primary)]" title={t("database.query.closeDraftIndicator")} />
   ) : null;
   return { id: tab.id, title: tab.title, loading: Boolean(tab.loading), meta };
+}
+
+function DetachedTableDraft({ tab, driver }: { tab: DatabaseTableWorkspaceTab; driver: DatabaseConnection["driver"] }) {
+  const { t } = useI18n();
+  return (
+    <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+      <p role="status">{t("database.editing.detachedDraft")}</p>
+      <pre className="mt-2 select-text whitespace-pre-wrap">
+        {buildPendingChangesSql(tab.table, tab.pendingChanges, driver)}
+      </pre>
+    </div>
+  );
 }
 
 function RedisTabPanes({ active, tabs, activeId, workspaceId, connections, pending, failed, onCreateFlow, onRefreshConnections }: {

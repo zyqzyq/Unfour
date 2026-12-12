@@ -1,5 +1,5 @@
 import type {
-  DatabaseBrowseInput, DatabaseConnectionInput, DatabaseQueryInput,
+  DatabaseBrowseInput, DatabaseConnectionInput, DatabaseConnectionStamp, DatabaseQueryInput,
   DatabaseRowMutationInput, DatabaseTableStructureInput, DbQueryHistoryEntry, SavedSqlInput,
 } from "../../types";
 import {
@@ -77,8 +77,10 @@ export function handleDatabaseMock<T>(command: string, args?: Record<string, unk
   if (args?.expectedConnection && (networkCommands.includes(command) || command === "database_connection_test_input")) {
     const input = (args.input ?? args) as { workspaceId?: string; connectionId?: string; id?: string };
     const record = mockStore.databaseConnections.find((item) => item.workspaceId === input.workspaceId && item.id === (input.connectionId ?? input.id));
-    const exp = args.expectedConnection as { revision: number; sshConnectionId: string | null; sshRevision: number | null };
-    if (!record || record.revision !== exp.revision || (record.sshConnectionId ?? null) !== exp.sshConnectionId || (record.sshRevision ?? null) !== exp.sshRevision) {
+    const exp = args.expectedConnection as DatabaseConnectionStamp;
+    if (!record || record.revision !== exp.revision || (record.sshConnectionId ?? null) !== exp.sshConnectionId || (record.sshRevision ?? null) !== exp.sshRevision
+      || (record.driver === "sqlite" && record.sqlitePath !== (exp.sqlitePath ?? null))
+      || (record.credentialRef ?? null) !== (exp.credentialRef ?? null)) {
       throw { code: "SSH_TUNNEL_ROUTE_CHANGED" };
     }
   }

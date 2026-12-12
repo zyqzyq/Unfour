@@ -10,6 +10,12 @@ export function databaseConnectionContent(connection: DatabaseConnection | null)
   return connection ? JSON.stringify({ ...databaseConnectionToInput(connection, connection.workspaceId), expectedSnapshot: undefined }) : null;
 }
 
+/** Compare the actual execution target, including this window's temporary
+ * route, without treating a display-name change as a new destination. */
+export function databaseExecutionTarget(connection: DatabaseConnection) {
+  return databaseConnectionContent({ ...connection, name: "" });
+}
+
 export function emptyDatabaseConnectionForm(
   workspaceId: string,
   driver: DatabaseConnectionInput["driver"] = "sqlite",

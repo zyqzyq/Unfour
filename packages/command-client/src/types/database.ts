@@ -1,4 +1,10 @@
-export type DatabaseConnectionStamp = { revision: number; sshConnectionId: string | null; sshRevision: number | null };
+export type DatabaseConnectionStamp = {
+  revision: number;
+  sshConnectionId: string | null;
+  sshRevision: number | null;
+  sqlitePath?: string;
+  credentialRef?: string;
+};
 
 export type DatabaseActionContext = { expectedConnection?: DatabaseConnectionStamp; routeVersion?: number };
 
@@ -114,6 +120,7 @@ export type DatabaseTableStructure = {
 export type DatabaseCellValue = {
   column: string;
   mode: "value" | "null" | "default";
+  sqliteType?: "integer" | "real" | "text";
   value?: string | null;
 };
 
@@ -212,6 +219,7 @@ export type DatabaseBrowseInput = DatabaseActionContext & {
 };
 
 export type DatabaseBrowseResult = {
+  sqlitePrimaryKeys?: (DatabaseCellValue[] | null)[];
   totalRowsExact?: boolean;
   hasMore?: boolean;
   tableName: string;

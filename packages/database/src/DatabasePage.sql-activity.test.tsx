@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { useEffect, useRef } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@unfour/ui";
-import { executeDatabaseScript, listDatabaseConnections } from "@unfour/command-client";
+import { databaseConnectionStamp, executeDatabaseScript, listDatabaseConnections } from "@unfour/command-client";
 import { useWorkspaceStore } from "@unfour/workspace-core";
 import { DatabasePage } from "./DatabasePage";
-import { connection } from "./hooks/database-controller.test-fixtures";
+import { connection, table } from "./hooks/database-controller.test-fixtures";
+import { databaseConnectionsQueryKey } from "./hooks/useDatabaseConnections";
 import { useDatabaseConnectionStore } from "./model/database-connection-state";
 import { resetDatabaseTabStore, useDatabaseTabStore } from "./model/database-tab-state";
 
@@ -79,6 +80,58 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("keeps edited rows on rename and detaches them when the local SQLite file changes", async () => {
+  const original = { ...connection("pg", "sqlite"), sqlitePath: "a.sqlite" };
+  const renamed = { ...original, revision: 2, name: "New display name" };
+  const moved = { ...renamed, sqlitePath: "b.sqlite" };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function show(record: typeof original) {
+    vi.mocked(listDatabaseConnections).mockResolvedValue([record]);
+    client.setQueryData(databaseConnectionsQueryKey("ws"), [record]);
+  }
+  show(original);
+  render(
+    <QueryClientProvider client={client}>
+      <I18nProvider initialLocale="en" storageKey="sqlite-route-test">
+        <DatabasePage workspaceId="ws" workspaceName="Workspace" />
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+  const store = useDatabaseTabStore.getState();
+  const queryId = store.byWorkspace.ws.activeTabId;
+  let id = "";
+  act(() => {
+    id = store.openTableTab("ws", "pg", table(null, "tasks"));
+    store.updateTableTab("ws", id, {
+      expectedConnection: databaseConnectionStamp(original), routeVersion: 0,
+      pendingChanges: [{
+        id: "update:1", operation: "update", rowKey: "1",
+        originalValues: [{ column: "state", mode: "value", value: "new" }],
+        primaryKey: [{ column: "id", mode: "value", value: "1", sqliteType: "integer" }],
+        values: [{ column: "state", mode: "value", value: "edited" }],
+      }],
+    });
+    store.setActiveTabId("ws", queryId);
+  });
+  const draft = () => useDatabaseTabStore.getState().byWorkspace.ws.tabs.find((tab) => tab.id === id);
+  act(() => show(renamed));
+  await waitFor(() => expect(draft()).toMatchObject({
+    expectedConnection: databaseConnectionStamp(renamed), pendingChanges: [{ id: "update:1" }],
+  }));
+  expect(draft()).not.toHaveProperty("detachedDriver");
+  execute.mockRejectedValueOnce({ code: "CONFIRMATION_REQUIRED" });
+  fireEvent.click(await screen.findByRole("button", { name: "Run All" }));
+  await screen.findByRole("button", { name: "Confirm run" });
+  act(() => show(moved));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm run" })).toBeNull());
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(draft()).toMatchObject({ detachedDriver: "sqlite", pendingChanges: [{ id: "update:1" }] });
+  act(() => store.setActiveTabId("ws", id));
+  expect(await screen.findByText(/connection target changed/)).toBeVisible();
+  expect(screen.getByText(/UPDATE "tasks" SET "state" = 'edited'/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
 });
 
 it("shows the SQL editor activity warning without rerunning the script", async () => {

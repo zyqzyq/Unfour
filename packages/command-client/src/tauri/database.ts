@@ -28,7 +28,13 @@ import type {
 const savedTargets = new Map<string, Map<string, DatabaseConnectionStamp>>();
 
 export function databaseConnectionStamp(record: DatabaseConnection): DatabaseConnectionStamp {
-  return { revision: record.revision, sshConnectionId: record.sshConnectionId ?? null, sshRevision: record.sshRevision ?? null };
+  return {
+    revision: record.revision,
+    sshConnectionId: record.sshConnectionId ?? null,
+    sshRevision: record.sshRevision ?? null,
+    ...(record.driver === "sqlite" && record.sqlitePath != null && { sqlitePath: record.sqlitePath }),
+    ...(record.credentialRef != null && { credentialRef: record.credentialRef }),
+  };
 }
 
 export function databaseActionContext(workspaceId: string, connectionId: string, displayed?: DatabaseConnection): DatabaseActionContext {
@@ -80,8 +86,10 @@ function operationArgs(workspaceId: string, connectionId: string, context?: Data
   return { ...temporaryRouteArgs("database", workspaceId, connectionId), ...(expectedConnection && { expectedConnection }) };
 }
 
-function callDatabaseAction<T, I extends DatabaseActionContext & { workspaceId: string; connectionId: string }>(command: string, action: I) {
+function callDatabaseAction<T, I extends DatabaseActionContext & { workspaceId: string; connectionId: string; confirmMutation?: boolean | null }>(command: string, action: I) {
   const { expectedConnection, routeVersion, ...input } = action;
+  // A refreshed cache cannot stand in for the target displayed at confirmation.
+  if (action.confirmMutation && !expectedConnection) throw { code: "SSH_TUNNEL_ROUTE_CHANGED" };
   return call<T>(command, { input, ...operationArgs(action.workspaceId, action.connectionId, { expectedConnection, routeVersion }) });
 }
 

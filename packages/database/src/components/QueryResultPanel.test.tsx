@@ -163,7 +163,7 @@ it("copies and exports filtered rows in sorted order, or every returned row in o
   async function download(label: string) {
     fireEvent.keyDown(screen.getByRole("button", { name: "Export" }), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("menuitem", { name: label }));
-    const blob = blobs.at(-1)!;
+    const blob = blobs[blobs.length - 1];
     return new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

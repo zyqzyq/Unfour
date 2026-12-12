@@ -328,6 +328,7 @@ pub(super) fn browse_result(
         }
     });
     DatabaseBrowseResult {
+        sqlite_primary_keys: None,
         total_rows_exact,
         has_more,
         table_name: table_name.to_string(),

@@ -100,7 +100,7 @@ it("switches SQL → Redis → SQL in one dialog and submits a fresh SQL draft",
   expect(screen.getByLabelText("Port")).toHaveValue(3306);
   expect(passwordInput()).toHaveValue("");
   expectNoConnectionCommands();
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(commands.saveDatabaseConnection).toHaveBeenCalledWith({
     workspaceId: "ws", name: "Renamed app data", driver: "mysql", port: 3306,
     credentialRef: null, sqlitePath: null, host: null, database: null, username: null, sslMode: null,
@@ -134,7 +134,7 @@ it("switches Redis → SQL → Redis and submits only the current Redis settings
   expect(passwordInput()).toHaveValue("");
   expect(screen.getByLabelText("Allow manual Redis writes on this device")).not.toBeChecked();
   expectNoConnectionCommands();
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(commands.saveRedisConnection).toHaveBeenCalledWith({
     workspaceId: "ws", name: "Cache", host: "127.0.0.1", port: 6379, dbIndex: 0,
     username: null, tls: false, allowWrites: false, sshConnectionId: null,
@@ -167,7 +167,7 @@ it("locks the type while saving Redis and keeps the next workspace's editor open
   await openConnectionEditor();
   enter("Name", "Cache");
   choose("redis");
-  fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(typeSelect()).toBeDisabled();
   choose("postgres");
   expect(typeSelect()).toHaveValue("redis");
@@ -188,7 +188,7 @@ it("locks the type while saving Redis and keeps the next workspace's editor open
 const types = ["sqlite", "redis"] as const;
 type ConnectionType = typeof types[number];
 const testButton = (name = "Test connection") => screen.getByRole("button", { name });
-const saveButton = () => screen.getByRole("button", { name: "Save", exact: true });
+const saveButton = () => screen.getByRole("button", { name: "Save" });
 const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
 const formElement = () => saveButton().closest("form")!;
 
@@ -225,7 +225,7 @@ function expectLocked(testLabel: string) {
 
 async function expectSuccessfulTest(type: ConnectionType) {
   expect((await screen.findAllByText("Connection succeeded"))[0]).toBeVisible();
-  if (type === "sqlite") fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+  if (type === "sqlite") fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(testButton()).toBeEnabled();
   expect(saveButton()).toBeEnabled();
   expect(typeSelect()).toBeEnabled();
@@ -277,7 +277,7 @@ it.each(types)("allows edits and another %s test after a failure", async (type) 
   await act(async () => failed.reject(new Error("Endpoint unavailable")));
   if (type === "sqlite") {
     expect(await screen.findByText("Endpoint unavailable")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
   } else {
     expect(await screen.findByRole("alert")).toHaveTextContent("Redis operation failed.");
   }

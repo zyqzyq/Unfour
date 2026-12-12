@@ -38,6 +38,7 @@ const createMock = vi.mocked(createCredential);
 const listMock = vi.mocked(listDatabaseConnections);
 const rotateMock = vi.mocked(rotateCredential);
 const saveMock = vi.mocked(saveDatabaseConnection);
+const setConnectionState = vi.fn();
 
 const OLD_REF = "unfour:ws-other:database-password:old-cred";
 const CURRENT_REF = "unfour:ws-current:database-password:cred-1";
@@ -97,7 +98,7 @@ function useEditorSession(workspaceId: string, selectedConnectionId: string) {
     queryClient,
     removeConnection: vi.fn(),
     selectedConnectionId: selectedId,
-    setConnectionState: vi.fn(),
+    setConnectionState,
     setEditorOpen: formState.setEditorOpen,
     setSelectedDatabaseConnection: setSelectedId,
     setSelectedTable: vi.fn(),
@@ -131,6 +132,18 @@ beforeEach(() => {
 afterEach(() => vi.resetAllMocks());
 
 describe("database credential save", () => {
+  it("keeps a connected session available while renaming its definition", async () => {
+    const existing = persisted({ credentialRef: CURRENT_REF });
+    const { Wrapper } = createWrapper(existing);
+    const { result } = renderHook(() => useEditorSession("ws-current", existing.id), { wrapper: Wrapper });
+    act(() => result.current.formState.setEditorOpen(true));
+    const input = { ...databaseConnectionToInput(existing, existing.workspaceId), name: "Renamed" };
+    await act(async () => {
+      await result.current.mutations.saveMutation.mutateAsync({ input, secret: "" });
+    });
+    expect(saveMock).toHaveBeenCalledOnce();
+    expect(setConnectionState).not.toHaveBeenCalled();
+  });
   it("applies a live session override while the persistent jump is missing without updating that definition", async () => {
     const existing = persisted({ sshConnectionId: "missing-saved-jump", sshRevision: 6 });
     const { Wrapper } = createWrapper(existing);

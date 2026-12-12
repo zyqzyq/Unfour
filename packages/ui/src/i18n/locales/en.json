@@ -600,6 +600,7 @@
   },
   "api": {
     "auth": {
+      "storageNotice": "Saving this request can store literal credentials in local SQLite without encryption.",
       "method": "Auth type",
       "none": "No Auth",
       "username": "Username",
@@ -985,6 +986,7 @@
     "title": "API Debugger"
   },
   "variables": {
+    "storageNotice": "Secret masks values in the editor. They remain unencrypted in local SQLite.",
     "environmentSwitching": "Switching environment…",
     "environmentSwitchingSend": "Environment switching. Wait for it to finish before sending.",
     "externalChange": "This data changed or was deleted elsewhere. Your edits are kept. Load the latest version to discard your edits and continue.",
@@ -1238,6 +1240,7 @@
       "pendingIndicator": "Pending table changes",
       "previewSql": "Preview SQL",
       "detachedDraft": "The connection target changed. These edits cannot be applied here. Copy the SQL for review before closing this tab.",
+      "unsupportedKeys": "Rows with NULL, binary or unsupported keys are read-only.",
       "primaryKeyRequired": "A real table primary key is required to update or delete a row safely.",
       "revert": "Revert",
       "stageInsert": "Stage Row",

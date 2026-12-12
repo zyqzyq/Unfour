@@ -18,6 +18,7 @@ export function useTableRowMutations({
   const feedback = useFeedback();
   const { t } = useI18n();
   const rowMutation = useMutation({
+    networkMode: "always",
     mutationFn: mutateDatabaseRow,
     onError: (error) => {
       if (activeTableTab) databaseTabs.updateTableTab(activeTableTab.id, { error });
@@ -25,7 +26,7 @@ export function useTableRowMutations({
   });
 
   async function applyPendingTableChanges() {
-    if (!activeTableTab?.pendingChanges.length) return;
+    if (!activeTableTab?.pendingChanges.length || activeTableTab.detachedDriver) return;
     const tab = activeTableTab;
     let appliedAny = false;
     databaseTabs.updateTableTab(tab.id, { error: null });

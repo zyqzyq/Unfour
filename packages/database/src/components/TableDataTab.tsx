@@ -132,11 +132,7 @@ export function TableDataTab({
               {t("database.editing.addRow")}
             </Button>
           ) : null}
-          {editing && !editing.canUpdateDelete ? (
-            <span className="max-w-[220px] truncate text-[length:var(--u-font-size-caption)] text-[var(--u-color-text-muted)]" title={t("database.editing.primaryKeyRequired")}>
-              {t("database.editing.insertOnly")}
-            </span>
-          ) : null}
+          {editing && <KeyEditingNotice editing={editing} tableView={tableView} />}
           <Select
             aria-label={t("database.grid.pageSizeAria")}
             className="w-[88px]"
@@ -257,6 +253,17 @@ export function TableDataTab({
         </>
       ) : null}
     </div>
+  );
+}
+
+function KeyEditingNotice({ editing, tableView }: { editing: TableEditing; tableView?: DatabaseTableViewState | null }) {
+  const { t } = useI18n();
+  if (editing.canUpdateDelete && !tableView?.sqlitePrimaryKeys?.includes(null)) return null;
+  const description = t(editing.canUpdateDelete ? "database.editing.unsupportedKeys" : "database.editing.primaryKeyRequired");
+  return (
+    <span className="max-w-[220px] truncate text-[length:var(--u-font-size-caption)] text-[var(--u-color-text-muted)]" title={description}>
+      {editing.canUpdateDelete ? description : t("database.editing.insertOnly")}
+    </span>
   );
 }
 

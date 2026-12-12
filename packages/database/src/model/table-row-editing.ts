@@ -47,7 +47,9 @@ export function databaseRowKey(
   result: DatabaseQueryResult,
   row: DataRow,
   primaryKeyColumns: string[],
+  sqliteKey?: DatabaseCellValue[],
 ): string {
+  if (sqliteKey) return JSON.stringify(sqliteKey.map((cell) => [cell.column, cell.sqliteType, cell.value]));
   const cells = primaryKeyColumns.length
     ? primaryKeyValues(result, row, primaryKeyColumns)
     : rowValues(result, row);
@@ -63,10 +65,11 @@ export function stageRowUpdate(
     result: DatabaseQueryResult;
     row: DataRow;
     rowKeyOverride?: string;
+    sqliteKey?: DatabaseCellValue[];
   },
 ): PendingTableChange[] {
   const { columnName, nextValue, primaryKeyColumns, result, row, rowKeyOverride } = input;
-  const rowKey = rowKeyOverride ?? databaseRowKey(result, row, primaryKeyColumns);
+  const rowKey = rowKeyOverride ?? databaseRowKey(result, row, primaryKeyColumns, input.sqliteKey);
   const existing = changes.find((change) => change.rowKey === rowKey);
   if (existing?.operation === "delete") {
     return changes;
@@ -115,7 +118,7 @@ export function stageRowUpdate(
       id: `update:${rowKey}`,
       operation: "update",
       originalValues: original ? [original] : [],
-      primaryKey: primaryKeyValues(result, row, primaryKeyColumns),
+      primaryKey: input.sqliteKey ?? primaryKeyValues(result, row, primaryKeyColumns),
       rowKey,
       values: [nextValue],
     },
@@ -127,9 +130,9 @@ export function stageRowDelete(
   result: DatabaseQueryResult,
   row: DataRow,
   primaryKeyColumns: string[],
-  rowKeyOverride?: string,
+  { rowKeyOverride, sqliteKey }: { rowKeyOverride?: string; sqliteKey?: DatabaseCellValue[] } = {},
 ): PendingTableChange[] {
-  const rowKey = rowKeyOverride ?? databaseRowKey(result, row, primaryKeyColumns);
+  const rowKey = rowKeyOverride ?? databaseRowKey(result, row, primaryKeyColumns, sqliteKey);
   const existing = changes.find((change) => change.rowKey === rowKey);
   if (existing?.operation === "insert") {
     return changes.filter((change) => change.id !== existing.id);
@@ -138,7 +141,7 @@ export function stageRowDelete(
     id: `delete:${rowKey}`,
     operation: "delete",
     originalValues: comparableRowValues(result, row),
-    primaryKey: existing?.primaryKey ?? primaryKeyValues(result, row, primaryKeyColumns),
+    primaryKey: existing?.primaryKey ?? sqliteKey ?? primaryKeyValues(result, row, primaryKeyColumns),
     rowKey,
     values: [],
   };
@@ -191,12 +194,20 @@ export function buildPendingChangesSql(
   const literal = (cell: DatabaseCellValue) => {
     if (cell.mode === "null") return "NULL";
     if (cell.mode === "default") return "DEFAULT";
+    if (cell.sqliteType === "integer") return cell.value;
+    if (cell.sqliteType === "real") return `CAST('${cell.value}' AS REAL)`;
     return `'${(cell.value ?? "").split("'").join("''")}'`;
   };
-  const predicate = (cell: DatabaseCellValue) =>
-    cell.mode === "null"
+  const predicate = (cell: DatabaseCellValue) => {
+    if (cell.sqliteType) {
+      const column = quote(cell.column);
+      const collation = cell.sqliteType === "text" ? " COLLATE BINARY" : "";
+      return `${column} IS ${literal(cell)}${collation} AND typeof(${column}) = '${cell.sqliteType}'`;
+    }
+    return cell.mode === "null"
       ? `${quote(cell.column)} IS NULL`
       : `${quote(cell.column)} = ${literal(cell)}`;
+  };
 
   return changes
     .map((change) => {
@@ -209,7 +220,9 @@ export function buildPendingChangesSql(
         }
         return `INSERT INTO ${qualified} (${values.map((cell) => quote(cell.column)).join(", ")}) VALUES (${values.map(literal).join(", ")});`;
       }
-      const where = [...change.primaryKey, ...change.originalValues].map(predicate).join(" AND ");
+      const originals = change.originalValues.filter((cell) =>
+        !change.primaryKey.some((key) => key.sqliteType && key.column === cell.column));
+      const where = [...change.primaryKey, ...originals].map(predicate).join(" AND ");
       if (change.operation === "delete") return `DELETE FROM ${qualified} WHERE ${where};`;
       const set = change.values.map((cell) => `${quote(cell.column)} = ${literal(cell)}`).join(", ");
       return `UPDATE ${qualified} SET ${set} WHERE ${where};`;

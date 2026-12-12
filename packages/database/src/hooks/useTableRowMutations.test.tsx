@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseTableWorkspaceTab } from "../model/types";
 
@@ -53,6 +53,25 @@ const tab: DatabaseTableWorkspaceTab = {
 beforeEach(() => vi.clearAllMocks());
 
 describe("useTableRowMutations", () => {
+  it("dispatches once before unmount even if the browser is offline", async () => {
+    const { result, unmount } = renderHook(() => useTableRowMutations({
+      activeTableTab: tab,
+      databaseTabs: { updateTableTab: vi.fn() } as unknown as ReturnType<typeof useDatabaseTabs>,
+      refreshTablePage: vi.fn(), workspaceId: "ws-1",
+    }), { wrapper: createWrapper() });
+    mutateMock.mockResolvedValueOnce({ affectedRows: 1, sql: "UPDATE users" });
+    try {
+      onlineManager.setOnline(false);
+      await act(() => result.current.applyPendingTableChanges());
+      expect(mutateMock).toHaveBeenCalledOnce();
+      expect(mutateMock.mock.calls[0][0]).toMatchObject({ workspaceId: "ws-1", confirmMutation: true });
+      unmount();
+    } finally {
+      await act(async () => { onlineManager.setOnline(true); });
+    }
+    expect(mutateMock).toHaveBeenCalledOnce();
+  });
+
   it("rejects an edit prepared through another network route", async () => {
     const updateTableTab = vi.fn();
     const { result } = renderHook(() => useTableRowMutations({ activeTableTab: { ...tab, routeVersion: 4 },
@@ -69,7 +88,7 @@ describe("useTableRowMutations", () => {
       rowKey: String(index),
       primaryKey: [{ column: "id", mode: "value" as const, value: String(index) }],
     }));
-    let current = { ...tab, pendingChanges: changes };
+    let current: DatabaseTableWorkspaceTab = { ...tab, pendingChanges: changes };
     const error = new Error("optimistic concurrency conflict");
     mutateMock.mockReset();
     for (let index = 0; index < failureIndex; index++) {

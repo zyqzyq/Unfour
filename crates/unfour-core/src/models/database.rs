@@ -74,6 +74,12 @@ pub struct DatabaseConnectionVersion {
     pub revision: i64,
     pub ssh_connection_id: Option<String>,
     pub ssh_revision: Option<i64>,
+    // Device-only configuration does not advance the shared revision. These
+    // preconditions travel only with the local command, never in sync state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqlite_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_ref: Option<String>,
 }
 
 impl DatabaseConnectionVersion {
@@ -81,6 +87,8 @@ impl DatabaseConnectionVersion {
         self.revision == connection.revision
             && self.ssh_connection_id == connection.ssh_connection_id
             && self.ssh_revision == connection.ssh_revision
+            && self.sqlite_path == connection.sqlite_path
+            && self.credential_ref == connection.credential_ref
     }
 }
 
@@ -222,12 +230,23 @@ pub enum DatabaseCellValueMode {
     Default,
 }
 
+/// SQLite storage class of a key value, independent of the declared affinity.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SqliteKeyType {
+    Integer,
+    Real,
+    Text,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DatabaseCellValue {
     pub column: String,
     #[serde(default)]
     pub mode: DatabaseCellValueMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqlite_type: Option<SqliteKeyType>,
     #[serde(default)]
     pub value: Option<String>,
 }
@@ -533,6 +552,9 @@ pub struct DatabaseBrowseInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DatabaseBrowseResult {
+    /// Indexed like result.rows. None within the list marks an uneditable row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sqlite_primary_keys: Option<Vec<Option<Vec<DatabaseCellValue>>>>,
     pub total_rows_exact: bool,
     pub has_more: bool,
     pub table_name: String,

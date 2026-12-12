@@ -31,11 +31,22 @@ export function createTableEditing({
   tab: DatabaseTableWorkspaceTab | null;
   updateTableTab: (tabId: string, patch: TableTabPatch) => void;
 }): TableEditing | null {
-  if (!tab?.tableView || !connection || !connected || connection.readOnly) return null;
+  if (!tab?.tableView || tab.detachedDriver || !connection || !connected || connection.readOnly) return null;
 
   const primaryKeyColumns = tab.table.columns
     .filter((column) => column.primaryKey)
     .map((column) => column.name);
+  const keys = tab.tableView.sqlitePrimaryKeys;
+  const rowIndices = new Map(tab.queryResult?.rows.map((row, index) => [row, index]));
+  const sqliteKey = (row: Array<string | null>) => keys?.[rowIndices.get(row) ?? -1];
+  const canEditRow = (row: Array<string | null>) => {
+    if (!primaryKeyColumns.length || tab.table.kind !== "table") return false;
+    if (keys) return Boolean(sqliteKey(row)?.length);
+    return primaryKeyColumns.every((name) => {
+      const index = tab.queryResult?.columns.findIndex((candidate) => candidate.name === name);
+      return index != null && row[index] != null;
+    });
+  };
   const updatePending = (
     updater: (changes: PendingTableChange[]) => PendingTableChange[],
   ) => updateTableTab(tab.id, (current) => ({ error: null, pendingChanges: updater(current.pendingChanges) }));
@@ -43,17 +54,21 @@ export function createTableEditing({
   return {
     canInsert: tab.table.kind === "table",
     canUpdateDelete: primaryKeyColumns.length > 0 && tab.table.kind === "table",
+    canEditRow,
     pending: mutationPending,
     pendingChanges: tab.pendingChanges,
     previewSql: buildPendingChangesSql(tab.table, tab.pendingChanges, connection?.driver ?? "sqlite"),
     primaryKeyColumns,
-    rowKey: (row) =>
-      tab.queryResult ? databaseRowKey(tab.queryResult, row, primaryKeyColumns) : JSON.stringify(row),
+    rowKey: (row) => tab.queryResult && canEditRow(row)
+      ? databaseRowKey(tab.queryResult, row, primaryKeyColumns, sqliteKey(row) ?? undefined)
+      : `read-only:${rowIndices.get(row)}`,
     onApply: () => void applyPendingChanges(),
     onDeleteRow: (row, rowKey) => {
-      if (!tab.queryResult || (!primaryKeyColumns.length && !rowKey?.startsWith("new:"))) return;
+      if (!tab.queryResult || (!canEditRow(row) && !rowKey?.startsWith("new:"))) return;
       updatePending((changes) =>
-        stageRowDelete(changes, tab.queryResult!, row, primaryKeyColumns, rowKey),
+        stageRowDelete(changes, tab.queryResult!, row, primaryKeyColumns, {
+          rowKeyOverride: rowKey, sqliteKey: sqliteKey(row) ?? undefined,
+        }),
       );
     },
     onInsertRow: (values) => {
@@ -62,7 +77,7 @@ export function createTableEditing({
     },
     onRevert: () => updateTableTab(tab.id, { error: null, pendingChanges: [] }),
     onUpdateCell: (row, columnName, value, rowKey) => {
-      if (!tab.queryResult || (!primaryKeyColumns.length && !rowKey?.startsWith("new:"))) return;
+      if (!tab.queryResult || (!canEditRow(row) && !rowKey?.startsWith("new:"))) return;
       updatePending((changes) =>
         stageRowUpdate(
           changes,
@@ -73,6 +88,7 @@ export function createTableEditing({
             result: tab.queryResult!,
             row,
             rowKeyOverride: rowKey,
+            sqliteKey: sqliteKey(row) ?? undefined,
           },
         ),
       );
