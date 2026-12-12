@@ -86,7 +86,7 @@ impl SyncService {
             )?,
         };
 
-        let mut tx = self.repository.pool().begin().await?;
+        let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
         crate::SyncRepository::assert_recovery_binding_on(&mut tx, &binding).await?;
         let current_entry = crate::SyncRepository::dead_letter_on(
             &mut tx,

@@ -23,6 +23,8 @@ impl SyncService {
         let mut cursor = binding.last_pulled_cursor;
         let mut pinned_current = None;
         for _ in 0..MAX_REMOTE_PAGES {
+            self.repository.check_send_eligibility(binding).await?;
+            self.account_is_current(account)?;
             let page = match self
                 .transport
                 .changes(&binding.cloud_workspace_id, cursor, PULL_PAGE_LIMIT)
@@ -66,7 +68,8 @@ impl SyncService {
             }
             pinned_current = Some(page.current_cursor);
             let now = self.dependencies.clock.now().to_rfc3339();
-            let mut tx = self.repository.pool().begin().await?;
+            let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
+            SyncRepository::assert_binding_generation_on(&mut tx, binding).await?;
             let mut received = Vec::with_capacity(page.changes.len());
             for change in &page.changes {
                 let disposition = remote_change_disposition(change)?;
@@ -130,7 +133,7 @@ impl SyncService {
                     )
                 })
                 .filter(|change| change.operation == SyncOperation::Delete)
-                .map(|change| (change.operation_id.as_str(), change.entity_id.as_str()))
+                .map(|change| change.entity_id.as_str())
                 .collect::<HashSet<_>>();
             for (change, disposition, is_latest) in received {
                 if !is_latest {
@@ -145,10 +148,7 @@ impl SyncService {
                     && change.operation == SyncOperation::Delete)
                     .then_some(change.parent_entity_id.as_deref())
                     .flatten()
-                    .filter(|task_id| {
-                        ssh_task_aggregate_deletes
-                            .contains(&(change.operation_id.as_str(), *task_id))
-                    })
+                    .filter(|task_id| ssh_task_aggregate_deletes.contains(task_id))
                     .map(|task_id| (SyncEntityType::SshTask, task_id));
                 if SyncRepository::prepare_remote_change_with_aggregate_root_on(
                     &mut tx,
@@ -198,9 +198,10 @@ impl SyncService {
 
     async fn reapply_retained_remote(&self, binding: &SyncBinding) -> Result<(), SyncError> {
         let now = self.dependencies.clock.now().to_rfc3339();
-        let mut tx = self.repository.pool().begin().await?;
+        let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
         SyncRepository::assert_binding_generation_on(&mut tx, binding).await?;
-        let records = SyncRepository::reclassify_remote_entities_on(&mut tx, binding, &now).await?;
+        // The terminal page already classified every retained envelope.
+        let records = SyncRepository::remote_entities_on(&mut tx, binding).await?;
         if records
             .iter()
             .any(|record| record.compatibility_state == "deferred_compatibility")

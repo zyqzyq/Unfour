@@ -142,14 +142,18 @@ impl SyncRepository {
         binding: &SyncBinding,
         now: &str,
     ) -> Result<Vec<RemoteEntityRecord>, SyncError> {
-        let records = Self::remote_entities_on(connection, binding).await?;
-        for record in &records {
+        let mut records = Self::remote_entities_on(connection, binding).await?;
+        for record in &mut records {
             let change = record.as_change(binding.last_pulled_cursor)?;
             let state = match remote_change_disposition(&change)? {
                 RemoteEntityDisposition::Apply(_) => "supported",
                 RemoteEntityDisposition::SkipUnknownEntity
                 | RemoteEntityDisposition::SkipUnsupportedPayload => "deferred_compatibility",
             };
+            if record.compatibility_state == state {
+                continue;
+            }
+            record.compatibility_state = state.to_owned();
             sqlx::query(
                 r#"UPDATE cloud_sync_remote_entity
                    SET compatibility_state = ?1, updated_at = ?2
@@ -165,7 +169,7 @@ impl SyncRepository {
             .execute(&mut *connection)
             .await?;
         }
-        Self::remote_entities_on(connection, binding).await
+        Ok(records)
     }
 
     pub(crate) async fn remote_entities_on(

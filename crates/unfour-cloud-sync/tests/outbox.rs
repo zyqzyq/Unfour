@@ -230,7 +230,16 @@ async fn in_flight_then_local_edit_keeps_one_latest_head_and_old_failure_cannot_
         .unwrap();
     let old_operation = entries[0].operation_id.clone();
     repository
-        .mark_in_flight(&entries, "worker-1", now)
+        .mark_in_flight(
+            &repository
+                .binding("account-1", &entries[0].local_workspace_id)
+                .await
+                .unwrap()
+                .unwrap(),
+            &entries,
+            "worker-1",
+            now,
+        )
         .await
         .unwrap();
 
@@ -291,7 +300,16 @@ async fn expired_in_flight_lease_is_recovered_with_the_same_idempotency_key() {
         .unwrap();
     let operation_id = entries[0].operation_id.clone();
     repository
-        .mark_in_flight(&entries, "crashed-worker", started)
+        .mark_in_flight(
+            &repository
+                .binding("account-1", &entries[0].local_workspace_id)
+                .await
+                .unwrap()
+                .unwrap(),
+            &entries,
+            "crashed-worker",
+            started,
+        )
         .await
         .unwrap();
     let recovered_at: DateTime<Utc> = "2026-07-27T12:01:00Z".parse().unwrap();

@@ -469,9 +469,25 @@ pub struct RemoteEntityRecord {
     pub compatibility_state: String,
 }
 
+/// The version reviewed by a human, including changes to local descendants.
+/// Decimal strings keep SQLite clocks lossless across the JavaScript bridge.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConflictReview {
+    pub cloud_workspace_id: String,
+    pub entity_type: SyncEntityType,
+    pub entity_id: String,
+    pub server_version: String,
+    pub operation: String,
+    pub pulled_cursor: String,
+    pub local_revision: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncConflictView {
+    pub review: SyncConflictReview,
+    pub parent_entity_id: Option<String>,
     pub cloud_workspace_id: String,
     pub entity_type: String,
     pub entity_id: String,

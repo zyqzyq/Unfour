@@ -346,7 +346,6 @@ impl SyncService {
         workspace_id: &str,
     ) -> Result<(), SyncError> {
         self.account_is_current(account)?;
-        self.ensure_protocol(account).await?;
         self.repository
             .claim_generation(
                 &account.account_id,
@@ -375,6 +374,19 @@ impl SyncService {
                 _ => {}
             }
         }
+
+        // A deleted cloud container cannot serve further Changes or accept
+        // a root upsert. Resume re-opens the retained choice without a push.
+        if self
+            .repository
+            .has_workspace_delete_conflict(&binding)
+            .await?
+        {
+            return Err(SyncError::Conflict);
+        }
+
+        self.account_is_current(account)?;
+        self.ensure_protocol(account).await?;
 
         // Flow was previously local-only. Capture untracked local documents and
         // tombstones before Pull/replay can overwrite them. Known Flow state
@@ -480,6 +492,18 @@ impl SyncService {
                 )
                 .await?;
             return Err(SyncError::DeadLetterBlocked);
+        }
+        if binding.initial_confirmed < binding.initial_total
+            && before_final_pull.pending_count == 0
+            && before_final_pull.uncertain_count == 0
+            && before_final_pull.in_flight_count == 0
+            && before_final_pull.conflict_count == 0
+            && self
+                .repository
+                .repair_initial_progress(&binding, self.dependencies.clock.now())
+                .await?
+        {
+            binding.initial_confirmed = binding.initial_total;
         }
         if binding.initial_confirmed >= binding.initial_total
             && before_final_pull.conflict_count == 0

@@ -34,6 +34,8 @@ pub enum SyncError {
     AccountChanged,
     #[error("cloud sync has an unresolved entity conflict")]
     Conflict,
+    #[error("the reviewed conflict changed")]
+    ConflictChanged,
     #[error("the target local workspace is not empty")]
     LocalWorkspaceNotEmpty,
     #[error("an active local workspace already uses the cloud workspace name")]
@@ -74,6 +76,7 @@ impl SyncError {
             Self::Core => "cloud_sync_core_apply_failed",
             Self::AccountChanged => "cloud_sync_account_changed",
             Self::Conflict => "cloud_sync_conflict",
+            Self::ConflictChanged => "cloud_sync_conflict_changed",
             Self::LocalWorkspaceNotEmpty => "cloud_sync_local_workspace_not_empty",
             Self::WorkspaceNameConflict => "cloud_sync_workspace_name_conflict",
             Self::SafeReplaceUnavailable => "cloud_sync_safe_replace_unavailable",

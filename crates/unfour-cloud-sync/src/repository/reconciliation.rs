@@ -10,7 +10,7 @@ use crate::conflict_scope;
 use crate::entity_registry::{local_is_deleted_on, local_revision_on};
 use crate::{
     Clock, IdGenerator, RemoteChange, SyncBinding, SyncConflict, SyncConflictDetails,
-    SyncEntityType, SyncError,
+    SyncEntityType, SyncError, SyncOperation,
 };
 use unfour_core::domain::{
     DomainEntityKey, DomainMutation, DomainSnapshot, MutationOperation, MutationOrigin,
@@ -78,8 +78,24 @@ impl SyncRepository {
             .bind(&change.operation_id)
             .execute(&mut *connection)
             .await?;
-            sqlx::query("DELETE FROM cloud_sync_outbox WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3")
-                .bind(&binding.account_id).bind(&binding.cloud_workspace_id).bind(&change.operation_id).execute(&mut *connection).await?;
+            let removed = sqlx::query("DELETE FROM cloud_sync_outbox WHERE account_id = ?1 AND cloud_workspace_id = ?2 AND operation_id = ?3")
+                .bind(&binding.account_id).bind(&binding.cloud_workspace_id).bind(&change.operation_id).execute(&mut *connection).await?.rows_affected();
+            // A lost Push response can be acknowledged by Changes. Only the
+            // transaction consuming the pending operation may credit it once.
+            if removed == 1 && binding.initial_confirmed < binding.initial_total {
+                sqlx::query(
+                    r#"UPDATE cloud_sync_workspace_bindings SET
+                         initial_confirmed = MIN(initial_total, initial_confirmed + 1),
+                         initialization_checkpoint = ?1, updated_at = ?2
+                       WHERE account_id = ?3 AND cloud_workspace_id = ?4"#,
+                )
+                .bind(&change.operation_id)
+                .bind(now)
+                .bind(&binding.account_id)
+                .bind(&binding.cloud_workspace_id)
+                .execute(&mut *connection)
+                .await?;
+            }
             sqlx::query(
                 r#"UPDATE cloud_sync_outbox SET base_version = MAX(base_version, ?1), updated_at = ?2
                    WHERE account_id = ?3 AND cloud_workspace_id = ?4 AND entity_type = ?5 AND entity_id = ?6"#,
@@ -88,6 +104,27 @@ impl SyncRepository {
             Self::record_remote_state_on(connection, binding, change, entity_type, "synced", now)
                 .await?;
             return Ok(false);
+        }
+        // A task's step tombstones can use distinct operation IDs and the
+        // parent may arrive on the next page. Keep the envelope for terminal
+        // replay until we can distinguish a task delete from a single step.
+        if entity_type == SyncEntityType::SshTaskStep
+            && change.operation == SyncOperation::Delete
+            && aggregate_delete_root.is_none()
+        {
+            if let Some(task) = change.parent_entity_id.as_deref() {
+                if conflict_scope::has_local_intent_on(
+                    connection,
+                    binding,
+                    SyncEntityType::SshTask,
+                    task,
+                    SyncOperation::Delete,
+                )
+                .await?
+                {
+                    return Ok(false);
+                }
+            }
         }
         // A children-first aggregate delete must be checked against its root
         // before any child tombstone is applied. The child still gets its own
@@ -157,7 +194,20 @@ impl SyncRepository {
         .bind(&change.entity_id)
         .fetch_one(&mut *connection)
         .await?;
-        if local_intent || already_conflicted {
+        let deleted_task_conflict = entity_type == SyncEntityType::SshTaskStep
+            && change.operation == SyncOperation::Delete
+            && sqlx::query_scalar::<_, bool>(
+                r#"SELECT EXISTS(SELECT 1 FROM cloud_sync_entity_state
+                   WHERE account_id = ?1 AND cloud_workspace_id = ?2
+                     AND entity_type = 'sshTask' AND entity_id = ?3
+                     AND sync_status = 'conflict' AND conflict_remote_operation = 'delete')"#,
+            )
+            .bind(&binding.account_id)
+            .bind(&binding.cloud_workspace_id)
+            .bind(change.parent_entity_id.as_deref())
+            .fetch_one(&mut *connection)
+            .await?;
+        if local_intent || already_conflicted || deleted_task_conflict {
             if !already_conflicted {
                 Self::record_remote_state_with_operation_id_on(
                     connection,
@@ -305,7 +355,7 @@ impl SyncRepository {
             deleted_at: None,
         };
         let now = now.to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         Self::assert_binding_generation_on(&mut tx, binding).await?;
         Self::record_remote_state_with_operation_id_on(
             &mut tx,
@@ -424,16 +474,34 @@ impl SyncRepository {
         Ok(present)
     }
 
-    pub async fn keep_local(
+    pub(crate) async fn keep_local(
         &self,
         binding: &SyncBinding,
         conflict: &SyncConflict,
+        review: &crate::SyncConflictReview,
         ids: &dyn IdGenerator,
         clock: &dyn Clock,
     ) -> Result<(), SyncError> {
         let now = clock.now();
-        let mut tx = self.pool.begin().await?;
-        Self::assert_binding_generation_on(&mut tx, binding).await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        Self::assert_review_on(&mut tx, binding, conflict, review).await?;
+        if review.entity_type == SyncEntityType::Workspace && review.operation == "delete" {
+            // The server tombstones the container itself. Preserve ownership,
+            // dirty heads and conflict shadows for a later explicit decision.
+            sqlx::query(
+                r#"UPDATE cloud_sync_workspace_bindings
+                   SET sync_enabled = 0, state = 'paused', generation = generation + 1,
+                       last_error = 'cloud_sync_workspace_deleted', updated_at = ?1
+                   WHERE account_id = ?2 AND cloud_workspace_id = ?3"#,
+            )
+            .bind(now.to_rfc3339())
+            .bind(&binding.account_id)
+            .bind(&binding.cloud_workspace_id)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            return Ok(());
+        }
         let conflicts = conflict_scope::conflicts_on(&mut tx, binding, conflict).await?;
         for scoped_conflict in &conflicts {
             let entity_type = SyncEntityType::parse(&scoped_conflict.entity_type)?;
@@ -463,10 +531,6 @@ impl SyncRepository {
             );
             key.parent_entity_id
                 .clone_from(&scoped_conflict.conflict_parent_entity_id);
-            // Protocol v1 treats the Workspace root as a versioned entity, so a
-            // root tombstone is recoverable by a new upsert at that tombstone's
-            // server version. A future API that deletes the cloud container
-            // itself must use an explicit copy/create flow instead.
             let mutation = DomainMutation::new(MutationOrigin::Local, operation, key, revision);
             Self::enqueue_on(
                 &mut tx,
@@ -499,10 +563,11 @@ impl SyncRepository {
         conflict_scope::conflicts_on(&mut connection, binding, conflict).await
     }
 
-    pub async fn keep_local_snapshots(
+    pub(crate) async fn keep_local_snapshots(
         &self,
         binding: &SyncBinding,
         conflict: &SyncConflict,
+        review: &crate::SyncConflictReview,
         snapshots: Vec<DomainSnapshot>,
         ids: &dyn IdGenerator,
         clock: &dyn Clock,
@@ -516,8 +581,8 @@ impl SyncRepository {
             intents.push(snapshot);
         }
         let now = clock.now();
-        let mut tx = self.pool.begin().await?;
-        Self::assert_binding_generation_on(&mut tx, binding).await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        Self::assert_review_on(&mut tx, binding, conflict, review).await?;
         let conflicts = conflict_scope::conflicts_on(&mut tx, binding, conflict).await?;
         if conflicts.is_empty() {
             return Err(SyncError::InvalidData);

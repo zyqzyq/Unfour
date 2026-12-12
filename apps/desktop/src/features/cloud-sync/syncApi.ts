@@ -1,6 +1,7 @@
+import { getWorkspaceState } from "@unfour/command-client";
 import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../account/accountApi";
-import type { CloudSyncStatus, CloudWorkspace, DownloadDecision, LocalWorkspaceState, SyncConflict, SyncDiagnostics, SyncEntityType } from "./syncTypes";
+import type { CloudSyncStatus, CloudWorkspace, DownloadDecision, LocalWorkspaceState, SyncConflict, SyncConflictReview, SyncDiagnostics } from "./syncTypes";
 
 const mockEnabled = new Set<string>();
 let mockGlobalEnabled = false;
@@ -47,7 +48,7 @@ export function getLocalWorkspaces(): Promise<LocalWorkspaceState> {
       ],
     });
   }
-  return invoke("workspace_list");
+  return getWorkspaceState();
 }
 
 export function getGlobalSyncEnabled(): Promise<boolean> {
@@ -155,20 +156,18 @@ export function listSyncConflicts(workspaceId: string): Promise<SyncConflict[]> 
 
 export async function keepLocalConflict(
   workspaceId: string,
-  entityType: SyncEntityType,
-  entityId: string,
+  review: SyncConflictReview,
 ): Promise<void> {
   if (!isTauriRuntime()) return;
-  await invoke("cloud_sync_keep_local", { workspaceId, entityType, entityId });
+  await invoke("cloud_sync_keep_local", { workspaceId, review });
 }
 
 export async function useRemoteConflict(
   workspaceId: string,
-  entityType: SyncEntityType,
-  entityId: string,
+  review: SyncConflictReview,
 ): Promise<void> {
   if (!isTauriRuntime()) return;
-  await invoke("cloud_sync_use_remote", { workspaceId, entityType, entityId });
+  await invoke("cloud_sync_use_remote", { workspaceId, review });
 }
 
 export function syncErrorCode(error: unknown): string {

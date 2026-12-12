@@ -48,7 +48,7 @@ impl SyncRepository {
         only_flow: bool,
     ) -> Result<usize, SyncError> {
         let now = clock.now();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let owner = Self::resolve_cloud_sync_owner_on(&mut tx, &binding.local_workspace_id)
             .await?
             .ok_or(SyncError::WorkspaceOwnershipInvariant)?;

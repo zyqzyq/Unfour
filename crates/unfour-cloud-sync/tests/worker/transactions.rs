@@ -37,7 +37,7 @@ async fn old_push_success_preserves_a_new_local_head_and_does_not_acknowledge_pu
         .unwrap();
     assert_eq!(entries.len(), 1);
     repository
-        .mark_in_flight(&entries, "old-worker", Utc::now())
+        .mark_in_flight(&binding, &entries, "old-worker", Utc::now())
         .await
         .unwrap();
     bus.workspace_variable_update(
@@ -110,7 +110,7 @@ async fn malformed_push_results_roll_back_earlier_acknowledgements_and_checkpoin
         .unwrap();
     assert_eq!(entries.len(), 2);
     repository
-        .mark_in_flight(&entries, "batch-worker", Utc::now())
+        .mark_in_flight(&binding, &entries, "batch-worker", Utc::now())
         .await
         .unwrap();
     let result = repository
@@ -182,7 +182,7 @@ async fn failed_core_pull_rolls_back_own_ack_and_cross_domain_writes_then_retrie
         .unwrap();
     service
         .repository()
-        .mark_in_flight(&entries, "unconfirmed-worker", Utc::now())
+        .mark_in_flight(&binding, &entries, "unconfirmed-worker", Utc::now())
         .await
         .unwrap();
     let base = binding.last_pulled_cursor;

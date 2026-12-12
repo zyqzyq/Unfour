@@ -121,6 +121,7 @@ export function syncErrorMessageKey(code: string): string {
   if (code === "cloud_sync_storage_failed") return "cloudSync.errors.storage";
   if (code === "cloud_sync_core_apply_failed") return "cloudSync.errors.localApply";
   if (code === "cloud_sync_account_changed") return "cloudSync.errors.accountChanged";
+  if (code === "cloud_sync_conflict_changed") return "cloudSync.errors.conflictChanged";
   if (code === "cloud_sync_conflict") return "cloudSync.errors.conflict";
   if (code === "cloud_sync_local_workspace_not_empty") return "cloudSync.errors.localWorkspaceNotEmpty";
   if (code === "cloud_sync_cloud_workspace_not_empty") return "cloudSync.errors.cloudWorkspaceNotEmpty";

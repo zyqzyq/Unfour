@@ -8,8 +8,8 @@ use crate::conflict_scope;
 use crate::entity_registry::local_delete_is_already_equivalent_on;
 use crate::remote_compatibility::{remote_change_disposition, RemoteEntityDisposition};
 use crate::{
-    canonical_payload, parse_remote_change, RemoteChange, SyncConflictView, SyncEntityType,
-    SyncError, SyncOperation, SyncRepository,
+    canonical_payload, parse_remote_change, RemoteChange, SyncConflictReview, SyncConflictView,
+    SyncEntityType, SyncError, SyncOperation, SyncRepository,
 };
 
 impl SyncService {
@@ -21,6 +21,10 @@ impl SyncService {
             .await?;
         let mut views = Vec::with_capacity(conflicts.len());
         for conflict in conflicts {
+            let review = self
+                .repository
+                .conflict_review(workspace_id, &conflict)
+                .await?;
             let entity_type = SyncEntityType::parse(&conflict.entity_type)?;
             let mut key =
                 DomainEntityKey::new(entity_type.into(), workspace_id, &conflict.entity_id);
@@ -41,6 +45,8 @@ impl SyncService {
                 .local_secret_present(workspace_id, entity_type, &conflict.entity_id)
                 .await?;
             views.push(SyncConflictView {
+                review,
+                parent_entity_id: conflict.conflict_parent_entity_id,
                 cloud_workspace_id: conflict.cloud_workspace_id,
                 entity_type: conflict.entity_type,
                 entity_id: conflict.entity_id,
@@ -56,12 +62,19 @@ impl SyncService {
         Ok(views)
     }
 
-    pub async fn keep_local(
+    async fn load_conflict(
         &self,
         workspace_id: &str,
         entity_type: SyncEntityType,
         entity_id: &str,
-    ) -> Result<(), SyncError> {
+    ) -> Result<
+        (
+            crate::SyncAccountContext,
+            crate::SyncBinding,
+            crate::SyncConflict,
+        ),
+        SyncError,
+    > {
         let account = self.account().await?;
         let binding = self
             .repository
@@ -76,6 +89,50 @@ impl SyncService {
                 entity_type,
                 entity_id,
             )
+            .await
+            .map_err(|error| match error {
+                SyncError::NotFound => SyncError::ConflictChanged,
+                other => other,
+            })?;
+        Ok((account, binding, conflict))
+    }
+
+    // Programmatic callers can request the current version. Desktop adapters
+    // always pass the review returned with the original displayed conflict.
+    async fn current_review(
+        &self,
+        workspace_id: &str,
+        entity_type: SyncEntityType,
+        entity_id: &str,
+    ) -> Result<SyncConflictReview, SyncError> {
+        let (_, _, conflict) = self
+            .load_conflict(workspace_id, entity_type, entity_id)
+            .await?;
+        self.repository
+            .conflict_review(workspace_id, &conflict)
+            .await
+    }
+
+    pub async fn keep_local(
+        &self,
+        workspace_id: &str,
+        entity_type: SyncEntityType,
+        entity_id: &str,
+    ) -> Result<(), SyncError> {
+        let review = self
+            .current_review(workspace_id, entity_type, entity_id)
+            .await?;
+        self.keep_local_reviewed(workspace_id, &review).await
+    }
+
+    pub async fn keep_local_reviewed(
+        &self,
+        workspace_id: &str,
+        review: &SyncConflictReview,
+    ) -> Result<(), SyncError> {
+        let entity_type = review.entity_type;
+        let (account, binding, conflict) = self
+            .load_conflict(workspace_id, entity_type, &review.entity_id)
             .await?;
         ensure_conflict_is_supported(&conflict)?;
         if matches!(
@@ -109,6 +166,7 @@ impl SyncService {
                 .keep_local_snapshots(
                     &binding,
                     &conflict,
+                    review,
                     snapshots,
                     self.dependencies.ids.as_ref(),
                     self.dependencies.clock.as_ref(),
@@ -119,10 +177,14 @@ impl SyncService {
                 .keep_local(
                     &binding,
                     &conflict,
+                    review,
                     self.dependencies.ids.as_ref(),
                     self.dependencies.clock.as_ref(),
                 )
                 .await?;
+        }
+        if review.entity_type == SyncEntityType::Workspace && review.operation == "delete" {
+            return Ok(());
         }
         self.sync_workspace_for(account, workspace_id).await
     }
@@ -133,27 +195,26 @@ impl SyncService {
         entity_type: SyncEntityType,
         entity_id: &str,
     ) -> Result<(), SyncError> {
-        let account = self.account().await?;
-        let binding = self
-            .repository
-            .binding(&account.account_id, workspace_id)
-            .await?
-            .ok_or(SyncError::NotFound)?;
-        let conflict = self
-            .repository
-            .conflict(
-                &account.account_id,
-                &binding.cloud_workspace_id,
-                entity_type,
-                entity_id,
-            )
+        let review = self
+            .current_review(workspace_id, entity_type, entity_id)
+            .await?;
+        self.use_remote_reviewed(workspace_id, &review).await
+    }
+
+    pub async fn use_remote_reviewed(
+        &self,
+        workspace_id: &str,
+        review: &SyncConflictReview,
+    ) -> Result<(), SyncError> {
+        let (_, binding, conflict) = self
+            .load_conflict(workspace_id, review.entity_type, &review.entity_id)
             .await?;
         let change = conflict_change(&conflict, binding.last_pulled_cursor)?;
         ensure_remote_change_is_supported(&change)?;
         let external = parse_remote_change(workspace_id, &change)?;
         let now = self.dependencies.clock.now().to_rfc3339();
-        let mut tx = self.repository.pool().begin().await?;
-        SyncRepository::assert_binding_generation_on(&mut tx, &binding).await?;
+        let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
+        SyncRepository::assert_review_on(&mut tx, &binding, &conflict, review).await?;
         let scoped_conflicts = conflict_scope::conflicts_on(&mut tx, &binding, &conflict).await?;
         for scoped_conflict in &scoped_conflicts {
             ensure_conflict_is_supported(scoped_conflict)?;

@@ -166,6 +166,7 @@ async fn initialize_unified_runtime_with_db(
     )
     .await?;
 
+    let sync_service = sync_service.with_command_bus(command_bus.clone());
     Ok(UnifiedDesktopRuntime {
         command_bus,
         account_state,

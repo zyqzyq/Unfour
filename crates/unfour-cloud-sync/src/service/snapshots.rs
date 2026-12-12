@@ -200,7 +200,7 @@ impl SyncService {
         let at_cursor = fixed_cursor.ok_or(SyncError::InvalidData)?;
         let root_workspace_name = root_workspace_name.ok_or(SyncError::InvalidData)?;
         let now = self.dependencies.clock.now().to_rfc3339();
-        let mut tx = self.repository.pool().begin().await?;
+        let mut tx = self.repository.pool().begin_with("BEGIN IMMEDIATE").await?;
         if SyncRepository::local_workspace_exists_on(&mut tx, &cloud.root_entity_id).await? {
             return Err(SyncError::LocalWorkspaceNotEmpty);
         }

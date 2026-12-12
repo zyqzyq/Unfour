@@ -274,7 +274,7 @@ impl SyncRepository {
         clock: &dyn Clock,
     ) -> Result<String, SyncError> {
         let now = clock.now();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         Self::assert_recovery_binding_on(&mut tx, binding).await?;
         let entry = Self::dead_letter_on(
             &mut tx,

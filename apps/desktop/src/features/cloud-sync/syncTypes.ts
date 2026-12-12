@@ -117,7 +117,19 @@ export interface CloudWorkspace {
 
 export type DownloadDecision = "cancel" | "downloadToNewWorkspace";
 
+export interface SyncConflictReview {
+  cloudWorkspaceId: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  serverVersion: string;
+  operation: "upsert" | "delete";
+  pulledCursor: string;
+  localRevision: string;
+}
+
 export interface SyncConflict {
+  review: SyncConflictReview;
+  parentEntityId: string | null;
   cloudWorkspaceId: string;
   entityType: SyncEntityType;
   entityId: string;

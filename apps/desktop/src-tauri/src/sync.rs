@@ -6,8 +6,8 @@ use tauri::State;
 use unfour_account::{AccountError, AccountService};
 use unfour_cloud_sync::{
     CloudSyncAuthFailure, CloudWorkspace, DesktopSessionCredential, DesktopSessionProvider,
-    DownloadDecision, SyncConflictView, SyncDiagnostics, SyncEntityType, SyncError, SyncService,
-    SyncStatus, CLOUD_SYNC_ENTITLEMENT,
+    DownloadDecision, SyncConflictReview, SyncConflictView, SyncDiagnostics, SyncError,
+    SyncService, SyncStatus, CLOUD_SYNC_ENTITLEMENT,
 };
 
 pub struct AccountTokenProvider {
@@ -215,6 +215,7 @@ impl From<SyncError> for SyncCommandError {
                 SyncError::Core => "Cloud Sync could not apply the workspace change.",
                 SyncError::AccountChanged => "The signed-in account changed during Cloud Sync.",
                 SyncError::Conflict => "Cloud Sync requires conflict resolution.",
+                SyncError::ConflictChanged => "The conflict changed. Review the latest version.",
                 SyncError::LocalWorkspaceNotEmpty => {
                     "The local workspace is not empty; Cloud Sync refused to overwrite it."
                 }
@@ -402,13 +403,12 @@ pub async fn cloud_sync_conflicts(
 #[tauri::command]
 pub async fn cloud_sync_keep_local(
     workspace_id: String,
-    entity_type: SyncEntityType,
-    entity_id: String,
+    review: SyncConflictReview,
     state: State<'_, SyncAppState>,
 ) -> Result<(), SyncCommandError> {
     state
         .service
-        .keep_local(&workspace_id, entity_type, &entity_id)
+        .keep_local_reviewed(&workspace_id, &review)
         .await
         .map_err(Into::into)
 }
@@ -416,13 +416,12 @@ pub async fn cloud_sync_keep_local(
 #[tauri::command]
 pub async fn cloud_sync_use_remote(
     workspace_id: String,
-    entity_type: SyncEntityType,
-    entity_id: String,
+    review: SyncConflictReview,
     state: State<'_, SyncAppState>,
 ) -> Result<(), SyncCommandError> {
     state
         .service
-        .use_remote(&workspace_id, entity_type, &entity_id)
+        .use_remote_reviewed(&workspace_id, &review)
         .await
         .map_err(Into::into)
 }

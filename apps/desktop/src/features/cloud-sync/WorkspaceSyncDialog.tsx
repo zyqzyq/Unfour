@@ -71,6 +71,7 @@ function WorkspaceSyncDialogContent() {
           {status && status.deadCount > 0 && <><dt className="text-[var(--u-color-text-muted)]">{t("cloudSync.deadLetter.count")}</dt><dd>{status.deadCount}</dd></>}
         </dl>
         {status?.binding && globalEnabled === false && <p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.servicePausedDescription")}</p>}
+        {workspacePaused && status?.binding?.lastError === "cloud_sync_workspace_deleted" && <p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.errors.workspaceDeleted")}</p>}
         {state === "offline" && <p className="text-xs text-[var(--u-color-text-muted)]">{t("cloudSync.detail.offlineDescription")}</p>}
         {state === "auth_required" && <p className="text-xs text-[var(--u-color-danger)]">{t("cloudSync.detail.authRequiredDescription")}</p>}
         {state === "capability_required" && <p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.detail.capabilityRequiredDescription")}</p>}

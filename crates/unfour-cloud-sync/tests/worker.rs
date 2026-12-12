@@ -5,6 +5,8 @@
 mod accounts;
 #[path = "worker/api_hierarchy.rs"]
 mod api_hierarchy;
+#[path = "worker/concurrent_rounds.rs"]
+mod concurrent_rounds;
 #[path = "worker/connections.rs"]
 mod connections;
 #[path = "worker/dead_letter_recovery.rs"]
@@ -35,5 +37,7 @@ mod support;
 mod transactions;
 #[path = "worker/variable_secrets.rs"]
 mod variable_secrets;
+#[path = "worker/wire_recovery.rs"]
+mod wire_recovery;
 #[path = "worker/workspace_conflicts.rs"]
 mod workspace_conflicts;

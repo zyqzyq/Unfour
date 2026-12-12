@@ -61,7 +61,9 @@ impl SyncService {
                     .materialize_outbox_entry(&entry, snapshot, self.dependencies.clock.now())
                     .await?
                 else {
-                    continue;
+                    // This head changed while materializing. A following child
+                    // must wait until the replacement parent is selected.
+                    break;
                 };
                 entry = materialized;
             }
@@ -79,7 +81,7 @@ impl SyncService {
                     )
                     .await?;
                 parked_entries = true;
-                continue;
+                break;
             }
             let operation_bytes = serde_json::to_vec(&operation)
                 .map_err(|_| SyncError::InvalidData)?
@@ -99,7 +101,7 @@ impl SyncService {
                     )
                     .await?;
                 parked_entries = true;
-                continue;
+                break;
             }
             if !operations.is_empty() && bytes + operation_bytes > PUSH_BATCH_MAX_BYTES {
                 break;
@@ -118,10 +120,21 @@ impl SyncService {
         // awaits, so the live generation must be rechecked with no await
         // between that fence and `transport.push`.
         self.account_is_current(account)?;
+        let started_at = self.dependencies.clock.now();
         self.repository
-            .mark_in_flight(&entries, &self.worker_id, self.dependencies.clock.now())
+            .mark_in_flight(binding, &entries, &self.worker_id, started_at)
             .await?;
-        self.account_is_current(account)?;
+        if let Err(error) = self
+            .repository
+            .check_send_eligibility(binding)
+            .await
+            .and_then(|()| self.account_is_current(account))
+        {
+            self.repository
+                .release_unsent_batch(&entries, &self.worker_id, started_at)
+                .await?;
+            return Err(error);
+        }
         let request = PushRequest {
             protocol_version: PROTOCOL_VERSION,
             operations,

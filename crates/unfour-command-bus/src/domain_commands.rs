@@ -86,6 +86,23 @@ pub(crate) async fn cascade_workspace_feature_entities_on(
 }
 
 impl CommandBus {
+    /// Finish an externally committed page against the same live sessions
+    /// and credential stores as interactive workspace and connection edits.
+    pub async fn finish_external_connection_cleanup(
+        &self,
+        deleted_workspaces: &[String],
+        ssh_connections: Vec<SshConnectionCleanup>,
+        database_connections: Vec<DatabaseConnectionCleanup>,
+    ) {
+        for workspace_id in deleted_workspaces {
+            let _ = self.close_temporary_ssh_workspace(workspace_id);
+        }
+        self.ssh.cleanup_connection_changes(ssh_connections).await;
+        self.database
+            .cleanup_connection_changes(database_connections)
+            .await;
+    }
+
     pub async fn read_domain_snapshot(&self, key: &DomainEntityKey) -> AppResult<DomainSnapshot> {
         match key.entity_type {
             DomainEntityType::FlowDefinition => {

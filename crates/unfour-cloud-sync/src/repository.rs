@@ -10,6 +10,7 @@ use sqlx::SqlitePool;
 
 mod attempts;
 mod bindings;
+mod conflict_review;
 mod diagnostics;
 mod initial_upload;
 mod orphan_reconciliation;

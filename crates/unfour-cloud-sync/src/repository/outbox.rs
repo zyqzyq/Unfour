@@ -207,19 +207,22 @@ impl SyncRepository {
                  FROM api_collection_folders AS folders
                  JOIN folder_depth AS depth ON folders.parent_folder_id = depth.id
                )
-               , dead_parents(entity_type, entity_id, local_workspace_id) AS (
+               , blocked_parents(entity_type, entity_id, local_workspace_id) AS (
                  SELECT entity_type, entity_id, local_workspace_id
                  FROM cloud_sync_outbox
                  WHERE account_id = ?1 AND cloud_workspace_id = ?2
-                   AND status = 'dead'
+                   AND (status = 'dead' OR (
+                     operation = 'upsert' AND base_version = 0
+                     AND (status = 'in_flight' OR next_attempt_at > ?3)
+                   ))
                )
-               , dead_folder_tree(dead_id, local_workspace_id, descendant_id) AS (
+               , blocked_folder_tree(blocked_id, local_workspace_id, descendant_id) AS (
                  SELECT entity_id, local_workspace_id, entity_id
-                 FROM dead_parents
+                 FROM blocked_parents
                  WHERE entity_type = 'apiFolder'
                  UNION
-                 SELECT tree.dead_id, tree.local_workspace_id, folders.id
-                 FROM dead_folder_tree AS tree
+                 SELECT tree.blocked_id, tree.local_workspace_id, folders.id
+                 FROM blocked_folder_tree AS tree
                  JOIN api_collection_folders AS folders
                    ON folders.workspace_id = tree.local_workspace_id
                   AND folders.parent_folder_id = tree.descendant_id
@@ -299,28 +302,28 @@ impl SyncRepository {
                      )
                  )
                  AND NOT EXISTS (
-                   SELECT 1 FROM dead_parents AS dead
+                   SELECT 1 FROM blocked_parents AS blocked
                    WHERE (
-                     dead.entity_type = 'workspace'
+                     blocked.entity_type = 'workspace'
                      AND outbox.entity_type <> 'workspace'
                    )
                    OR (
-                     dead.entity_type = 'workspaceEnvironment'
+                     blocked.entity_type = 'workspaceEnvironment'
                      AND outbox.entity_type = 'workspaceEnvironmentVariable'
-                     AND outbox.parent_entity_id = dead.entity_id
+                     AND outbox.parent_entity_id = blocked.entity_id
                    )
                    OR (
-                     dead.entity_type = 'apiCollection'
+                     blocked.entity_type = 'apiCollection'
                      AND outbox.entity_type IN ('apiFolder', 'apiRequest')
                      AND (
-                       outbox.parent_entity_id = dead.entity_id
+                       outbox.parent_entity_id = blocked.entity_id
                        OR (
                          outbox.entity_type = 'apiFolder'
                          AND EXISTS (
                            SELECT 1 FROM api_collection_folders AS folders
                            WHERE folders.workspace_id = outbox.local_workspace_id
                              AND folders.id = outbox.entity_id
-                             AND folders.collection_id = dead.entity_id
+                             AND folders.collection_id = blocked.entity_id
                          )
                        )
                        OR (
@@ -329,21 +332,21 @@ impl SyncRepository {
                            SELECT 1 FROM api_requests AS requests
                            WHERE requests.workspace_id = outbox.local_workspace_id
                              AND requests.id = outbox.entity_id
-                             AND requests.collection_id = dead.entity_id
+                             AND requests.collection_id = blocked.entity_id
                          )
                        )
                      )
                    )
                    OR (
-                     dead.entity_type = 'apiFolder'
+                     blocked.entity_type = 'apiFolder'
                      AND outbox.entity_type IN ('apiFolder', 'apiRequest')
                      AND (
-                       outbox.parent_entity_id = dead.entity_id
+                       outbox.parent_entity_id = blocked.entity_id
                        OR (
                          outbox.entity_type = 'apiFolder'
                          AND EXISTS (
-                           SELECT 1 FROM dead_folder_tree AS tree
-                           WHERE tree.dead_id = dead.entity_id
+                           SELECT 1 FROM blocked_folder_tree AS tree
+                           WHERE tree.blocked_id = blocked.entity_id
                              AND tree.local_workspace_id = outbox.local_workspace_id
                              AND tree.descendant_id = outbox.entity_id
                          )
@@ -351,8 +354,8 @@ impl SyncRepository {
                        OR (
                          outbox.entity_type = 'apiRequest'
                          AND EXISTS (
-                           SELECT 1 FROM dead_folder_tree AS tree
-                           WHERE tree.dead_id = dead.entity_id
+                           SELECT 1 FROM blocked_folder_tree AS tree
+                           WHERE tree.blocked_id = blocked.entity_id
                              AND tree.local_workspace_id = outbox.local_workspace_id
                              AND tree.descendant_id = outbox.parent_entity_id
                          )
@@ -360,9 +363,9 @@ impl SyncRepository {
                      )
                    )
                    OR (
-                     dead.entity_type = 'sshTask'
+                     blocked.entity_type = 'sshTask'
                      AND outbox.entity_type = 'sshTaskStep'
-                     AND outbox.parent_entity_id = dead.entity_id
+                     AND outbox.parent_entity_id = blocked.entity_id
                    )
                  )
                ORDER BY CASE WHEN outbox.operation = 'delete' THEN 3 - CASE outbox.entity_type

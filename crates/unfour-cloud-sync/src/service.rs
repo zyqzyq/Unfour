@@ -117,6 +117,13 @@ impl SyncRuntime {
 }
 
 impl SyncService {
+    /// Attach the application's command bus before starting the worker. Its
+    /// SSH sessions and temporary routes must also see remote deletions.
+    pub fn with_command_bus(mut self, bus: CommandBus) -> Self {
+        self.core = Arc::new(OnceCell::new_with(Some(bus)));
+        self
+    }
+
     /// Notify UI adapters only after remote materialization has committed.
     /// The callback receives a local workspace ID, never business payloads.
     pub fn set_workspace_change_callback(&self, callback: WorkspaceChangeCallback) {

@@ -310,7 +310,7 @@ async fn keep_local_recreates_parent_and_child_intents_with_remote_base_versions
 }
 
 #[tokio::test]
-async fn remote_workspace_delete_conflicts_with_any_descendant_and_keep_local_pushes_root_first() {
+async fn remote_workspace_delete_preserves_pending_descendants_until_explicit_acceptance() {
     let db = database().await;
     let seed = CommandBus::from_db(db.clone()).await.unwrap();
     let workspace_id = seed.list_workspaces().await.unwrap().active_workspace_id;
@@ -372,62 +372,37 @@ async fn remote_workspace_delete_conflicts_with_any_descendant_and_keep_local_pu
         "workspace"
     );
 
+    let pushes_before = transport.pushes.lock().unwrap().len();
     service
         .keep_local(&workspace_id, SyncEntityType::Workspace, &workspace_id)
         .await
         .unwrap();
-    let pushes = transport.pushes.lock().unwrap();
-    let resolution = pushes.last().unwrap();
-    assert_eq!(resolution.operations.len(), 2);
+    let paused = service.status(&workspace_id).await.unwrap();
+    assert_eq!((paused.pending_count, paused.conflict_count), (1, 1));
+    let binding = paused.binding.unwrap();
+    assert!(!binding.sync_enabled);
+    assert_eq!(binding.state, "paused");
     assert_eq!(
-        resolution.operations[0].entity_type,
-        SyncEntityType::Workspace
+        binding.last_error.as_deref(),
+        Some("cloud_sync_workspace_deleted")
     );
-    assert_eq!(resolution.operations[0].operation, SyncOperation::Upsert);
-    assert_eq!(resolution.operations[0].base_version, 9);
-    assert_eq!(
-        resolution.operations[1].entity_type,
-        SyncEntityType::WorkspaceVariable
-    );
-    drop(pushes);
-
     bus.workspace_variable_update(
         workspace_id.clone(),
         local.id.clone(),
         variable(
             Some(local.id.clone()),
             "ROOT_CHILD",
-            "abandoned-local-change",
+            "later-local-edit",
             false,
         ),
     )
     .await
     .unwrap();
-    let cursor = service
-        .status(&workspace_id)
-        .await
-        .unwrap()
-        .binding
-        .unwrap()
-        .last_pulled_cursor;
-    transport.changes.lock().unwrap().push_back(ChangesPage {
-        protocol_version: PROTOCOL_VERSION,
-        cloud_workspace_id: "cloud-created".into(),
-        current_cursor: cursor + 1,
-        next_cursor: cursor + 1,
-        changes: vec![remote_delete_change(
-            cursor + 1,
-            "remote-delete-workspace-use-remote",
-            SyncEntityType::Workspace,
-            &workspace_id,
-            None,
-            11,
-        )],
-    });
-    assert!(matches!(
-        service.sync_workspace(&workspace_id).await,
+    assert_eq!(
+        service.enable(&workspace_id).await,
         Err(SyncError::Conflict)
-    ));
+    );
+    assert_eq!(transport.pushes.lock().unwrap().len(), pushes_before);
     service
         .use_remote(&workspace_id, SyncEntityType::Workspace, &workspace_id)
         .await
@@ -573,7 +548,7 @@ async fn failed_external_apply_rolls_back_hierarchy_conflict_and_cursor_before_r
 /// edits used to abort in `repository::keep_local` because
 /// `entity_revision_on`/`entity_is_deleted_on` did not know the API tables.
 #[tokio::test]
-async fn keep_local_on_workspace_delete_conflict_repushes_api_descendants() {
+async fn keep_local_on_workspace_delete_preserves_api_descendants_without_upload() {
     let db = database().await;
     let seed = CommandBus::from_db(db.clone()).await.unwrap();
     let workspace_id = seed.list_workspaces().await.unwrap().active_workspace_id;
@@ -642,22 +617,12 @@ async fn keep_local_on_workspace_delete_conflict_repushes_api_descendants() {
         .keep_local(&workspace_id, SyncEntityType::Workspace, &workspace_id)
         .await
         .unwrap();
-    let repushed = transport
-        .pushes
-        .lock()
-        .unwrap()
-        .iter()
-        .flat_map(|push| &push.operations)
-        .filter(|operation| operation.entity_id == collection.id)
-        .next_back()
-        .cloned()
-        .expect("keep_local must re-push the API collection");
-    assert_eq!(repushed.base_version, 4);
-    assert_eq!(repushed.payload.as_ref().unwrap()["name"], "Local rename");
-    let resolved = service.status(&workspace_id).await.unwrap();
-    assert_eq!(resolved.conflict_count, 0);
-    assert_eq!(resolved.dead_count, 0);
-    assert_eq!(resolved.binding.unwrap().state, "active");
+    let paused = service.status(&workspace_id).await.unwrap();
+    assert_eq!(paused.conflict_count, 2);
+    assert_eq!(paused.pending_count, 1);
+    assert_eq!(paused.dead_count, 0);
+    assert_eq!(paused.binding.unwrap().state, "paused");
+    assert_eq!(transport.pushes.lock().unwrap().len(), 2);
     let survived: (Option<String>, Option<String>, String) = sqlx::query_as(
         r#"SELECT
              (SELECT deleted_at FROM workspaces WHERE id = ?1),

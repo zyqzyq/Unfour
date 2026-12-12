@@ -121,7 +121,7 @@ vi.mock("./syncApi", () => ({
   keepLocalConflict: mocks.keepLocal,
   listCloudWorkspaces: mocks.listCloud,
   listSyncConflicts: mocks.listConflicts,
-  syncErrorCode: () => "cloud_sync_failed",
+  syncErrorCode: (error: unknown) => typeof error === "string" ? error : "cloud_sync_failed",
   useRemoteConflict: mocks.useRemote,
 }));
 
@@ -452,6 +452,24 @@ describe("Cloud Sync UI", () => {
     await waitFor(() => expect(mocks.replaceDeadLetterWithRemote).toHaveBeenCalledWith("workspace", "old-operation"));
   });
 
+  it("refreshes a stale review without accepting the later workspace deletion", async () => {
+    const previous = { cloudWorkspaceId: "cloud", entityType: "workspace", entityId: "workspace", serverVersion: "2", operation: "upsert", pulledCursor: "4", localRevision: "7" };
+    const latest = { ...previous, operation: "delete", serverVersion: "3", pulledCursor: "5" };
+    const localPayload = { name: "Project" };
+    mocks.listConflicts
+      .mockResolvedValueOnce([{ ...previous, localPayload, remotePayload: { name: "Remote" }, review: previous }])
+      .mockResolvedValue([{ ...latest, localPayload, review: latest }, { entityType: "workspaceVariable", entityId: "child" }]);
+    mocks.useRemote.mockRejectedValueOnce("cloud_sync_conflict_changed");
+    render(<SyncConflictList onResolved={vi.fn()} workspaceId="workspace" />);
+    fireEvent.click(await screen.findByText("Use cloud"));
+    expect(await screen.findByText("cloudSync.errors.conflictChanged")).toBeTruthy();
+    expect(mocks.useRemote).toHaveBeenCalledWith("workspace", previous);
+    expect(mocks.useRemote).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Variable conflict")).toBeNull();
+    fireEvent.click(screen.getByText("cloudSync.conflict.keepWorkspacePaused"));
+    await waitFor(() => expect(mocks.keepLocal).toHaveBeenCalledWith("workspace", latest));
+  });
+
   it("presents variable conflict values and resolves either side", async () => {
     mocks.listConflicts.mockResolvedValue([{ cloudWorkspaceId: "cloud", entityType: "workspaceVariable", entityId: "var", serverVersion: 1, operation: "upsert", localPayload: { name: "API_HOST", value: "http://localhost" }, remotePayload: { name: "API_HOST", value: "https://cloud" }, localSecretPresent: false }]);
     render(<SyncConflictList onResolved={vi.fn()} workspaceId="workspace" />);
@@ -465,15 +483,16 @@ describe("Cloud Sync UI", () => {
   });
 
   it.each(["upsert", "delete"])("resolves a Flow %s conflict as one definition", async (operation) => {
-    mocks.listConflicts.mockResolvedValue([{ cloudWorkspaceId: "cloud", entityType: "flow", entityId: "flow-1", serverVersion: 19, operation, localPayload: { name: "Deploy", inputs: [], steps: [{ id: "local" }] }, remotePayload: operation === "delete" ? null : { name: "Deploy", inputs: [], steps: [{ id: "remote" }] }, localSecretPresent: null }]);
+    const review = { cloudWorkspaceId: "cloud", entityType: "flow", entityId: "flow-1", serverVersion: "19", operation, pulledCursor: "23", localRevision: "49" };
+    mocks.listConflicts.mockResolvedValue([{ review, cloudWorkspaceId: "cloud", entityType: "flow", entityId: "flow-1", serverVersion: 19, operation, localPayload: { name: "Deploy", inputs: [], steps: [{ id: "local" }] }, remotePayload: operation === "delete" ? null : { name: "Deploy", inputs: [], steps: [{ id: "remote" }] }, localSecretPresent: null }]);
     render(<SyncConflictList onResolved={vi.fn()} workspaceId="workspace" />);
     expect(await screen.findByText("Flow definition conflict")).toBeTruthy();
     expect(screen.getByText(/Choose one complete definition/)).toBeTruthy();
     fireEvent.click(screen.getByText("Use this device"));
-    await waitFor(() => expect(mocks.keepLocal).toHaveBeenCalledWith("workspace", "flow", "flow-1"));
+    await waitFor(() => expect(mocks.keepLocal).toHaveBeenCalledWith("workspace", review));
     const useCloud = await screen.findByText(operation === "delete" ? "cloudSync.conflict.acceptCloudDeletion" : "Use cloud");
     await waitFor(() => expect((useCloud as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(useCloud);
-    await waitFor(() => expect(mocks.useRemote).toHaveBeenCalledWith("workspace", "flow", "flow-1"));
+    await waitFor(() => expect(mocks.useRemote).toHaveBeenCalledWith("workspace", review));
   });
 });

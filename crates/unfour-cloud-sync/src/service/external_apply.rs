@@ -20,6 +20,7 @@ use crate::SyncError;
 #[derive(Default)]
 pub(super) struct ExternalApplyCleanup {
     redis_connections_changed: bool,
+    deleted_workspaces: Vec<String>,
     ssh_connections: Vec<SshConnectionCleanup>,
     database_connections: Vec<DatabaseConnectionCleanup>,
     materialized: HashSet<(DomainEntityType, String)>,
@@ -76,6 +77,7 @@ impl SyncService {
             .collect();
         let mut cleanup = ExternalApplyCleanup::default();
         for (workspace_id, deleted_at) in &workspace_deletes {
+            cleanup.deleted_workspaces.push(workspace_id.clone());
             let (_, materialized) = self
                 .api_client
                 .delete_workspace_api_entities_on(
@@ -259,12 +261,21 @@ impl SyncService {
                 callback(workspace_id);
             }
         }
-        self.ssh
-            .cleanup_connection_changes(cleanup.ssh_connections)
+        if let Some(bus) = self.core.get() {
+            bus.finish_external_connection_cleanup(
+                &cleanup.deleted_workspaces,
+                cleanup.ssh_connections,
+                cleanup.database_connections,
+            )
             .await;
-        self.database
-            .cleanup_connection_changes(cleanup.database_connections)
-            .await;
+        } else {
+            self.ssh
+                .cleanup_connection_changes(cleanup.ssh_connections)
+                .await;
+            self.database
+                .cleanup_connection_changes(cleanup.database_connections)
+                .await;
+        }
         if cleanup.redis_connections_changed {
             if let Ok(core) = self.core().await {
                 // A later commit or startup retries journal entries if the OS keychain is unavailable.

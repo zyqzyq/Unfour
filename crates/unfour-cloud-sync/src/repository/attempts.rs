@@ -42,14 +42,24 @@ impl SyncRepository {
 
     pub async fn mark_in_flight(
         &self,
+        binding: &SyncBinding,
         entries: &[OutboxEntry],
         lease_owner: &str,
         now: DateTime<Utc>,
     ) -> Result<(), SyncError> {
         let started = now.to_rfc3339();
         let expires = (now + LEASE_DURATION).to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        // Claim and validate in one write transaction. Pause or owner changes
+        // committed while we were building the batch must win over this lease.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        Self::assert_binding_generation_on(&mut tx, binding).await?;
         for entry in entries {
+            if entry.account_id != binding.account_id
+                || entry.cloud_workspace_id != binding.cloud_workspace_id
+                || entry.local_workspace_id != binding.local_workspace_id
+            {
+                return Err(SyncError::AccountChanged);
+            }
             sqlx::query(
                 r#"INSERT INTO cloud_sync_attempts (
                      account_id, cloud_workspace_id, operation_id, entity_type, entity_id,
@@ -74,12 +84,74 @@ impl SyncRepository {
             let changed = sqlx::query(
                 r#"UPDATE cloud_sync_outbox SET status = 'in_flight', lease_owner = ?1,
                      lease_started_at = ?2, lease_expires_at = ?3, updated_at = ?2
-                   WHERE account_id = ?4 AND operation_id = ?5 AND status IN ('pending', 'uncertain')"#,
-            ).bind(lease_owner).bind(&started).bind(&expires).bind(&entry.account_id)
-             .bind(&entry.operation_id).execute(&mut *tx).await?.rows_affected();
+                   WHERE account_id = ?4 AND operation_id = ?5 AND cloud_workspace_id = ?6
+                     AND status = ?7 AND status IN ('pending', 'uncertain')"#,
+            )
+            .bind(lease_owner)
+            .bind(&started)
+            .bind(&expires)
+            .bind(&entry.account_id)
+            .bind(&entry.operation_id)
+            .bind(&entry.cloud_workspace_id)
+            .bind(&entry.status)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
             if changed != 1 {
                 return Err(SyncError::Storage);
             }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn check_send_eligibility(
+        &self,
+        binding: &SyncBinding,
+    ) -> Result<(), SyncError> {
+        let mut connection = self.pool.acquire().await?;
+        Self::assert_binding_generation_on(&mut connection, binding).await
+    }
+
+    /// Called only *before* invoking transport. Do not spend a retry, reset an
+    /// older uncertain attempt, or replace a newer head/lease for this entity.
+    pub(crate) async fn release_unsent_batch(
+        &self,
+        entries: &[OutboxEntry],
+        lease_owner: &str,
+        started_at: DateTime<Utc>,
+    ) -> Result<(), SyncError> {
+        let started_at = started_at.to_rfc3339();
+        let mut tx = self.pool.begin().await?;
+        for entry in entries {
+            let unknown =
+                entry.status == "uncertain" || entry.last_error.as_deref() == Some("lease_expired");
+            sqlx::query(
+                r#"UPDATE cloud_sync_attempts
+                   SET status = CASE WHEN ?1 THEN 'uncertain' ELSE 'failed' END,
+                       lease_owner = NULL, lease_expires_at = NULL,
+                       error_code = CASE WHEN ?1 THEN ?2 ELSE 'send_cancelled' END
+                   WHERE account_id = ?3 AND cloud_workspace_id = ?4 AND operation_id = ?5
+                     AND status = 'in_flight' AND lease_owner = ?6 AND started_at = ?7"#,
+            )
+            .bind(unknown)
+            .bind(&entry.last_error)
+            .bind(&entry.account_id)
+            .bind(&entry.cloud_workspace_id)
+            .bind(&entry.operation_id)
+            .bind(lease_owner)
+            .bind(&started_at)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                r#"UPDATE cloud_sync_outbox
+                   SET status = ?1, lease_owner = NULL, lease_started_at = NULL, lease_expires_at = NULL
+                   WHERE account_id = ?2 AND cloud_workspace_id = ?3 AND operation_id = ?4
+                     AND status = 'in_flight' AND lease_owner = ?5 AND lease_started_at = ?6"#,
+            )
+            .bind(&entry.status).bind(&entry.account_id)
+            .bind(&entry.cloud_workspace_id).bind(&entry.operation_id)
+            .bind(lease_owner).bind(&started_at).execute(&mut *tx).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -384,7 +456,7 @@ impl SyncRepository {
             return Err(SyncError::InvalidData);
         }
         let now = clock.now().to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         Self::assert_binding_generation_on(&mut tx, binding).await?;
         for entry in entries {
             let result = results

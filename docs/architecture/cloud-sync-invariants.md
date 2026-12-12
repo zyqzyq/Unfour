@@ -83,6 +83,52 @@ not discard pending, uncertain, conflict, or dead-letter history. Re-enabling
 sync wakes the worker, which then processes the existing account-scoped
 outbox.
 
+The worker verifies the owner, account setting, workspace switch and binding
+generation in the same transaction that leases an outgoing batch. It checks
+these again after the commit, immediately before dispatch. A cancelled
+dispatch yields only its own unsent leases, preserving any older unknown
+results. Once transport has started, normal uncertain-result and idempotent
+retry rules apply. The worker never holds a SQLite transaction during network
+I/O.
+
+A new parent with no known server version can be in flight or waiting to
+retry. Its descendants wait for the parent in that case, while independent
+changes can still upload. A Changes echo that consumes an initial outbox head
+credits progress once even if the Push response was lost. Older incomplete
+progress can be repaired after reconciliation verifies an empty queue, no
+conflicts and enough confirmed entity states.
+
+## Conflict decisions
+
+The desktop passes the review returned with the displayed conflict to the
+resolution command. The write transaction verifies its cloud workspace,
+entity, server version, operation, pull cursor and local workspace change
+clock before applying a choice. A mismatch returns
+`cloud_sync_conflict_changed` and the UI reloads for a fresh decision.
+The clock covers all workspace domains because a parent decision can affect
+descendants. An unrelated local edit may also require a fresh review.
+
+SSH task deletion can produce separate step and task operation IDs across
+multiple pages. A local task edit protects step tombstones until the worker
+has the entire round. The task and its steps are then resolved together.
+Independent remote step deletions still apply when only task metadata changed.
+
+A deleted cloud workspace container cannot accept a restoring root upsert.
+Keeping the workspace locally pauses that binding and retains its owner,
+pending edits and conflict shadows. Explicit resume reopens the decision.
+Accepting the cloud deletion applies the workspace cascade and abandons the
+corresponding local intents in one transaction.
+
+After a committed remote deletion, desktop cleanup runs through the same
+command bus that owns interactive SSH sessions, temporary routes and
+connection credential stores. Rolled-back work does not close sessions.
+
+The [wire recovery tests](../../crates/unfour-cloud-sync/tests/worker/wire_recovery.rs)
+exercise two-device operations, lost responses, dependencies and stale reviews.
+The [concurrency tests](../../crates/unfour-cloud-sync/tests/worker/concurrent_rounds.rs)
+cover pauses around lease acquisition and simultaneous workers on a file-backed
+SQLite database.
+
 ## Registry-driven initial upload and repair
 
 A new binding enumerates every entity in the Sync Entity Registry, reads its
@@ -90,7 +136,7 @@ domain snapshot through the registered adapter, canonicalizes it, and captures
 the complete initial outbox in the binding transaction. No entity is onboarded
 through a versioned bootstrap path.
 
-Before pull/push, the worker also runs a generic, idempotent reconciliation
+After replay and before Push, the worker runs a generic, idempotent reconciliation
 pass. It uses the same Registry enumeration and snapshot adapters, and for each
 live entity with neither matching entity state nor matching outbox history for
 the exact binding, captures a canonical redacted upsert into the outbox. This is

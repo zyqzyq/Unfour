@@ -7,6 +7,37 @@ use crate::entity_registry::live_syncable_entity_keys_on;
 use crate::{Clock, IdGenerator, SyncEntityAdapters, SyncError, SyncOperation};
 
 impl SyncRepository {
+    /// Earlier builds could consume an acknowledged outbox head via Changes
+    /// without crediting initial progress. Only repair after the full local
+    /// reconciliation pass and a transactionally verified empty queue.
+    pub(crate) async fn repair_initial_progress(
+        &self,
+        binding: &crate::SyncBinding,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, SyncError> {
+        let changed = sqlx::query(
+            r#"UPDATE cloud_sync_workspace_bindings
+               SET initial_confirmed = initial_total, updated_at = ?1
+               WHERE account_id = ?2 AND cloud_workspace_id = ?3
+                 AND generation = ?4 AND sync_enabled = 1
+                 AND initial_confirmed < initial_total
+                 AND NOT EXISTS (SELECT 1 FROM cloud_sync_outbox
+                     WHERE account_id = ?2 AND cloud_workspace_id = ?3)
+                 AND NOT EXISTS (SELECT 1 FROM cloud_sync_entity_state
+                     WHERE account_id = ?2 AND cloud_workspace_id = ?3 AND sync_status = 'conflict')
+                 AND initial_total <= (SELECT COUNT(*) FROM cloud_sync_entity_state
+                     WHERE account_id = ?2 AND cloud_workspace_id = ?3 AND sync_status = 'synced')"#,
+        )
+        .bind(now.to_rfc3339())
+        .bind(&binding.account_id)
+        .bind(&binding.cloud_workspace_id)
+        .bind(binding.generation)
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        Ok(changed == 1)
+    }
+
     /// Creates the binding and snapshots every registered live entity into the
     /// initial outbox in one transaction.
     #[allow(clippy::too_many_arguments)]
@@ -23,7 +54,7 @@ impl SyncRepository {
     ) -> Result<(), SyncError> {
         let now = clock.now();
         let now_text = now.to_rfc3339();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         Self::ensure_new_binding_owner_available_on(&mut tx, account_id, workspace_id).await?;
         sqlx::query(
             r#"INSERT INTO cloud_sync_workspace_bindings (
