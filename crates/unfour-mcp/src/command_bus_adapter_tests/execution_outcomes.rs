@@ -123,6 +123,9 @@ fn api_mcp_transport_failures_preserve_classification_and_remote_effect_warning(
                         Err(error) => panic!("fixture accept failed: {error}"),
                     }
                 };
+                // Accepted sockets can inherit the listener's nonblocking mode
+                // on Windows. The following reads use a bounded blocking timeout.
+                socket.set_nonblocking(false).unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(5)))
                     .unwrap();

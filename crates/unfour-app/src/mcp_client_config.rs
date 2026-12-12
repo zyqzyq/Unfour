@@ -390,7 +390,34 @@ fn replace_file(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn wide_path(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
-    path.as_os_str().encode_wide().chain(Some(0)).collect()
+    // std::fs supports long paths, whereas a direct Win32 call may still
+    // enforce MAX_PATH. Prefix normalized absolute disk/UNC paths only.
+    use std::path::{Component, Prefix};
+    let encode = |p: &Path| {
+        p.as_os_str()
+            .encode_wide()
+            .chain(Some(0))
+            .collect::<Vec<_>>()
+    };
+    let original = encode(path);
+    if original.len() <= 248 {
+        return original;
+    }
+    let Ok(absolute) = std::path::absolute(path) else {
+        return original;
+    };
+    let Some(Component::Prefix(prefix)) = absolute.components().next() else {
+        return original;
+    };
+    let wide = encode(&absolute);
+    match prefix.kind() {
+        Prefix::Disk(_) => r"\\?\".encode_utf16().chain(wide).collect(),
+        Prefix::UNC(..) => r"\\?\UNC\"
+            .encode_utf16()
+            .chain(wide.into_iter().skip(2))
+            .collect(),
+        _ => wide,
+    }
 }
 
 #[cfg(windows)]
@@ -476,35 +503,34 @@ mod tests {
     const OLD_COMMAND: &str = r"D:\Old\Unfour\unfour-mcp.exe";
     const SPACED_COMMAND: &str = r"D:\Program Files\Unfour\unfour-mcp.exe";
 
-    struct TestHome {
-        path: PathBuf,
-    }
+    struct TestHome(tempfile::TempDir);
 
     impl TestHome {
         fn new(name: &str) -> Self {
-            let path = std::env::current_dir()
-                .expect("test working directory")
-                .join("target")
-                .join("test-tmp")
-                .join(format!(
-                    "unfour-mcp-client-{name}-{}-{}",
-                    std::process::id(),
-                    SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap()
-                        .as_nanos()
-                ));
-            Self { path }
+            Self(tempfile::Builder::new().prefix(name).tempdir().unwrap())
         }
 
         fn path(&self) -> &Path {
-            &self.path
+            self.0.path()
         }
     }
 
-    impl Drop for TestHome {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.path);
+    #[cfg(windows)]
+    #[test]
+    fn windows_configuration_handles_long_paths_on_create_and_replace() {
+        let home = TestHome::new("long-path");
+        let deep = home
+            .path()
+            .join("folder with spaces".repeat(7))
+            .join("next".repeat(36));
+        for client in [McpClient::Codex, McpClient::Cursor] {
+            configure(&deep, client, OLD_COMMAND, true).unwrap();
+            configure(&deep, client, CURRENT_COMMAND, true).unwrap();
+            assert_eq!(
+                status(&deep, client, CURRENT_COMMAND).status,
+                McpClientStatus::Configured
+            );
+            assert!(backup_path(&client.config_path(&deep)).is_file());
         }
     }
 

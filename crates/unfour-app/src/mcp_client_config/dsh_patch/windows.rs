@@ -156,10 +156,13 @@ mod tests {
             );
             let result = String::from_utf16_lossy(std::slice::from_raw_parts(text, len as usize));
             LocalFree(text.cast());
-            // ReplaceFileW may mark a protected DACL as having completed
+            // ReplaceFileW may mark a DACL as having completed
             // auto-inheritance processing (AI). This is bookkeeping. Compare
             // the protection flag and every ACE, including its inheritance flags.
-            result.trim_end_matches('\0').replacen("D:PAI(", "D:P(", 1)
+            result
+                .trim_end_matches('\0')
+                .replacen("D:PAI(", "D:P(", 1)
+                .replacen("D:AI(", "D:(", 1)
         }
     }
 
