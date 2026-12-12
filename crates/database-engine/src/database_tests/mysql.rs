@@ -88,21 +88,31 @@ fn mysql_schema_metadata_maps_database_table_and_columns() {
 }
 
 #[test]
-fn clean_identifier_trims_rejects_control_chars_and_passes_empty_as_none() {
+fn clean_identifier_preserves_spaces_rejects_control_chars_and_passes_empty_as_none() {
     assert_eq!(clean_identifier(None).expect("none"), None);
-    assert_eq!(clean_identifier(Some("   ")).expect("blank"), None);
+    assert_eq!(clean_identifier(Some("")).expect("empty"), None);
+    assert_eq!(clean_identifier(Some("   ")).unwrap(), Some("   "));
     assert_eq!(
-        clean_identifier(Some("  app_data  ")).expect("trim"),
-        Some("app_data")
+        clean_identifier(Some("  app_data  ")).unwrap(),
+        Some("  app_data  ")
     );
     // A quote is allowed here because callers quote/escape the identifier;
     // control characters are rejected as defense in depth.
     assert!(clean_identifier(Some("bad\nname")).is_err());
+    assert!(clean_identifier(Some("\nbad")).is_err());
     assert!(clean_identifier(Some("bad\0name")).is_err());
 }
 
 #[test]
 fn mysql_table_browse_sql_is_qualified_paginated_and_escaped() {
+    for (catalog, schema) in [
+        (Some(" app"), Some("app")),
+        (Some(""), Some(" app")),
+        (None, None),
+    ] {
+        let target = mysql_table_catalog(catalog, schema, Some(" app")).unwrap();
+        assert_eq!(target, " app");
+    }
     assert_eq!(
         mysql_browse_sql("app`data", "user`events", "", "", 50, 100),
         "SELECT * FROM `app``data`.`user``events` LIMIT 50 OFFSET 100"

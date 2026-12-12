@@ -58,11 +58,7 @@ pub(super) async fn pg_connect_options(
         .filter(|v| !v.is_empty())
         .unwrap_or("127.0.0.1");
     let port = connection.port.unwrap_or(5432);
-    let database = connection
-        .database
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
+    let database = clean_identifier(connection.database.as_deref())?
         .ok_or_else(|| AppError::Validation("PostgreSQL database name is required".to_string()))?;
     let username = connection
         .username

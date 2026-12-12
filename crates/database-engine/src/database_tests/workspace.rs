@@ -307,7 +307,7 @@ async fn connection_storage_columns_and_advanced_config_round_trip() {
         .expect("save postgres connection");
 
     assert_eq!(created.host.as_deref(), Some("pg.internal"));
-    assert_eq!(created.database.as_deref(), Some("app"));
+    assert_eq!(created.database.as_deref(), Some(" app "));
     assert_eq!(created.username.as_deref(), Some("deploy"));
     assert_eq!(created.ssl_mode.as_deref(), Some("require"));
     assert!(created.read_only);
@@ -341,7 +341,7 @@ async fn connection_storage_columns_and_advanced_config_round_trip() {
     assert_eq!(stored.1.as_deref(), Some("pg.internal"));
     assert_eq!(stored.2, Some(5433));
     assert_eq!(stored.3, "postgres");
-    assert_eq!(stored.4.as_deref(), Some("app"));
+    assert_eq!(stored.4.as_deref(), Some(" app "));
     assert_eq!(stored.5.as_deref(), Some("deploy"));
     assert_eq!(stored.6.as_deref(), Some("require"));
     assert!(stored.7);

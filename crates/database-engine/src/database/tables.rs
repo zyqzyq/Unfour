@@ -7,7 +7,7 @@ impl DatabaseService {
     ) -> AppResult<DatabaseBrowseResult> {
         validate_workspace_id(&input.workspace_id)?;
         validate_connection_id(&input.connection_id)?;
-        let table_name = input.table_name.trim();
+        let table_name = input.table_name.as_str();
         if table_name.is_empty() {
             return Err(AppError::Validation(
                 "table name cannot be empty".to_string(),
@@ -15,11 +15,7 @@ impl DatabaseService {
         }
 
         let filter = normalize_filter(input.filter.as_deref());
-        let order_by = input
-            .order_by
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
+        let order_by = input.order_by.as_deref().filter(|value| !value.is_empty());
         let descending = input.order_descending;
         let needs_columns = filter.is_some() || order_by.is_some();
         let timeout = resolve_timeout(input.timeout_ms);
@@ -114,15 +110,12 @@ impl DatabaseService {
                     Ok(browse)
                 }
                 "postgres" => {
-                    let effective =
-                        Self::effective_connection(&connection, input.catalog.as_deref());
+                    let effective = Self::effective_connection(
+                        &connection,
+                        clean_identifier(input.catalog.as_deref())?,
+                    );
+                    let schema = clean_identifier(input.schema.as_deref())?.unwrap_or("public");
                     let pool = self.postgres_pool(&effective).await?;
-                    let schema = input
-                        .schema
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .unwrap_or("public");
                     ensure_postgres_table_exists(&pool, schema, table_name)
                         .await
                         .map_err(sanitize_pg_app_error)?;
@@ -204,28 +197,13 @@ impl DatabaseService {
                     ))
                 }
                 "mysql" => {
-                    let effective =
-                        Self::effective_connection(&connection, input.catalog.as_deref());
+                    let schema = mysql_table_catalog(
+                        input.catalog.as_deref(),
+                        input.schema.as_deref(),
+                        connection.database.as_deref(),
+                    )?;
+                    let effective = Self::effective_connection(&connection, Some(schema));
                     let pool = self.mysql_pool(&effective).await?;
-                    // MySQL addresses tables as `database`.`table`; the catalog is
-                    // that database. Prefer the explicit catalog, then the legacy
-                    // schema field, then the connection's default database.
-                    let schema = input
-                        .catalog
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .or_else(|| {
-                            input
-                                .schema
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|value| !value.is_empty())
-                        })
-                        .or(connection.database.as_deref())
-                        .ok_or_else(|| {
-                            AppError::Validation("MySQL database name is required".to_string())
-                        })?;
                     ensure_mysql_table_exists(&pool, schema, table_name)
                         .await
                         .map_err(sanitize_mysql_app_error)?;
@@ -349,7 +327,7 @@ impl DatabaseService {
     ) -> AppResult<DatabaseTableStructure> {
         validate_workspace_id(&input.workspace_id)?;
         validate_connection_id(&input.connection_id)?;
-        let table_name = input.table_name.trim();
+        let table_name = input.table_name.as_str();
         if table_name.is_empty() {
             return Err(AppError::Validation(
                 "table name cannot be empty".to_string(),
@@ -394,14 +372,12 @@ impl DatabaseService {
                 })
             }
             "postgres" => {
-                let effective = Self::effective_connection(&connection, input.catalog.as_deref());
+                let effective = Self::effective_connection(
+                    &connection,
+                    clean_identifier(input.catalog.as_deref())?,
+                );
+                let schema = clean_identifier(input.schema.as_deref())?.unwrap_or("public");
                 let pool = self.postgres_pool(&effective).await?;
-                let schema = input
-                    .schema
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or("public");
                 ensure_postgres_table_exists(&pool, schema, table_name)
                     .await
                     .map_err(sanitize_pg_app_error)?;
@@ -450,27 +426,13 @@ impl DatabaseService {
                 })
             }
             "mysql" => {
-                let effective = Self::effective_connection(&connection, input.catalog.as_deref());
+                let schema = mysql_table_catalog(
+                    input.catalog.as_deref(),
+                    input.schema.as_deref(),
+                    connection.database.as_deref(),
+                )?;
+                let effective = Self::effective_connection(&connection, Some(schema));
                 let pool = self.mysql_pool(&effective).await?;
-                // MySQL addresses tables as `database`.`table`; the catalog is
-                // that database. Prefer the explicit catalog, then the legacy
-                // schema field, then the connection's default database.
-                let schema = input
-                    .catalog
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|value| !value.is_empty())
-                    .or_else(|| {
-                        input
-                            .schema
-                            .as_deref()
-                            .map(str::trim)
-                            .filter(|value| !value.is_empty())
-                    })
-                    .or(connection.database.as_deref())
-                    .ok_or_else(|| {
-                        AppError::Validation("MySQL database name is required".to_string())
-                    })?;
                 ensure_mysql_table_exists(&pool, schema, table_name)
                     .await
                     .map_err(sanitize_mysql_app_error)?;

@@ -7,26 +7,38 @@ async fn saved_and_history_context_round_trip_and_legacy_default() {
     for driver in ["mysql", "postgres"] {
         let mut input = mysql_input(&workspace, None);
         input.driver = driver.into();
+        input.database = Some(" app".into());
         let connection = service.save_connection(input).await.unwrap();
-        for catalog in [Some("analytics".to_string()), None] {
-            let expected = catalog.as_deref().unwrap_or("app");
+        assert_eq!(connection.database.as_deref(), Some(" app"));
+        let configured = if driver == "postgres" {
+            let opts = pg_connect_options(&connection, None, None).await.unwrap();
+            opts.get_database().map(str::to_owned)
+        } else {
+            let opts = mysql_connect_options(&connection, None, None)
+                .await
+                .unwrap();
+            opts.get_database().map(str::to_owned)
+        };
+        assert_eq!(configured, connection.database);
+        for catalog in [Some(" analytics".to_string()), None] {
+            let expected = catalog.as_deref().unwrap_or(" app");
             let saved = service
                 .save_sql(SavedSqlInput {
                     id: None,
                     workspace_id: workspace.clone(),
                     connection_id: Some(connection.id.clone()),
                     catalog: catalog.clone(),
-                    schema: Some("audit".into()),
+                    schema: Some(" audit ".into()),
                     name: "query".into(),
                     sql: "select * from other_db.users".into(),
                 })
                 .await
                 .unwrap();
             assert_eq!(saved.catalog.as_deref(), Some(expected));
-            assert_eq!(saved.schema.as_deref(), Some("audit"));
+            assert_eq!(saved.schema.as_deref(), Some(" audit "));
             let history: DbQueryHistoryRecordInput = serde_json::from_value(serde_json::json!({
                 "id": saved.id, "workspaceId": workspace, "connectionId": connection.id,
-                "connectionName": "server", "catalog": catalog, "schema": "audit",
+                "connectionName": "server", "catalog": catalog, "schema": " audit ",
                 "sql": saved.sql, "status": "success", "executedAt": "now"
             }))
             .unwrap();

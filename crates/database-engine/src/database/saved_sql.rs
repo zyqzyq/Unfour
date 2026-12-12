@@ -10,15 +10,15 @@ impl DatabaseService {
         connection_id: Option<&str>,
         catalog: Option<String>,
     ) -> AppResult<Option<String>> {
-        if let Some(catalog) = empty_to_none(catalog) {
-            return Ok(Some(catalog));
+        if let Some(catalog) = clean_identifier(catalog.as_deref())? {
+            return Ok(Some(catalog.into()));
         }
         let Some(id) = connection_id.map(str::trim).filter(|id| !id.is_empty()) else {
             return Ok(None);
         };
         match self.get_connection(workspace_id, id).await {
             Ok(connection) if connection.driver != "sqlite" => {
-                Ok(empty_to_none(connection.database))
+                Ok(clean_identifier(connection.database.as_deref())?.map(str::to_owned))
             }
             Ok(_) | Err(AppError::NotFound(_)) => Ok(None),
             Err(error) => Err(error),
@@ -77,7 +77,7 @@ impl DatabaseService {
         let catalog = self
             .resolve_saved_catalog(&input.workspace_id, connection_id.as_deref(), input.catalog)
             .await?;
-        let schema = empty_to_none(input.schema);
+        let schema = clean_identifier(input.schema.as_deref())?.map(str::to_owned);
         let now = Utc::now().to_rfc3339();
 
         if let Some(id) = input

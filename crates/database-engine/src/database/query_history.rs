@@ -10,7 +10,7 @@ impl DatabaseService {
                 input.catalog,
             )
             .await?;
-        let schema = empty_to_none(input.schema);
+        let schema = clean_identifier(input.schema.as_deref())?.map(str::to_owned);
         let workspace_id = input.workspace_id;
         let id = input.id.trim().to_string();
         if id.is_empty() {

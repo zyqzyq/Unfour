@@ -1,4 +1,5 @@
 mod connection_persistence;
+mod identifiers;
 mod mysql;
 mod mysql_profile_server;
 mod opengauss;

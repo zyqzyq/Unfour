@@ -4,21 +4,32 @@ pub(super) fn quote_identifier(value: &str) -> String {
     DatabaseDialect::Postgres.quote_identifier(value)
 }
 
-/// Trim and validate an optional database/schema identifier used as a
-/// connection or session context (for example, PostgreSQL `search_path`).
-/// Returns `None` for empty input. Callers still quote/escape the result before
-/// use; this rejects control characters as defense in depth.
+/// Only an empty string means an absent catalog or schema. Whitespace is
+/// significant in quoted identifiers, even when it is the entire name.
 pub(super) fn clean_identifier(value: Option<&str>) -> AppResult<Option<&str>> {
-    let trimmed = match value.map(str::trim).filter(|item| !item.is_empty()) {
-        None => return Ok(None),
-        Some(item) => item,
-    };
-    if trimmed.chars().any(|ch| ch == '\0' || ch.is_control()) {
+    let value = value.filter(|item| !item.is_empty());
+    if value.is_some_and(|name| name.chars().any(char::is_control)) {
         return Err(AppError::Validation(
             "database or schema name contains invalid characters".to_string(),
         ));
     }
-    Ok(Some(trimmed))
+    Ok(value)
+}
+
+/// Resolve the same MySQL database for metadata lookup, the connection and
+/// qualified table SQL. Older callers supplied it in the schema field.
+pub(super) fn mysql_table_catalog<'a>(
+    catalog: Option<&'a str>,
+    schema: Option<&'a str>,
+    default: Option<&'a str>,
+) -> AppResult<&'a str> {
+    clean_identifier(
+        [catalog, schema, default]
+            .into_iter()
+            .flatten()
+            .find(|name| !name.is_empty()),
+    )?
+    .ok_or_else(|| AppError::Validation("MySQL database name is required".into()))
 }
 
 pub(super) fn quote_mysql_identifier(value: &str) -> String {
@@ -107,7 +118,7 @@ pub(super) fn order_by_clause(
     columns: &[String],
     quote: fn(&str) -> String,
 ) -> AppResult<String> {
-    let Some(column) = order_by.map(str::trim).filter(|value| !value.is_empty()) else {
+    let Some(column) = order_by.filter(|value| !value.is_empty()) else {
         return Ok(String::new());
     };
     if !columns.iter().any(|name| name == column) {
@@ -180,7 +191,7 @@ pub(super) fn build_export_select(
             }
             let mut selected = Vec::with_capacity(requested.len());
             for name in requested {
-                let column = name.trim();
+                let column = name.as_str();
                 if column.is_empty() {
                     return Err(AppError::Validation(
                         "export column name cannot be empty".into(),
@@ -216,7 +227,7 @@ pub(super) fn build_export_select(
     let mut binds = Vec::new();
     let mut predicates = Vec::new();
     for filter in filters {
-        let column = filter.column.trim();
+        let column = filter.column.as_str();
         if !table_columns.iter().any(|item| item.name == column) {
             return Err(AppError::Validation(format!(
                 "unknown export filter column: {column}"

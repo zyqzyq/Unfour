@@ -50,7 +50,7 @@ pub(super) fn input_to_storage(
         driver,
         host: empty_to_none(input.host.clone()),
         port: input.port,
-        database_name: empty_to_none(input.database.clone()),
+        database_name: clean_identifier(input.database.as_deref())?.map(str::to_owned),
         username: empty_to_none(input.username.clone()),
         read_only: input.read_only,
         ssl_mode: normalize_ssl_mode(input.ssl_mode.clone())?,

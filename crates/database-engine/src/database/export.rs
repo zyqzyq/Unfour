@@ -23,7 +23,7 @@ impl DatabaseService {
     ) -> AppResult<DatabaseExportTableResult> {
         validate_workspace_id(&input.workspace_id)?;
         validate_connection_id(&input.connection_id)?;
-        let table_name = input.table_name.trim();
+        let table_name = input.table_name.as_str();
         if table_name.is_empty() {
             return Err(AppError::Validation("table name cannot be empty".into()));
         }
@@ -159,7 +159,7 @@ impl DatabaseService {
                 }
                 "postgres" => {
                     let effective =
-                        Self::effective_connection(&connection, input.catalog.as_deref());
+                        Self::effective_connection(&connection, structure.catalog.as_deref());
                     let pool = self.postgres_pool(&effective).await?;
                     require_capability(pool.profile.capabilities.export, "table export")?;
                     let mut query = sqlx::query(&sql);
@@ -179,7 +179,7 @@ impl DatabaseService {
                 }
                 "mysql" => {
                     let effective =
-                        Self::effective_connection(&connection, input.catalog.as_deref());
+                        Self::effective_connection(&connection, structure.catalog.as_deref());
                     let pool = self.mysql_pool(&effective).await?;
                     require_capability(pool.profile.capabilities.export, "table export")?;
                     let mut query = sqlx::query(&sql);

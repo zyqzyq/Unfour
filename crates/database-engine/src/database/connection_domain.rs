@@ -197,7 +197,7 @@ impl DatabaseService {
             (
                 empty_to_none(record.host.clone()),
                 record.port,
-                empty_to_none(database_name),
+                clean_identifier(database_name.as_deref())?.map(str::to_owned),
                 empty_to_none(username),
                 normalize_ssl_mode(ssl_mode)?,
             )

@@ -12,7 +12,7 @@ impl DatabaseService {
     ) -> AppResult<DatabaseRowMutationResult> {
         validate_workspace_id(&input.workspace_id)?;
         validate_connection_id(&input.connection_id)?;
-        let table_name = input.table_name.trim();
+        let table_name = input.table_name.as_str();
         if table_name.is_empty() {
             return Err(AppError::Validation(
                 "table name cannot be empty".to_string(),
@@ -48,15 +48,13 @@ impl DatabaseService {
                 execute_sqlite_mutation(&pool, None, table_name, &operation, &input).await
             }
             "postgres" => {
-                let effective = Self::effective_connection(&connection, input.catalog.as_deref());
+                let effective = Self::effective_connection(
+                    &connection,
+                    clean_identifier(input.catalog.as_deref())?,
+                );
+                let schema = clean_identifier(input.schema.as_deref())?.unwrap_or("public");
                 let pool = self.postgres_pool(&effective).await?;
                 require_capability(pool.profile.capabilities.row_mutation, "row mutation")?;
-                let schema = input
-                    .schema
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or("public");
                 ensure_postgres_table_exists(&pool, schema, table_name)
                     .await
                     .map_err(sanitize_pg_app_error)?;
@@ -76,25 +74,14 @@ impl DatabaseService {
                 .map_err(sanitize_pg_app_error)
             }
             "mysql" => {
-                let effective = Self::effective_connection(&connection, input.catalog.as_deref());
+                let schema = mysql_table_catalog(
+                    input.catalog.as_deref(),
+                    input.schema.as_deref(),
+                    connection.database.as_deref(),
+                )?;
+                let effective = Self::effective_connection(&connection, Some(schema));
                 let pool = self.mysql_pool(&effective).await?;
                 require_capability(pool.profile.capabilities.row_mutation, "row mutation")?;
-                let schema = input
-                    .catalog
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|v| !v.is_empty())
-                    .or_else(|| {
-                        input
-                            .schema
-                            .as_deref()
-                            .map(str::trim)
-                            .filter(|v| !v.is_empty())
-                    })
-                    .or(connection.database.as_deref())
-                    .ok_or_else(|| {
-                        AppError::Validation("MySQL database name is required".to_string())
-                    })?;
                 ensure_mysql_table_exists(&pool, schema, table_name)
                     .await
                     .map_err(sanitize_mysql_app_error)?;
@@ -183,7 +170,7 @@ fn validate_cells(
 ) -> AppResult<()> {
     let mut seen = HashSet::new();
     for cell in cells {
-        if cell.column.trim().is_empty() || !seen.insert(cell.column.as_str()) {
+        if cell.column.is_empty() || !seen.insert(cell.column.as_str()) {
             return Err(AppError::Validation(format!(
                 "{label} contains an empty or duplicate column"
             )));

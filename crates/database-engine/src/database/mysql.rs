@@ -14,11 +14,7 @@ pub(super) async fn mysql_connect_options(
     let port = connection.port.unwrap_or(3306);
     // The default database is optional: a server-level connection can browse
     // every database it can see and pick one as the active query context later.
-    let database = connection
-        .database
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+    let database = clean_identifier(connection.database.as_deref())?;
     let username = connection
         .username
         .as_deref()
