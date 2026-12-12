@@ -24,7 +24,7 @@ cargo test --locked -p unfour-mcp --test protocol_contract
 
 The [PostgreSQL export regression](../../archive/testing/database-table-export.md#live-database-verification) needs a disposable PostgreSQL instance and sequence read permission. The [Redis standalone test](../../../crates/redis-engine/tests/standalone.rs) accepts `UNFOUR_TEST_REDIS_SERVER` and `UNFOUR_TEST_REDIS_CLI`; run `cargo test --locked -p unfour-redis-engine --test standalone -- --ignored` with those binaries available. Keep live MySQL export/restore separate from MySQL protocol or query checks. The [openGauss 6.0.3 report](../../archive/testing/database-opengauss.md) identifies the exact real-server read/export checks, server permissions and unsupported foreign-key metadata.
 
-## MySQL native read-only checks
+## MySQL native read-only and identifier checks
 
 Use a disposable MySQL 8.4 server bound only to `127.0.0.1` with binary
 logging disabled and a read/write session default. Set `UNFOUR_TEST_MYSQL_PORT`
@@ -41,11 +41,17 @@ BEGIN UPDATE unfour_guard SET n=n+1; RETURN 1; END//
 DELIMITER ;
 CREATE USER 'testuser'@'127.0.0.1';
 GRANT SELECT, EXECUTE, UPDATE ON app.* TO 'testuser'@'127.0.0.1';
+CREATE DATABASE ` app`;
+CREATE TABLE ` app`.` tasks` (id INT PRIMARY KEY, ` state` VARCHAR(25));
+INSERT INTO ` app`.` tasks` VALUES (1, 'exact');
+GRANT SELECT ON ` app`.* TO 'testuser'@'127.0.0.1';
 ```
 
-Run `cargo test --locked -p unfour-database-engine -p unfour-mcp --lib live_mysql_read_only -- --ignored`.
+Run `cargo test --locked -p unfour-database-engine -p unfour-mcp --lib live_mysql_ -- --ignored`.
 The single query, script and MCP registry must allow reads with a session
 default of zero. The write inside the function must fail with SQLSTATE
-`25006` and leave the counter at zero. Discard the instance after the test.
+`25006` and leave the counter at zero. Browsing and filtered export must use
+the leading spaces in the selected database, table and column. Discard the
+instance after the test.
 
 For release evidence use the [manual scenarios](../manual-test-cases.md) and [version verification](../release-verification.md). The [Windows DSH report](../../archive/testing/dsh-mcp-windows-2026-12-03.md) identifies installed versions and configurations. A registry fixture, protocol mock or configuration-file test alone does not exercise the installed host.

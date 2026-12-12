@@ -29,9 +29,9 @@ async fn export_restore_preserves_owned_sequence_state_and_projection() {
     // public is visible during export and deliberately absent during restore.
     let schema = "public";
     let fixture = format!("export_{}", uuid::Uuid::new_v4().simple());
-    let table = format!("{fixture}'\"Report");
+    let table = format!(" {fixture}'\"Report ");
     let qualified = quote_qualified_identifier(schema, &table);
-    let odd_column = "serial'\"id";
+    let odd_column = " serial'\"id ";
     let serial = quote_identifier(odd_column);
     let export_path = std::env::temp_dir().join(format!("{fixture}.sql"));
     let path = export_path.to_str().unwrap();

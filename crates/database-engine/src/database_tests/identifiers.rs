@@ -3,6 +3,70 @@ use super::support::{service_with_workspace, sqlite_fixture, sqlite_input};
 use unfour_core::models::{DatabaseCellValueMode, SqliteKeyType};
 
 #[tokio::test]
+#[ignore = "requires disposable loopback MySQL with the identifier fixture"]
+async fn live_mysql_catalog_table_and_column_keep_leading_spaces() {
+    let (service, workspace) = service_with_workspace().await;
+    let mut input = super::support::mysql_input(&workspace, None);
+    input.port = Some(
+        std::env::var("UNFOUR_TEST_MYSQL_PORT")
+            .unwrap()
+            .parse()
+            .unwrap(),
+    );
+    let connection = service.save_connection(input).await.unwrap();
+    let catalog = Some(" app".to_owned());
+    let table = " tasks";
+    let column = " state";
+    let browse = service
+        .browse_table(DatabaseBrowseInput {
+            workspace_id: workspace.clone(),
+            connection_id: connection.id.clone(),
+            catalog: catalog.clone(),
+            schema: None,
+            table_name: table.into(),
+            limit: None,
+            offset: None,
+            include_total: None,
+            order_by: Some(column.into()),
+            order_descending: false,
+            filter: None,
+            timeout_ms: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(browse.result.columns[1].name, column);
+    assert_eq!(browse.result.rows[0][1].as_deref(), Some("exact"));
+    let output = std::env::temp_dir().join(format!("{}.sql", uuid::Uuid::new_v4()));
+    let exported = service
+        .export_table(DatabaseExportTableInput {
+            workspace_id: workspace,
+            connection_id: connection.id,
+            catalog,
+            schema: None,
+            table_name: table.into(),
+            content: DatabaseExportContent::Data,
+            format: DatabaseExportFormat::Sql,
+            destination_path: output.to_string_lossy().into_owned(),
+            columns: Some(vec![column.into()]),
+            filters: vec![DatabaseExportFilter {
+                column: column.into(),
+                op: DatabaseExportFilterOp::Eq,
+                values: vec![Some("exact".into())],
+            }],
+            limit: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(exported.row_count, 1);
+    let sql = std::fs::read_to_string(&output).unwrap();
+    assert!(
+        sql.contains("INSERT INTO ` app`.` tasks` (` state`)"),
+        "{sql}"
+    );
+    std::fs::remove_file(output).unwrap();
+}
+
+#[tokio::test]
 async fn sqlite_identifiers_match_across_confirmation_edit_structure_browse_and_export() {
     let (service, workspace) = service_with_workspace().await;
     let path = sqlite_fixture().await;
