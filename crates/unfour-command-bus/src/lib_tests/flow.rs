@@ -41,15 +41,30 @@ fn next(mut action: Value, target: &str) -> Value {
     action
 }
 pub(super) async fn finished(bus: &CommandBus, run: &FlowRun) -> FlowRun {
-    // Wait Until history-limit coverage allows a 20-second step deadline.
-    tokio::time::timeout(Duration::from_secs(30), async {
+    // Poll summaries, as the UI does, so the history-limit fixture does not
+    // repeatedly decode megabytes on the same runtime that advances the run.
+    let timeout = run
+        .definition
+        .steps
+        .iter()
+        .map(|s| s.timeout_ms)
+        .max()
+        .unwrap_or(0);
+    tokio::time::timeout(Duration::from_millis(timeout.max(20_000) + 10_000), async {
         loop {
-            let current = bus
-                .get_flow_run(run.workspace_id.clone(), run.id.clone())
+            let summaries = bus
+                .list_flow_runs(run.workspace_id.clone(), run.flow_id.clone())
                 .await
                 .unwrap();
+            let current = summaries
+                .iter()
+                .find(|summary| summary.id == run.id)
+                .unwrap();
             if current.status != FlowRunStatus::Running {
-                return current;
+                return bus
+                    .get_flow_run(run.workspace_id.clone(), run.id.clone())
+                    .await
+                    .unwrap();
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

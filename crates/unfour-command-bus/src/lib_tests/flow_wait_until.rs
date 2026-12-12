@@ -185,7 +185,9 @@ async fn flow_wait_until_retries_transient_and_exposes_latest_result_summary() {
 async fn flow_wait_until_final_output_respects_total_history_limit() {
     let mut step = wait_step("failImmediately");
     step["maxAttempts"] = json!(20);
-    step["timeoutMs"] = json!(20000);
+    // This test checks the 4 MiB history boundary. Give debug builds time
+    // for 17 increasingly large journal writes on busy CI hosts.
+    step["timeoutMs"] = json!(60_000);
     let replies = (0..17)
         .map(|i| {
             Ok(json!({"state":if i==16 {"success"} else {"pending"},"padding":"x".repeat(240_000)}))
