@@ -135,7 +135,9 @@ The remaining time is reserved for reporting the result. A write that fails
 or remains unconfirmed adds `API_HISTORY_RECORD_FAILED` or `ACTIVITY_RECORD_FAILED`
 to the warnings. The HTTP result remains valid, including a confirmed error
 status. This limit also covers activity for database writes and SSH task launch
-or cancellation. The Flow attempt journal remains mandatory.
+or cancellation. A stalled SSH log lookup after observing the terminal task
+status preserves that outcome and can add `FLOW_SSH_LOG_READ_FAILED`. The Flow
+attempt journal remains mandatory.
 Saved API scripts and multipart requests are rejected rather
 than silently ignored. SSH logs are capped at 64 KiB; they are not a separate
 typed stdout/stderr/exit-code tree.

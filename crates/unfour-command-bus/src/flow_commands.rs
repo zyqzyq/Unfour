@@ -430,7 +430,9 @@ impl FlowExecutor for FlowRunExecutor {
                             .find(|r| r.id == run.id)
                             .ok_or_else(|| invalid("FLOW_OUTCOME_UNCERTAIN"))?;
                         if current.status != "running" {
-                            return self.flow_ssh_terminal(&current, &run.warnings, input).await;
+                            return self
+                                .flow_ssh_terminal(&bus, &current, &run.warnings, input)
+                                .await;
                         }
                         tokio::select! {
                             biased;
@@ -475,6 +477,7 @@ fn flow_database_error(error: unfour_core::AppError, probe: bool) -> unfour_core
 impl FlowRunExecutor {
     async fn flow_ssh_terminal(
         &self,
+        bus: &CommandBus,
         current: &SshTaskRun,
         warnings: &[String],
         input: &FlowRunInput,
@@ -491,11 +494,12 @@ impl FlowRunExecutor {
             }
         };
         let mut warnings = warnings.to_vec();
-        let mut log = match self
-            .bus
-            .read_ssh_task_run_log(input.workspace_id.clone(), current.id.clone())
-            .await
-        {
+        let log = tokio::select! {
+            biased;
+            result = bus.read_ssh_task_run_log(input.workspace_id.clone(), current.id.clone()) => result,
+            _ = bus.completion_interrupt.cancelled() => Err(unfour_core::AppError::Timeout("read SSH task log".into())),
+        };
+        let mut log = match log {
             Ok(log) => log,
             Err(_) if outcome_uncertain => return Err(invalid("FLOW_OUTCOME_UNCERTAIN")),
             Err(_) => {
@@ -618,7 +622,7 @@ mod tests {
         };
         let executor = bus.flow_executor(&input).await.unwrap();
         let error = executor
-            .flow_ssh_terminal(&run, &[], &input)
+            .flow_ssh_terminal(&bus, &run, &[], &input)
             .await
             .unwrap_err();
         assert!(
@@ -642,7 +646,7 @@ mod tests {
             }))
             .unwrap();
             let executor = bus.flow_executor(&input).await.unwrap();
-            let result = executor.flow_ssh_terminal(&run, &[], &input).await;
+            let result = executor.flow_ssh_terminal(&bus, &run, &[], &input).await;
             let details = if status == "success" {
                 result.unwrap()
             } else {
@@ -658,6 +662,39 @@ mod tests {
             };
             assert_eq!(details["warnings"], json!(["FLOW_SSH_LOG_READ_FAILED"]));
         }
+    }
+
+    #[tokio::test]
+    async fn blocked_ssh_log_read_cannot_hide_a_confirmed_outcome() {
+        let bus = CommandBus::ephemeral().await.unwrap();
+        let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+        let input: FlowRunInput = serde_json::from_value(json!({
+            "workspaceId": workspace, "flowId":"flow", "inputs":{},
+            "initiator":"human", "confirmEffects":true
+        }))
+        .unwrap();
+        let run: SshTaskRun = serde_json::from_value(json!({
+            "id":"finished","workspaceId":workspace,"taskId":"task","status":"success",
+            "startedAt":"now","errorMessage":null,"logPath":""
+        }))
+        .unwrap();
+        let executor = bus.flow_executor(&input).await.unwrap();
+        // The terminal status is known, but fetching its diagnostics waits
+        // for the sole connection. Signal the end of the optional wait.
+        let _held = bus.db.pool().acquire().await.unwrap();
+        let work = executor.flow_ssh_terminal(&bus, &run, &[], &input);
+        tokio::pin!(work);
+        tokio::select! {
+            biased;
+            _ = &mut work => panic!("expected blocked log read"),
+            _ = std::future::ready(()) => bus.completion_interrupt.cancel(),
+        }
+        let details = tokio::time::timeout(Duration::from_secs(1), work)
+            .await
+            .expect("the terminal result must survive a stalled log")
+            .unwrap();
+        assert_eq!(details["status"], "success");
+        assert_eq!(details["warnings"], json!(["FLOW_SSH_LOG_READ_FAILED"]));
     }
 
     #[tokio::test]
