@@ -2,6 +2,7 @@ import { Columns3, Database, Eye, FileText, RefreshCw, Table2 } from "lucide-rea
 import type { DatabaseConnection, DatabaseSchema, DatabaseTable, SavedSql } from "@unfour/command-client";
 import { Badge, ContextMenuItem, IconButton, type TreeViewItem, type useI18n } from "@unfour/ui";
 import { buildDatabaseTree, databaseTableTreeId } from "../model/database-tree";
+import { identifierLabel, tableLabel } from "../model/database-identifiers";
 import { SavedSqlContextMenu, TableContextMenu } from "./database-tree-menus";
 
 // One render owns both the visible nodes and their routing/expansion index.
@@ -64,9 +65,9 @@ export function buildConnectionChildren(options: ConnectionContentOptions): Tree
   if (!catalogNames.length) {
     return [{ disabled: true, id: `${connection.id}:no-databases`, label: t("database.tree.noDatabases") }];
   }
-  const connectedCatalog = connection.database?.trim() || null;
+  const connectedCatalog = connection.database || null;
   return catalogNames.map((name) => {
-    const id = `${connection.id}:catalog:${name}`;
+    const id = `${connection.id}:catalog:${encodeURIComponent(name)}`;
     index.catalogLookup.set(id, { connectionId: connection.id, catalog: name });
     const key = `${connection.id}::${name}`;
     const schema = schemaCache?.[key];
@@ -79,9 +80,9 @@ export function buildConnectionChildren(options: ConnectionContentOptions): Tree
       contextMenu: onNewQuery ? <ContextMenuItem onSelect={() => onNewQuery(connection, name)}>{t("database.actions.newQuery")}</ContextMenuItem> : undefined,
       icon: <Database size={13} />,
       id,
-      label: name,
+      label: identifierLabel(name),
       loading: isLoading(key),
-      title: name,
+      title: identifierLabel(name),
     };
   });
 }
@@ -139,7 +140,7 @@ function renderCatalogContents(context: ContentContext, parentId: string, tables
   const catalog = buildDatabaseTree(tables).catalogs[0];
   if (!catalog || !catalog.hasSchemaLevel) return buildTableGroups(context, parentId, tables);
   return catalog.schemas.map((schemaNode) => {
-    const id = `${parentId}:schema:${schemaNode.key}`;
+    const id = `${parentId}:schema:${encodeURIComponent(schemaNode.key)}`;
     index.defaultExpandedIds.add(id);
     return {
       actions: onRefreshSchema ? (
@@ -150,9 +151,9 @@ function renderCatalogContents(context: ContentContext, parentId: string, tables
       children: buildTableGroups(context, id, schemaNode.tables),
       icon: <Columns3 size={13} />,
       id,
-      label: schemaNode.key,
+      label: identifierLabel(schemaNode.key),
       meta: <Badge tone="neutral">{schemaNode.tables.length}</Badge>,
-      title: schemaNode.key,
+      title: identifierLabel(schemaNode.key),
     };
   });
 }
@@ -209,7 +210,7 @@ function tableItem(
     ),
     icon: <Table2 size={13} />,
     id,
-    label: table.name,
-    title: [table.catalog, table.schema, table.name].filter(Boolean).join("."),
+    label: identifierLabel(table.name),
+    title: tableLabel(table),
   };
 }

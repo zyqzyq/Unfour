@@ -13,10 +13,15 @@ describe("databaseTableTreeId", () => {
     ).toBe("conn-1:table:appdb:public:orders");
   });
 
-  it("falls back to the default segments when catalog and schema are absent", () => {
-    expect(databaseTableTreeId("conn-1", table({ schema: null }))).toBe(
-      "conn-1:table:default:default:users",
-    );
+  it("keeps absent namespaces and literal default names distinct, even with separators", () => {
+    const ids = [
+      table({ schema: null }),
+      table({ schema: "default", catalog: "default" }),
+      table({ schema: "a:b", name: "c" }),
+      table({ schema: "a", name: "b:c" }),
+      table({ schema: "a", name: "b%3Ac" }),
+    ].map((item) => databaseTableTreeId("conn-1", item));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("distinguishes same-named tables in different catalogs", () => {
@@ -27,6 +32,17 @@ describe("databaseTableTreeId", () => {
 });
 
 describe("buildDatabaseTree", () => {
+  it("does not merge catalog or schema names that differ by whitespace", () => {
+    const tree = buildDatabaseTree([
+      table({ catalog: " app ", schema: " " }),
+      table({ catalog: "app", schema: " audit " }),
+      table({ catalog: "app", schema: "audit" }),
+    ]);
+    expect(tree.catalogs.map((item) => item.key)).toEqual([" app ", "app"]);
+    expect(tree.catalogs[0].hasSchemaLevel).toBe(true);
+    expect(tree.catalogs[1].schemas.map((item) => item.key)).toEqual([" audit ", "audit"]);
+  });
+
   it("collapses SQLite into a single empty catalog with no schema level", () => {
     const model = buildDatabaseTree([table({ name: "a" }), table({ name: "b" })]);
     expect(model.catalogs).toHaveLength(1);

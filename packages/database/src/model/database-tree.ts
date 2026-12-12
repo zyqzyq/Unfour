@@ -1,7 +1,10 @@
 import type { DatabaseTable } from "@unfour/command-client";
 
 export function databaseTableTreeId(connectionId: string, table: DatabaseTable) {
-  return `${connectionId}:table:${table.catalog ?? "default"}:${table.schema ?? "default"}:${table.name}`;
+  // A colon can be part of a quoted identifier. A literal "default" is
+  // distinct from an absent catalog or schema.
+  const path = [table.catalog ?? "", table.schema ?? "", table.name].map(encodeURIComponent);
+  return `${connectionId}:table:${path.join(":")}`;
 }
 
 // Normalized object tree shared across drivers. The internal shape is always
@@ -37,8 +40,8 @@ export function buildDatabaseTree(tables: DatabaseTable[]): DatabaseTreeModel {
   const catalogMap = new Map<string, { order: string[]; schemas: Map<string, DatabaseTable[]> }>();
 
   for (const table of tables) {
-    const catalogKey = (table.catalog ?? "").trim();
-    const schemaKey = (table.schema ?? "").trim();
+    const catalogKey = table.catalog ?? "";
+    const schemaKey = table.schema ?? "";
 
     let catalog = catalogMap.get(catalogKey);
     if (!catalog) {

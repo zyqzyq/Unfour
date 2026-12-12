@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseQueryResult, DatabaseTable } from "@unfour/command-client";
 import type { TableEditing } from "../model/types";
@@ -49,6 +49,25 @@ const editing: TableEditing = {
 };
 
 describe("TableDataTab", () => {
+  it("stages columns whose names are also JavaScript object members", () => {
+    const columns = ["constructor", "__proto__", " state "].map((name) => ({
+      name, dataType: "TEXT", nullable: false, primaryKey: false,
+    }));
+    const onInsertRow = vi.fn();
+    render(<TableDataTab editing={{ ...editing, onInsertRow }} executePending={false}
+      onPageChange={vi.fn()} onRefresh={vi.fn()} onTableFilter={vi.fn()} onTableSort={vi.fn()}
+      result={result} table={{ ...table, columns }} tableFilter="" tableSort={null}
+      tableView={{ pageIndex: 0, pageSize: 50, readOnly: false, tableName: "events", totalRows: 1 }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Row" }));
+    fireEvent.change(screen.getByLabelText('Value for " state "'), { target: { value: "done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Stage Row" }));
+    expect(onInsertRow).toHaveBeenCalledWith([
+      { column: "constructor", mode: "value", value: "" },
+      { column: "__proto__", mode: "value", value: "" },
+      { column: " state ", mode: "value", value: "done" },
+    ]);
+  });
+
   it("shows the exact engine SQL, including the namespace and lookahead limit", () => {
     const browseSql = "SELECT * FROM ` app`.` tasks` ORDER BY ` state` DESC LIMIT 51 OFFSET 50";
     render(<TableDataTab executePending={false} onPageChange={vi.fn()} onRefresh={vi.fn()}

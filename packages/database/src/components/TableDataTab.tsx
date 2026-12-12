@@ -27,7 +27,7 @@ import {
   useI18n,
 } from "@unfour/ui";
 import type { DatabaseTableViewState, TableEditing } from "../model/types";
-import { identifierLabel } from "../model/database-identifiers";
+import { identifierLabel, tableLabel } from "../model/database-identifiers";
 import { DatabaseErrorDetails } from "./DatabaseErrorDetails";
 import { TableDataGrid } from "./TableDataGrid";
 import { TableExportDialog } from "./TableExportDialog";
@@ -230,7 +230,10 @@ export function TableDataTab({
           />
           <ConfirmDialog
             confirmLabel={t("database.editing.apply")}
-            description={t("database.editing.applyBody", { count: pendingCount })}
+            description={<>
+              <code className="block break-all">{tableMeta ? tableLabel(tableMeta) : displayName}</code>
+              {t("database.editing.applyBody", { count: pendingCount })}
+            </>}
             onConfirm={() => {
               editing.onApply();
               setApplyOpen(false);
@@ -307,23 +310,23 @@ function AddRowDialog({
   pending: boolean;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [modes, setModes] = useState<Record<string, DatabaseCellValue["mode"]>>({});
+  const [draft, setDraft] = useState(() => new Map<string, string>());
+  const [modes, setModes] = useState(() => new Map<string, DatabaseCellValue["mode"]>());
 
   function modeFor(column: DatabaseTableColumn) {
-    return modes[column.name] ?? defaultMode(column);
+    return modes.get(column.name) ?? defaultMode(column);
   }
 
   function submit() {
     const values = columns.map((column): DatabaseCellValue => {
       const mode = modeFor(column);
       return mode === "value"
-        ? { column: column.name, mode, value: draft[column.name] ?? "" }
+        ? { column: column.name, mode, value: draft.get(column.name) ?? "" }
         : { column: column.name, mode, value: null };
     });
     onSubmit(values);
-    setDraft({});
-    setModes({});
+    setDraft(new Map());
+    setModes(new Map());
   }
 
   return (
@@ -346,18 +349,24 @@ function AddRowDialog({
                   {identifierLabel(column.name)}
                 </span>
                 <Select
-                  aria-label={t("database.editing.columnMode", { column: column.name })}
+                  aria-label={t("database.editing.columnMode", { column: identifierLabel(column.name) })}
                   disabled={column.generated}
-                  onChange={(event) => setModes((current) => ({ ...current, [column.name]: event.target.value as DatabaseCellValue["mode"] }))}
+                  onChange={(event) => {
+                    const mode = event.target.value as DatabaseCellValue["mode"];
+                    setModes((current) => new Map(current).set(column.name, mode));
+                  }}
                   options={options}
                   value={mode}
                 />
                 <Input
-                  aria-label={t("database.editing.columnValue", { column: column.name })}
+                  aria-label={t("database.editing.columnValue", { column: identifierLabel(column.name) })}
                   disabled={mode !== "value"}
-                  onChange={(event) => setDraft((current) => ({ ...current, [column.name]: event.target.value }))}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDraft((current) => new Map(current).set(column.name, value));
+                  }}
                   placeholder={mode === "value" ? t("database.editing.emptyStringAllowed") : mode.toUpperCase()}
-                  value={draft[column.name] ?? ""}
+                  value={draft.get(column.name) ?? ""}
                 />
               </label>
             );

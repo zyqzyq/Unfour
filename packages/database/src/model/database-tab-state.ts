@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { DatabaseTable } from "@unfour/command-client";
 import { databaseTableTreeId } from "./database-tree";
+import { identifierLabel } from "./database-identifiers";
 import { defaultSql } from "./database-state";
 import {
   emptyTableQuery,
@@ -120,7 +121,7 @@ function createTableTab(
     table,
     tableQuery: { ...emptyTableQuery },
     tableView: null,
-    title: table.name,
+    title: identifierLabel(table.name),
   };
 }
 

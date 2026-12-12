@@ -9,7 +9,7 @@ export function normalizeQueryContext(
   // Tree contents are discovery data, never authority to replace a query's
   // namespace. An empty/partial tree cannot invalidate an explicit schema.
   return {
-    catalog: current.catalog?.trim() || defaultCatalog?.trim() || null,
-    schema: current.schema?.trim() || null,
+    catalog: current.catalog || defaultCatalog || null,
+    schema: current.schema || null,
   };
 }

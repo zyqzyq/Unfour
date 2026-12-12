@@ -26,6 +26,7 @@ import {
   useTheme,
 } from "@unfour/ui";
 import { useSavedSql } from "../hooks/useSavedSql";
+import { identifierLabel, quoteDbIdentifier } from "../model/database-identifiers";
 import {
   SQL_RESULT_ROW_LIMIT_DEFAULT,
   SQL_RESULT_ROW_LIMIT_OPTIONS,
@@ -100,9 +101,10 @@ export function SqlEditorTab({
   const { theme } = useTheme();
   const onRunRef = useRef(onRun);
   const editorRef = useRef<MonacoEditor | null>(null);
-  const schemaRef = useRef<DatabaseSchema | undefined>(schema);
   const completionDisposable = useRef<{ dispose: () => void } | null>(null);
   const selectedConnection = connections.find((connection) => connection.id === selectedConnectionId);
+  const driver = selectedConnection?.driver ?? "sqlite";
+  const completionContext = useRef({ schema, driver });
   const selectedResultRowLimit = sqlResultRowLimit(resultRowLimit);
   // The in-flight batch already captured its limit. Changing this control
   // during confirmation or execution cannot affect that request.
@@ -120,8 +122,8 @@ export function SqlEditorTab({
   }, [onRun]);
 
   useEffect(() => {
-    schemaRef.current = schema;
-  }, [schema]);
+    completionContext.current = { schema, driver };
+  }, [schema, driver]);
 
   useEffect(
     () => () => {
@@ -245,7 +247,8 @@ export function SqlEditorTab({
           startColumn: word.startColumn,
           endColumn: word.endColumn,
         };
-        const tables = schemaRef.current?.tables ?? [];
+        const { schema, driver } = completionContext.current;
+        const tables = schema?.tables ?? [];
         const suggestions: Array<{
           label: string;
           kind: number;
@@ -256,10 +259,10 @@ export function SqlEditorTab({
         const seenColumns = new Set<string>();
         for (const table of tables) {
           suggestions.push({
-            label: table.name,
+            label: identifierLabel(table.name),
             kind: monaco.languages.CompletionItemKind.Struct,
-            insertText: table.name,
-            detail: [table.catalog, table.schema, table.kind].filter(Boolean).join(" · "),
+            insertText: quoteDbIdentifier(driver, table.name),
+            detail: [table.catalog, table.schema, table.kind].filter((part): part is string => !!part).map(identifierLabel).join(" · "),
             range,
           });
           for (const column of table.columns) {
@@ -268,9 +271,9 @@ export function SqlEditorTab({
             }
             seenColumns.add(column.name);
             suggestions.push({
-              label: column.name,
+              label: identifierLabel(column.name),
               kind: monaco.languages.CompletionItemKind.Field,
-              insertText: column.name,
+              insertText: quoteDbIdentifier(driver, column.name),
               detail: column.dataType,
               range,
             });
@@ -403,7 +406,7 @@ export function SqlEditorTab({
               onChange={(event) => onChangeQueryContext({ catalog: event.target.value || null })}
               options={[
                 { label: t("database.editor.catalogDefault"), value: "" },
-                ...[...new Set([...catalogOptions, ...(queryCatalog ? [queryCatalog] : [])])].map((catalog) => ({ label: catalog, value: catalog })),
+                ...[...new Set([...catalogOptions, ...(queryCatalog ? [queryCatalog] : [])])].map((catalog) => ({ label: identifierLabel(catalog), value: catalog })),
               ]}
               value={queryCatalog ?? ""}
             />
@@ -413,7 +416,7 @@ export function SqlEditorTab({
               aria-label={t("database.editor.schemaAria")}
               className="h-7 w-[140px] text-[12px]"
               onChange={(event) => onChangeQueryContext({ schema: event.target.value || null })}
-              options={[{ label: t("database.editor.schemaDefault"), value: "" }, ...[...new Set([...schemaOptions, ...(querySchema ? [querySchema] : [])])].map((schema) => ({ label: schema, value: schema }))]}
+              options={[{ label: t("database.editor.schemaDefault"), value: "" }, ...[...new Set([...schemaOptions, ...(querySchema ? [querySchema] : [])])].map((schema) => ({ label: identifierLabel(schema), value: schema }))]}
               value={querySchema ?? ""}
             />
           )}
@@ -585,8 +588,8 @@ function editorCursorOffset(editor: MonacoEditor | null) {
 }
 
 function connectionContext(connection: DatabaseConnection, catalog: string | null) {
-  const database = catalog ?? connection.database ?? connection.sqlitePath ?? "default";
-  return `${connection.driver} / ${database}`;
+  const database = catalog ?? connection.database;
+  return `${connection.driver} / ${database ? identifierLabel(database) : connection.sqlitePath ?? "default"}`;
 }
 
 function defaultSavedSqlName(sql: string, fallback: string) {
@@ -611,7 +614,7 @@ function savedSqlConnectionLabel(
     return allConnections;
   }
   const name = connections.find((connection) => connection.id === item.connectionId)?.name ?? missingConnection;
-  return [name, item.catalog, item.schema].filter(Boolean).join(" / ");
+  return [name, item.catalog && identifierLabel(item.catalog), item.schema && identifierLabel(item.schema)].filter(Boolean).join(" / ");
 }
 
 function formatSavedSqlTime(value: string) {

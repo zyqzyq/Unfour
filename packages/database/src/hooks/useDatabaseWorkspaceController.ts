@@ -144,7 +144,7 @@ export function useDatabaseWorkspaceController({
         credentialRef: form.credentialRef?.trim() || null,
         sqlitePath: form.sqlitePath?.trim() || null,
         host: form.host?.trim() || null,
-        database: form.database?.trim() || null,
+        database: form.database || null,
         username: form.username?.trim() || null,
         sslMode: form.sslMode ?? null,
       },

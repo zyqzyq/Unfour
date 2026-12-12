@@ -18,6 +18,7 @@ import {
   type DataTableSelection,
 } from "@unfour/ui";
 import type { PendingTableChange, TableEditing } from "../model/types";
+import { identifierLabel } from "../model/database-identifiers";
 import { databaseValue, pendingValue } from "../model/table-row-editing";
 import { serializeDatabaseCell, serializeDatabaseRow, tryFormatJson } from "../result-utils";
 import { QueryResultPagination } from "./QueryResultPagination";
@@ -298,7 +299,7 @@ export function TableDataGrid({
   };
 
   const columnIds = result.columns.map((column, index) =>
-    server && column.name ? column.name : `result-column-${index}`);
+    server && column.name ? `table-column-${column.name}` : `result-column-${index}`);
   const dataColumns: DataTableColumn<DataRow>[] = [
     rowActionColumn,
     ...result.columns.map((column, columnIndex) => ({
@@ -386,10 +387,10 @@ export function TableDataGrid({
           className="group/header flex w-full min-w-0 cursor-pointer items-center gap-1 text-left hover:text-[var(--u-color-text)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           disabled={hasPendingChanges}
           onClick={() => (server ? server.onSort(column.name) : toggleSort(columnIndex))}
-          title={t("database.grid.sortBy", { column: column.name })}
+          title={t("database.grid.sortBy", { column: identifierLabel(column.name) })}
           type="button"
         >
-          <span className="truncate">{column.name}</span>
+          <span className="truncate">{identifierLabel(column.name)}</span>
           {server ? renderServerSortIcon(server.sort, column.name) : renderSortIcon(sort, columnIndex)}
         </button>
       ),
@@ -441,7 +442,7 @@ export function TableDataGrid({
         getColumnResizeLabel={(column) => {
           const index = columnIds.indexOf(column.id);
           const name = column === rowActionColumn ? "#" : result.columns[index]?.name || `#${index + 1}`;
-          return t("database.grid.resizeColumn", { column: name });
+          return t("database.grid.resizeColumn", { column: identifierLabel(name) });
         }}
         onColumnResize={(columnId, width) => setColumnsWidths((current) => ({ ...current, [columnId]: width }))}
         onSelectionChange={setSelection}
@@ -459,7 +460,7 @@ export function TableDataGrid({
                 const column = result.columns[activeCell.column];
                 setViewerRaw(false);
                 setViewer({
-                  columnName: column.name,
+                  columnName: identifierLabel(column.name),
                   value: displayedValue(row, activeCell.row, activeCell.column),
                 });
               }}

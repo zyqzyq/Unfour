@@ -3,6 +3,7 @@ import { useState } from "react";
 import { databaseActionContext, exportDatabaseTable, type DatabaseActionContext, type DatabaseConnection, type DatabaseExportTableInput, type DatabaseTable } from "@unfour/command-client";
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, useI18n } from "@unfour/ui";
 import { formatDatabaseError } from "../result-utils";
+import { tableLabel } from "../model/database-identifiers";
 
 export function TableExportDialog({ connection, table, onOpenChange, readContext }: {
   connection: DatabaseConnection;
@@ -47,6 +48,7 @@ export function TableExportDialog({ connection, table, onOpenChange, readContext
       <DialogContent title={t("database.export.title")}>
         <DialogHeader><DialogTitle>{t("database.export.title")}</DialogTitle></DialogHeader>
         <DialogBody className="space-y-3">
+          <code className="block break-all text-[12px]">{tableLabel(table)}</code>
           <label className="block space-y-1 text-[12px]">
             <span>{t("database.export.content")}</span>
             <Select aria-label={t("database.export.content")} onChange={(event) => {

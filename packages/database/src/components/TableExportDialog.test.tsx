@@ -15,8 +15,9 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 it("exports the entire selected table without pagination parameters", async () => {
   const connection = { id: "conn-1", workspaceId: "ws-1", driver: "sqlite", revision: 4 } as DatabaseConnection;
-  const table = { name: "users", catalog: null, schema: null, kind: "table", columns: [] } as DatabaseTable;
+  const table = { name: " users ", catalog: null, schema: null, kind: "table", columns: [] } as DatabaseTable;
   render(<TableExportDialog connection={connection} onOpenChange={vi.fn()} table={table} />);
+  expect(screen.getByText('" users "')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Content"), { target: { value: "data" } });
   fireEvent.change(screen.getByLabelText("Format"), { target: { value: "csv" } });
   fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
@@ -25,7 +26,7 @@ it("exports the entire selected table without pagination parameters", async () =
   await waitFor(() => expect(exportDatabaseTable).toHaveBeenCalledWith({
     expectedConnection: { revision: 4, sshConnectionId: null, sshRevision: null }, routeVersion: 0,
     workspaceId: "ws-1", connectionId: "conn-1", catalog: null, schema: null,
-    tableName: "users", content: "data", format: "csv", destinationPath: "C:\\exports\\users.csv",
+    tableName: " users ", content: "data", format: "csv", destinationPath: "C:\\exports\\users.csv",
   }));
   expect(screen.getByRole("status")).toHaveTextContent("1500");
 });

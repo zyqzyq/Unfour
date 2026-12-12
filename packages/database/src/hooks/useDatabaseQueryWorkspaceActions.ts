@@ -57,7 +57,7 @@ export function useDatabaseQueryWorkspaceActions({
       : activeTableTab?.connectionId === connectionId ? activeTableTab.table : null;
     const connection = connections.find((item) => item.id === connectionId);
     const tabId = databaseTabs.openQueryTab({ connectionId,
-      catalog: catalog ?? context?.catalog ?? (connection?.driver !== "sqlite" ? connection?.database?.trim() || null : null),
+      catalog: catalog ?? context?.catalog ?? (connection?.driver !== "sqlite" ? connection?.database || null : null),
       schema: catalog === undefined ? context?.schema ?? null : null,
     });
     if (connectionId) {
@@ -183,7 +183,7 @@ export function useDatabaseQueryWorkspaceActions({
     setSelectedTable(null);
     if (activeQueryTab) {
       databaseTabs.updateQueryTab(activeQueryTab.id, {
-        catalog: connections.find((item) => item.id === connectionId && item.driver !== "sqlite")?.database?.trim() || null,
+        catalog: connections.find((item) => item.id === connectionId && item.driver !== "sqlite")?.database || null,
         connectionId,
         error: null,
         pendingConfirmation: false,

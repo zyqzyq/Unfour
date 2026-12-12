@@ -150,13 +150,13 @@ describe("database browser saved SQL", () => {
     expect(mockStore.savedSql).toEqual([]);
   });
 
-  it("moves an updated snippet first while preserving creation time and trimmed context", async () => {
+  it("moves an updated snippet first while preserving creation time and exact context", async () => {
     const input = { workspaceId: "w", name: "Query", sql: "select 1", catalog: " app ", schema: " public " };
     const first = await mockInvoke<SavedSql>("database_saved_sql_save", { input });
     const second = await mockInvoke<SavedSql>("database_saved_sql_save", { input });
     vi.setSystemTime(new Date("2026-01-02T00:00:00Z"));
     const updated = await mockInvoke<SavedSql>("database_saved_sql_save", { input: { ...input, id: ` ${first.id} ` } });
-    expect(updated).toMatchObject({ id: first.id, catalog: "app", schema: "public", createdAt: first.createdAt });
+    expect(updated).toMatchObject({ id: first.id, catalog: input.catalog, schema: input.schema, createdAt: first.createdAt });
     await expect(mockInvoke("database_saved_sql_list", { workspaceId: "w" })).resolves.toEqual([updated, second]);
   });
 });

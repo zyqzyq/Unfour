@@ -9,6 +9,7 @@ const editorState = {
   cursorOffset: 0,
   notifySelection: () => undefined as void,
   selection: "",
+  completions: () => [] as Array<{ label: string; insertText: string }>,
 };
 
 vi.mock("@monaco-editor/react", async () => {
@@ -49,7 +50,14 @@ vi.mock("@monaco-editor/react", async () => {
           editor: { setTheme: vi.fn() },
           languages: {
             CompletionItemKind: { Field: 2, Struct: 1 },
-            registerCompletionItemProvider: () => ({ dispose: vi.fn() }),
+            registerCompletionItemProvider: (_language: string, provider: {
+              provideCompletionItems: (model: object, position: object) => { suggestions: ReturnType<typeof editorState.completions> };
+            }) => {
+              editorState.completions = () => provider.provideCompletionItems(
+                { getWordUntilPosition: () => ({ startColumn: 1, endColumn: 1 }) }, { lineNumber: 1, column: 1 },
+              ).suggestions;
+              return { dispose: vi.fn() };
+            },
           },
         };
         onMountRef.current?.(editor, monaco);
@@ -409,6 +417,16 @@ it("displays a restored context even before catalog/schema discovery completes",
   renderEditor({ queryCatalog: "analytics", querySchema: "audit", catalogOptions: ["app"], schemaOptions: ["public"] });
   expect(screen.getByRole("combobox", { name: "Query database" })).toHaveValue("analytics");
   expect(screen.getByRole("combobox", { name: "Query schema" })).toHaveValue("audit");
+});
+it("preserves quoted names in query context and completion text", () => {
+  renderEditor({ queryCatalog: " app", querySchema: " audit ", catalogOptions: ["app"], schemaOptions: ["audit"],
+    schema: { connectionId: "conn-1", tables: [{ name: " tasks ", kind: "table",
+      columns: [{ name: 'a"b', dataType: "TEXT", nullable: false, primaryKey: false }] }] },
+  });
+  expect(screen.getByRole("combobox", { name: "Query database" })).toHaveValue(" app");
+  expect(screen.getByRole("combobox", { name: "Query schema" })).toHaveValue(" audit ");
+  expect(screen.getByRole("option", { name: '" audit "' })).toBeInTheDocument();
+  expect(editorState.completions().map((item) => item.insertText)).toEqual(['" tasks "', '"a""b"']);
 });
 it("shows default search path instead of displaying an unselected first schema", () => {
   renderEditor({ queryCatalog: "app", querySchema: null, catalogOptions: ["app"], schemaOptions: ["public", "audit"] });

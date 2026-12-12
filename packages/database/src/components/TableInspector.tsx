@@ -14,6 +14,7 @@ import {
   useFeedbackErrorHandler,
 } from "@unfour/ui";
 import { DatabaseErrorDetails } from "./DatabaseErrorDetails";
+import { identifierLabel, tableLabel } from "../model/database-identifiers";
 
 // Detail sub-views shown in the lower pane; the columns grid is always pinned
 // to the top pane, matching the TablePlus/DataGrip structure layout.
@@ -57,7 +58,7 @@ export function TableInspector({
       <Toolbar className="h-auto min-h-11 flex-wrap gap-y-2 px-3 py-1.5">
         <ToolbarGroup className="min-w-0 gap-2">
           <span className="truncate font-mono text-[12px] font-semibold text-[var(--u-color-text)]">
-            {table ? qualifiedTableName(table) : t("database.structure.title")}
+            {table ? tableLabel(table) : t("database.structure.title")}
           </span>
           {table ? <StatusBadge>{table.kind}</StatusBadge> : null}
         </ToolbarGroup>
@@ -170,7 +171,7 @@ function ColumnsGrid({
               className="border-b border-[color:color-mix(in_srgb,var(--u-color-border)_62%,transparent)] hover:bg-[var(--u-color-surface-hover)]"
               key={column.name}
             >
-              <Cell strong>{column.name}</Cell>
+              <Cell strong>{identifierLabel(column.name)}</Cell>
               <Cell>{column.dataType || "ANY"}</Cell>
               <Cell>
                 <StatusBadge tone={column.nullable ? "neutral" : "success"}>
@@ -273,8 +274,8 @@ function renderDetail({
               className="border-b border-[color:color-mix(in_srgb,var(--u-color-border)_62%,transparent)] hover:bg-[var(--u-color-surface-hover)]"
               key={index.name}
             >
-              <Cell strong>{index.name}</Cell>
-              <Cell>{index.columns.join(", ")}</Cell>
+              <Cell strong>{identifierLabel(index.name)}</Cell>
+              <Cell>{index.columns.map(identifierLabel).join(", ")}</Cell>
               <Cell>{index.unique ? <StatusBadge tone="success">{t("database.structure.yes")}</StatusBadge> : ""}</Cell>
               <Cell>{index.primary ? <StatusBadge tone="success">PK</StatusBadge> : ""}</Cell>
             </tr>
@@ -309,10 +310,10 @@ function renderDetail({
               className="border-b border-[color:color-mix(in_srgb,var(--u-color-border)_62%,transparent)] hover:bg-[var(--u-color-surface-hover)]"
               key={fk.name}
             >
-              <Cell strong>{fk.name}</Cell>
-              <Cell>{fk.columns.join(", ")}</Cell>
+              <Cell strong>{identifierLabel(fk.name)}</Cell>
+              <Cell>{fk.columns.map(identifierLabel).join(", ")}</Cell>
               <Cell>
-                {fk.referencedTable} ({fk.referencedColumns.join(", ")})
+                {identifierLabel(fk.referencedTable)} ({fk.referencedColumns.map(identifierLabel).join(", ")})
               </Cell>
             </tr>
           ))}
@@ -324,8 +325,8 @@ function renderDetail({
   if (activeTab === "properties") {
     return (
       <div className="p-2 text-[12px]">
-        <Property label={t("database.structure.propSchema")} value={table.schema ?? "default"} />
-        <Property label={t("database.structure.propName")} value={table.name} />
+        <Property label={t("database.structure.propSchema")} value={identifierLabel(table.schema ?? "default")} />
+        <Property label={t("database.structure.propName")} value={identifierLabel(table.name)} />
         <Property label={t("database.structure.propKind")} value={table.kind} />
         <Property label={t("database.structure.propColumns")} value={String(columns.length)} />
         <Property label={t("database.structure.propIndexes")} value={String(structure?.indexes.length ?? 0)} />
@@ -378,8 +379,4 @@ function Property({ label, value }: { label: string; value: string }) {
       <span className="truncate text-[var(--u-color-text)]">{value}</span>
     </div>
   );
-}
-
-function qualifiedTableName(table: DatabaseTable) {
-  return table.schema ? `${table.schema}.${table.name}` : table.name;
 }

@@ -3,9 +3,15 @@ import type { DatabaseConnection, DatabaseTable } from "@unfour/command-client";
 // HTML collapses whitespace in labels. Make the name's boundaries visible
 // without changing the identifier sent to the engine or copied as SQL.
 export function identifierLabel(value: string) {
-  return /^\s|\s$|\s\s|["\t\r\n]/.test(value)
+  return /^\s|\s$|\s\s|[."\t\r\n]/.test(value)
     ? JSON.stringify(value).replace(/ {2,}/g, (spaces) => "\u00a0".repeat(spaces.length))
     : value;
+}
+
+export function tableLabel(table: DatabaseTable) {
+  return [table.catalog, table.schema, table.name]
+    .filter((part): part is string => !!part)
+    .map(identifierLabel).join(".");
 }
 
 export function quoteDbIdentifier(driver: DatabaseConnection["driver"], value: string) {

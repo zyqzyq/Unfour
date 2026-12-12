@@ -75,6 +75,19 @@ function renderTree(
 }
 
 describe("DatabaseConnectionTree", () => {
+  it("displays distinct names and previews the exact selected table", () => {
+    const padded = { ...usersTable, name: " users " };
+    const onPreviewTable = vi.fn();
+    renderTree({
+      connectionStates: connectedState,
+      schemaCache: { "conn-1::": { connectionId: "conn-1", tables: [usersTable, padded] } },
+      onPreviewTable,
+    });
+    expect(screen.getByRole("button", { name: "users" })).toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByRole("button", { name: '" users "' }));
+    expect(onPreviewTable).toHaveBeenCalledExactlyOnceWith("conn-1", padded);
+  });
+
   it("highlights a selected SQL connection while a Redis tab remains open", () => {
     const cache = { id: "cache", workspaceId: "ws-1", name: "Cache", host: "localhost",
       port: 6379, dbIndex: 0, username: null, tls: false, revision: 1, hasPassword: false };

@@ -54,6 +54,20 @@ const editing: TableEditing = {
 };
 
 describe("TableDataGrid", () => {
+  it("separates action and table columns and sorts by the original padded name", () => {
+    const columns = ["__row_actions", "constructor", "state", " state "].map((name) => ({ name, dataType: "TEXT" }));
+    const onSort = vi.fn();
+    render(<TableDataGrid result={{ ...result, columns, rows: [["one", "two", "three", "four"]] }}
+      server={{ filter: "", onFilter: vi.fn(), onSort, sort: null }} />);
+    const actions = screen.getByRole("separator", { name: /Resize #;/ });
+    const reserved = screen.getByRole("separator", { name: /Resize __row_actions;/ });
+    const oldWidth = actions.getAttribute("aria-valuenow");
+    fireEvent.keyDown(reserved, { key: "ArrowRight" });
+    expect(actions).toHaveAttribute("aria-valuenow", oldWidth);
+    fireEvent.click(screen.getByRole("button", { name: '" state "' }));
+    expect(onSort).toHaveBeenCalledExactlyOnceWith(" state ");
+  });
+
   it("copies selected data cells as TSV with full values and pending edits, skipping action columns", () => {
     const longValue = `first\t"${"x".repeat(260)}"\nlast`;
     render(<TableDataGrid editing={editing} result={{ ...result, rows: [["1", "Ada"], [null, longValue]] }} />);
