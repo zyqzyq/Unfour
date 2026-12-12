@@ -554,6 +554,15 @@ async fn use_remote_workspace_delete_must_resolve_already_tombstoned_ssh_childre
 
 #[tokio::test]
 async fn use_remote_workspace_delete_must_resolve_unmaterialized_future_child() {
+    resolve_future_child(false).await;
+}
+
+#[tokio::test]
+async fn use_remote_workspace_delete_resolves_legacy_absent_child_conflict() {
+    resolve_future_child(true).await;
+}
+
+async fn resolve_future_child(legacy_conflict: bool) {
     let db = database().await;
     let seed = CommandBus::from_db(db.clone()).await.unwrap();
     let workspace_id = seed.list_workspaces().await.unwrap().active_workspace_id;
@@ -673,9 +682,40 @@ async fn use_remote_workspace_delete_must_resolve_unmaterialized_future_child() 
         service.sync_workspace(&workspace_id).await.unwrap_err(),
         SyncError::Conflict
     );
+    // The new reader has no local revision to restore for the fourth
+    // entity. Only the workspace, task and locally edited step conflict.
     let before = service.status(&workspace_id).await.unwrap();
-    assert_eq!(before.conflict_count, 4);
+    assert_eq!(before.conflict_count, 3);
     assert!(before.pending_count >= 1);
+    let future_state: (String, i64) = sqlx::query_as(
+        "SELECT sync_status, server_version FROM cloud_sync_entity_state WHERE entity_id = ?",
+    )
+    .bind(future_step_id)
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    assert_eq!(future_state, ("synced".into(), 2));
+    if legacy_conflict {
+        // Earlier readers persisted a conflict for this absent step. Keep
+        // exercising resolution of that exact state after a client upgrade.
+        sqlx::query(
+            r#"UPDATE cloud_sync_entity_state SET sync_status = 'conflict',
+                 applied_reader_revision = 0, conflict_payload_schema_version = 2,
+                 conflict_remote_operation = 'delete', conflict_parent_entity_id = ?1,
+                 conflict_operation_id = last_operation_id, conflict_deleted_at = ?2
+               WHERE entity_id = ?3"#,
+        )
+        .bind(&created.task.id)
+        .bind("2026-09-06T10:00:00Z")
+        .bind(future_step_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            service.status(&workspace_id).await.unwrap().conflict_count,
+            4
+        );
+    }
     let unmaterialized: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM ssh_task_step WHERE id = ?1")
             .bind(future_step_id)
