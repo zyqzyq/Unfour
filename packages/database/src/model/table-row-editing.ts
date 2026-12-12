@@ -3,6 +3,7 @@ import type {
   DatabaseQueryResult,
   DatabaseTable,
 } from "@unfour/command-client";
+import { qualifiedSqlName, quoteDbIdentifier } from "./database-identifiers";
 import type { PendingTableChange } from "./types";
 
 type DataRow = Array<string | null>;
@@ -185,12 +186,8 @@ export function buildPendingChangesSql(
   changes: PendingTableChange[],
   driver: "sqlite" | "postgres" | "mysql",
 ): string {
-  const quote = (identifier: string) =>
-    driver === "mysql"
-      ? `\`${identifier.split("`").join("``")}\``
-      : `"${identifier.split('"').join('""')}"`;
-  const qualifier = table.schema ?? table.catalog;
-  const qualified = qualifier ? `${quote(qualifier)}.${quote(table.name)}` : quote(table.name);
+  const quote = (identifier: string) => quoteDbIdentifier(driver, identifier);
+  const qualified = qualifiedSqlName(driver, table);
   const literal = (cell: DatabaseCellValue) => {
     if (cell.mode === "null") return "NULL";
     if (cell.mode === "default") return "DEFAULT";

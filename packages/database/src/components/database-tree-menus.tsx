@@ -11,6 +11,7 @@ import {
   useFeedbackErrorHandler,
   useI18n,
 } from "@unfour/ui";
+import { qualifiedSqlName, quoteDbIdentifier } from "../model/database-identifiers";
 import type { DatabaseConnectionStatus } from "../model/types";
 
 
@@ -122,28 +123,14 @@ export function TableContextMenu({
   );
 }
 
-function quoteDbIdentifier(driver: string, value: string) {
-  if (driver === "mysql") {
-    return `\`${value.split("`").join("``")}\``;
-  }
-  return `"${value.split('"').join('""')}"`;
-}
-
-function qualifiedSqlName(driver: string, table: DatabaseTable) {
-  const name = quoteDbIdentifier(driver, table.name);
-  // PostgreSQL qualifies by schema; MySQL qualifies by its database (catalog).
-  const qualifier = table.schema ?? table.catalog;
-  return qualifier ? `${quoteDbIdentifier(driver, qualifier)}.${name}` : name;
-}
-
-function generateSelectSql(driver: string, table: DatabaseTable) {
+function generateSelectSql(driver: DatabaseConnection["driver"], table: DatabaseTable) {
   const columns = table.columns.length
     ? table.columns.map((column) => quoteDbIdentifier(driver, column.name)).join(", ")
     : "*";
   return `SELECT ${columns}\nFROM ${qualifiedSqlName(driver, table)}\nLIMIT 100;`;
 }
 
-function generateInsertSql(driver: string, table: DatabaseTable) {
+function generateInsertSql(driver: DatabaseConnection["driver"], table: DatabaseTable) {
   if (!table.columns.length) {
     return `INSERT INTO ${qualifiedSqlName(driver, table)} () VALUES ();`;
   }
