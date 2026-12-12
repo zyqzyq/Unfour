@@ -141,6 +141,11 @@ secrets in free text cannot be reliably detected. Keep secrets in runtime secret
 inputs or resource credential storage. Backups do not embed database or
 private-key files. Review free-form scripts and SQL before sharing or syncing.
 
+**Local storage.** Workspace and environment values marked Secret are masked
+but remain in local SQLite. Literal credentials in saved API fields can also
+remain in plaintext. See [storage boundaries](docs/architecture/data-storage.md#workspace-environments)
+before saving credentials or sharing a device.
+
 Cloud Sync refreshes saved data in already-open modules and the workspace
 switcher after remote changes commit locally, while preserving drafts and
 execution state. SSH Tasks support reviewed reruns and previous-parameter recall,

@@ -11,6 +11,13 @@ const environment: WorkspaceEnvironment = { id: "e", workspaceId: "w", name: "De
 function editor(environments = [environment], workspace = false, workspaceVariables = [variable]) {
   return <I18nProvider initialLocale="en"><WorkspaceEnvironmentEditor environments={environments} environmentsLoading={false} mode={workspace ? {kind: "workspace"} : {kind: "environment", environmentId: "e"}} modeRevision={1} onCreate={vi.fn()} onDirtyChange={vi.fn()} onEnvironmentCreated={vi.fn()} onReplaceWorkspaceVariables={vi.fn()} onUpdate={vi.fn()} saving={false} workspaceVariables={workspaceVariables} workspaceVariablesLoading={false} /></I18nProvider>;
 }
+it("explains local storage as soon as a variable is marked secret", () => {
+  render(editor());
+  expect(screen.queryByText(/unencrypted in local SQLite/)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Secret" }));
+  expect(screen.getByText(/unencrypted in local SQLite/)).toBeVisible();
+});
+
 it("refreshes clean environment drafts after child-only changes", () => {
   const {rerender} = render(editor());
   rerender(editor([{...environment, variables: [{...environment.variables[0], value: "external", revision: 2}]}]));

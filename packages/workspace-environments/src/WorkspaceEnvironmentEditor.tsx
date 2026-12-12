@@ -305,6 +305,9 @@ export function WorkspaceEnvironmentEditor({
             {t("variables.duplicateEnvironmentName", { name: draftName.trim() })}
           </div>
         )}
+        {draft.variables.some((variable) => variable.isSecret) && (
+          <p className="text-[12px] text-[var(--u-color-text-muted)]">{t("variables.storageNotice")}</p>
+        )}
         <VariableTable
           key={modeRevision}
           nameFilter={nameFilter}

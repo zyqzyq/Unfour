@@ -24,6 +24,9 @@ export function RequestAuthPanel({
           <option value="api-key">API Key</option>
         </Select>
       </label>
+      {auth.type !== "none" && (
+        <p className="text-[12px] text-[var(--u-color-text-muted)]">{t("api.auth.storageNotice")}</p>
+      )}
       {auth.type === "bearer" && (
         <label className="grid gap-1 text-[12px] text-[var(--u-color-text-muted)]">
           Token
