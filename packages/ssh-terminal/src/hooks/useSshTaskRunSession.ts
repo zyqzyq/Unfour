@@ -74,7 +74,9 @@ export function useSshTaskRunSession({
   const { track: trackTemporaryRun, contains: hasTemporaryRun } = useTemporaryTaskRunCache(workspaceId, clearRunOutput, setActiveRunState);
 
   const cancelMutation = useMutation({
-    mutationFn: () => cancelSshTaskRun({ workspaceId, runId: activeRun!.id }),
+    networkMode: "always",
+    mutationFn: ({ workspaceId, id }: Pick<SshTaskRun, "workspaceId" | "id">) =>
+      cancelSshTaskRun({ workspaceId, runId: id }),
     onSuccess: (run) => {
       showCompletionWarning(run);
       if (run.status !== "running") refreshRecoveredRun(run);

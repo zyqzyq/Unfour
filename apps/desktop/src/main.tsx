@@ -22,7 +22,12 @@ loader.config({ paths: { vs: new URL(`${import.meta.env.BASE_URL}monaco/vs`, doc
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // These hooks dispatch desktop IPC. Only the Rust driver knows whether
+    // a particular target (local file, LAN, tunnel, etc.) is available.
+    // Never queue a confirmed command for a browser reconnect event.
+    mutations: { networkMode: "always", retry: false },
     queries: {
+      networkMode: "always",
       refetchOnWindowFocus: false,
       retry: 1,
     },

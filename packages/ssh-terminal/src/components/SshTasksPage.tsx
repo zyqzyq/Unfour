@@ -565,11 +565,11 @@ export function SshTasksPage({
         )}
         {activeRun && activeRunTask && (
           <TaskRunPanel
-            cancelling={cancelMutation.isPending}
+            cancelling={cancelMutation.isPending && cancelMutation.variables.id === activeRun.id}
             events={eventsByRun[activeRun.id] ?? []}
             logLoading={historyLogLoading && historyLogByRun[activeRun.id] === undefined}
             logText={historyLogByRun[activeRun.id] ?? null}
-            onCancel={() => cancelMutation.mutate()}
+            onCancel={() => cancelMutation.mutate({ workspaceId: activeRun.workspaceId, id: activeRun.id })}
             onRerun={() => void prepareRun(activeRun.taskId, activeRun)}
             onClose={() => {
               setActiveRun(null);

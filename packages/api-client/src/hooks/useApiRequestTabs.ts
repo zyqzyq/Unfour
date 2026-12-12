@@ -146,6 +146,7 @@ export function useApiRequestTabs(workspaceId: string) {
   });
 
   const saveMutation = useMutation({
+    networkMode: "always",
     mutationFn: ({
       input,
       requestId,

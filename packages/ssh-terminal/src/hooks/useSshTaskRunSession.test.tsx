@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SshTaskDetail, SshTaskRun, SshTaskRunEvent, WorkspaceVariable } from "@unfour/command-client";
 
@@ -122,7 +122,7 @@ it("streams and cancels a temporary task, then removes memory output and cached 
   expect(runSshTask).not.toHaveBeenCalled();
   await act(async () => { subscriptions[0].listener(event()); await vi.advanceTimersByTimeAsync(20); });
   expect(result.current.eventsByRun.run[0].data).toBe("output");
-  await act(async () => { await result.current.cancelMutation.mutateAsync(); });
+  await act(async () => { await result.current.cancelMutation.mutateAsync(result.current.activeRun!); });
   expect(cancelSshTaskRun).toHaveBeenCalledWith({ workspaceId: "w1", runId: "run" });
   const saved = { ...run("saved"), status: "success" as const };
   client.setQueryData(["ssh-task-runs", "w1", "task"], [temporaryRun, saved]);
@@ -371,6 +371,25 @@ describe("task run history cache", () => {
 });
 
 describe("task mutations and output ownership", () => {
+  it("dispatches an offline cancellation for the clicked run even when selection changes", async () => {
+    const { result } = await setup();
+    const target = run("first");
+    act(() => result.current.setActiveRun(target));
+    try {
+      onlineManager.setOnline(false);
+      act(() => {
+        result.current.cancelMutation.mutate(target);
+        result.current.setActiveRun(run("later"));
+      });
+      await tick(20);
+      expect(cancelSshTaskRun).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w1", runId: "first" });
+    } finally {
+      await act(async () => { onlineManager.setOnline(true); });
+    }
+    expect(cancelSshTaskRun).toHaveBeenCalledOnce();
+    expect(result.current.activeRun?.id).toBe("later");
+  });
+
   it("prepares and starts a task, retains its detail, then cancels with the selected run id", async () => {
     const { result, invalidate } = await setup();
     await act(async () => { await result.current.prepareRun("task"); });
@@ -384,7 +403,7 @@ describe("task mutations and output ownership", () => {
     expect(result.current.activeRunTask).toEqual(detail);
     expect(result.current.runDialogTask).toBeNull();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ssh-task-runs", "w1", "task"] });
-    await act(async () => { await result.current.cancelMutation.mutateAsync(); });
+    await act(async () => { await result.current.cancelMutation.mutateAsync(result.current.activeRun!); });
     expect(cancelSshTaskRun).toHaveBeenCalledExactlyOnceWith({ workspaceId: "w1", runId: "run" });
   });
 
@@ -436,7 +455,7 @@ describe("task mutations and output ownership", () => {
     vi.mocked(clearSshTaskRuns).mockRejectedValue(failure);
     vi.mocked(cancelSshTaskRun).mockRejectedValue(failure);
     await act(async () => { await expect(result.current.clearMutation.mutateAsync("task")).rejects.toBe(failure); });
-    await act(async () => { await expect(result.current.cancelMutation.mutateAsync()).rejects.toBe(failure); });
+    await act(async () => { await expect(result.current.cancelMutation.mutateAsync(result.current.activeRun!)).rejects.toBe(failure); });
     expect(result.current.eventsByRun.run).toHaveLength(1);
     expect(result.current.eventsByRun.other).toHaveLength(1);
     expect(result.current.historyLogByRun).toEqual({
@@ -591,7 +610,7 @@ it("keeps the task handle and warns after activity logging fails", async () => {
   expect(result.current.runDialogTask).toBeNull();
   expect(warningMock).toHaveBeenCalledOnce();
   expect(runSshTask).toHaveBeenCalledOnce();
-  await act(async () => { await result.current.cancelMutation.mutateAsync(); });
+  await act(async () => { await result.current.cancelMutation.mutateAsync(result.current.activeRun!); });
   expect(cancelSshTaskRun).toHaveBeenCalledWith({ workspaceId: "w1", runId: "run" });
   expect(warningMock).toHaveBeenCalledTimes(2);
   expect(handleError).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getApiRoutes, listSshConnections, listTemporaryRoutes, sendApiRequest, saveApiRequest, type RequestExecutionResult, type SshConnection } from "@unfour/command-client";
 import { useApiRequestTabs } from "./useApiRequestTabs";
 import { parseCurl } from "../model/curl-import";
@@ -31,6 +31,21 @@ async function setup() {
   await waitFor(() => expect(hook.result.current.routing.ready).toBe(true));
   return { ...hook, client };
 }
+it("attempts local save while offline and never retries it on browser reconnect", async () => {
+  const { result, client } = await setup();
+  vi.mocked(saveApiRequest).mockRejectedValueOnce(new Error("local failure"));
+  try {
+    onlineManager.setOnline(false);
+    await act(async () => { await result.current.saveTab(result.current.activeTab!); });
+    expect(saveApiRequest).toHaveBeenCalledOnce();
+    expect(result.current.activeTab?.saving).toBe(false);
+  } finally {
+    await act(async () => { onlineManager.setOnline(true); });
+    client.clear();
+  }
+  expect(saveApiRequest).toHaveBeenCalledOnce();
+});
+
 const execution: RequestExecutionResult = {
   response: { historyId: "h", status: 200, statusText: "OK", headers: [], body: "{}", durationMs: 1 },
   httpError: null, httpErrorCode: null,
