@@ -94,6 +94,7 @@ pub struct CommandBus {
     pub(crate) api_client: ApiClientService,
     pub(crate) api_executions: api_execution::ApiExecutionManager,
     pub(crate) activity_log: ActivityLogService,
+    completion_interrupt: tokio_util::sync::CancellationToken,
     pub(crate) database: DatabaseService,
     redis_temporary: Option<std::sync::Arc<redis_commands::TemporaryRedisRoute>>,
     pub(crate) secret_store: SecretStore,

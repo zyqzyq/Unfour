@@ -212,16 +212,18 @@ impl ApiClientService {
         let duration_ms = started.elapsed().as_millis();
         // Once the complete HTTP response is available, cancellation and local
         // persistence cannot undo it or justify resending the remote operation.
-        let history_result = self
-            .insert_history(
+        let history_result = tokio::select! {
+            biased;
+            result = self.insert_history(
                 &executed,
                 status.as_u16(),
                 duration_ms,
                 &response_headers,
                 &body,
                 secrets,
-            )
-            .await;
+            ) => result,
+            _ = self.history_interrupt.cancelled() => Err(AppError::Timeout("record API history".into())),
+        };
         let (history_id, warnings) = match history_result {
             Ok(history_id) => (history_id, Vec::new()),
             Err(error) => {

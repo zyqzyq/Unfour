@@ -58,6 +58,7 @@ impl FlowRunExecutor {
 
     pub(super) async fn execute_api(
         &self,
+        bus: &crate::CommandBus,
         action: &FlowAction,
         snapshot: &Value,
         input: &FlowRunInput,
@@ -67,9 +68,8 @@ impl FlowRunExecutor {
         let mut request = snapshot["request"].clone();
         apply_api_arguments(&mut request, &action.arguments)?;
         let request: ApiRequestInput = serde_json::from_value(request)?;
-        let (request, mut history_secrets) = self
-            .bus
-            .resolve_api_request_with_resolver(request, &self.resolver)?;
+        let (request, mut history_secrets) =
+            bus.resolve_api_request_with_resolver(request, &self.resolver)?;
         let request_secrets = unfour_http_engine::runtime_request_secret_values(&request)?;
         persistence.extend(request_secrets.iter().cloned());
         persistence.extend(history_secrets.iter().cloned());
@@ -83,7 +83,7 @@ impl FlowRunExecutor {
         // connection and leaves the remote outcome unconfirmed.
         let route = serde_json::from_value(snapshot["resource"]["networkRoute"].clone())?;
         let mut response = match finish_unless_dropped(&cancel, {
-            self.bus.send_routed_http(
+            bus.send_routed_http(
                 request,
                 CancellationToken::new(),
                 &history_secrets,
@@ -122,8 +122,7 @@ impl FlowRunExecutor {
             }
             Err(error) => return Err(error),
         };
-        self.bus
-            .record_api_send_activity(&input.workspace_id, &mut response, persistence.run_step())
+        bus.record_api_send_activity(&input.workspace_id, &mut response, persistence.run_step())
             .await;
         let body =
             serde_json::from_str::<Value>(&response.body).unwrap_or(Value::String(response.body));

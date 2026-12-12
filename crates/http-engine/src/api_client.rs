@@ -39,6 +39,7 @@ const DEFAULT_COLLECTION_NAME: &str = "My Collection";
 pub struct ApiClientService {
     pub(super) client: Client,
     pub(super) db: LocalDb,
+    history_interrupt: tokio_util::sync::CancellationToken,
 }
 
 impl ApiClientService {
@@ -46,7 +47,18 @@ impl ApiClientService {
         Self {
             client: Client::new(),
             db,
+            history_interrupt: tokio_util::sync::CancellationToken::new(),
         }
+    }
+
+    /// Bound the wait for history on a scoped client, independently of
+    /// request cancellation (which would discard an in-flight response).
+    pub fn with_history_interrupt(
+        mut self,
+        interrupt: tokio_util::sync::CancellationToken,
+    ) -> Self {
+        self.history_interrupt = interrupt;
+        self
     }
 }
 

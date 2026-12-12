@@ -114,6 +114,125 @@ async fn flow_api_activity_failure_preserves_the_confirmed_result() {
 }
 
 #[tokio::test]
+async fn flow_confirmed_effects_survive_blocked_completion_activity() {
+    // Keep Activity waiting for its only SQLite connection past both the
+    // deadline and grace window. The Flow journal itself remains writable.
+    let mut bus = test_bus().await;
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let (url, rx) = spawn_api_test_server();
+    let mut input = api_script_test_input(ws.clone(), url);
+    input.method = "POST".into();
+    let api = bus.save_api_request(input).await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("effects.sqlite");
+    let target = sqlx::SqlitePool::connect_with(
+        sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    sqlx::query("CREATE TABLE effects (n INTEGER)")
+        .execute(&target)
+        .await
+        .unwrap();
+    let database = bus
+        .save_database_connection(serde_json::from_value(json!({
+            "workspaceId":ws,"name":"fixture","driver":"sqlite","sqlitePath":path,"readOnly":false
+        })).unwrap())
+        .await
+        .unwrap();
+    let mut post = action("post", "api", &api.id, json!({}));
+    let mut insert = action(
+        "insert",
+        "database",
+        &database.id,
+        json!({"sql":"INSERT INTO effects VALUES (1)"}),
+    );
+    post["timeoutMs"] = json!(500);
+    insert["timeoutMs"] = json!(500);
+    let flow = bus
+        .save_flow(definition(&ws, json!([post, insert])))
+        .await
+        .unwrap();
+    let activity = LocalDb::connect_ephemeral().await.unwrap();
+    activity.migrate().await.unwrap();
+    let _held = activity.pool().acquire().await.unwrap();
+    bus.activity_log = ActivityLogService::new(activity);
+    let started = bus.run_flow(request(&ws, &flow.id)).await.unwrap();
+    let run = finished(&bus, &started).await;
+    assert_eq!(rx.try_iter().count(), 1);
+    assert_eq!(run.status, FlowRunStatus::Succeeded, "{:?}", run.error);
+    assert_eq!(run.steps[0].output.as_ref().unwrap()["status"], 200);
+    assert_eq!(run.steps[1].output.as_ref().unwrap()["affectedRows"], 1);
+    for step in &run.steps {
+        assert_eq!(step.attempts.len(), 1);
+        let output = step.output.as_ref().unwrap();
+        assert_eq!(output["warnings"], json!(["ACTIVITY_RECORD_FAILED"]));
+    }
+    let writes: i64 = sqlx::query_scalar("SELECT count(*) FROM effects")
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(writes, 1);
+    target.close().await;
+}
+
+#[tokio::test]
+async fn flow_http_failure_survives_sqlite_write_lock_through_grace() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let directory = tempfile::tempdir().unwrap();
+    let db = LocalDb::connect_path(directory.path().join("flow.sqlite"))
+        .await
+        .unwrap();
+    db.migrate().await.unwrap();
+    let bus = CommandBus::from_db(db).await.unwrap();
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/effect", server.local_addr().unwrap());
+    let mut input = api_script_test_input(ws.clone(), url);
+    input.method = "POST".into();
+    let saved = bus.save_api_request(input).await.unwrap();
+    let mut step = action("post", "api", &saved.id, json!({}));
+    step["timeoutMs"] = json!(500);
+    let flow = bus.save_flow(definition(&ws, json!([step]))).await.unwrap();
+    let started = bus.run_flow(request(&ws, &flow.id)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (mut socket, _) = server.accept().await.unwrap();
+        let mut headers = Vec::new();
+        while !headers.ends_with(b"\r\n\r\n") {
+            headers.push(socket.read_u8().await.unwrap());
+        }
+        assert!(headers.starts_with(b"POST "));
+        // The effect is in flight. Block api_history, activity_events and
+        // the attempt journal until the runner has to adopt the result.
+        let lock = bus.db.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        socket
+            .write_all(
+                b"HTTP/1.1 409 Conflict\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope",
+            )
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        lock.rollback().await.unwrap();
+    })
+    .await
+    .unwrap();
+    let run = finished(&bus, &started).await;
+    assert_eq!(run.error.as_deref(), Some("FLOW_HTTP_STATUS_409"));
+    assert_eq!(run.steps[0].attempts.len(), 1);
+    let output = run.steps[0].output.as_ref().unwrap();
+    assert_eq!(output["status"], 409);
+    assert_eq!(output["body"], "nope");
+    assert_eq!(output["historyId"], "");
+    assert_eq!(
+        output["warnings"],
+        json!(["API_HISTORY_RECORD_FAILED", "ACTIVITY_RECORD_FAILED"])
+    );
+    bus.db.pool().close().await;
+}
+
+#[tokio::test]
 async fn flow_api_uses_the_prepared_environment_even_after_a_wait() {
     let bus = test_bus().await;
     let ws = bus.list_workspaces().await.unwrap().active_workspace_id;

@@ -9,16 +9,17 @@ impl CommandBus {
         domain: &str,
         operation: &str,
     ) -> Vec<String> {
-        match self
-            .activity_log
-            .record(
+        let result = tokio::select! {
+            biased;
+            result = self.activity_log.record(
                 activity.workspace_id.as_deref(),
                 activity.action,
                 activity.target.as_deref(),
                 activity.details,
-            )
-            .await
-        {
+            ) => result,
+            _ = self.completion_interrupt.cancelled() => Err(unfour_core::AppError::Timeout("record activity".into())),
+        };
+        match result {
             Ok(_) => Vec::new(),
             Err(error) => {
                 // Never log the raw storage error or SQL/command/credential values.

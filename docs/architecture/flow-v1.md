@@ -127,10 +127,15 @@ work, not a claim of transactional isolation across services.
 HTTP status >= 400 produces a typed HTTP status error. Actions and legacy Poll
 fail immediately. Wait Until applies its probe error policy. Failed HTTP attempts
 can retain bounded, redacted response diagnostics as described below.
-Each completed HTTP response also records an `api.send_request` activity with
-the method, status, run ID and step ID, targeting its history ID when available.
-An activity write failure adds `ACTIVITY_RECORD_FAILED` to the response warnings
-and preserves the HTTP outcome.
+Each completed HTTP response attempts to record an `api.send_request` activity
+with the method, status, run ID and step ID, targeting its history ID when available.
+After a timeout or cancellation, the first second of the two-second grace
+window allows optional API history and completion activity to finish normally.
+The remaining time is reserved for reporting the result. A write that fails
+or remains unconfirmed adds `API_HISTORY_RECORD_FAILED` or `ACTIVITY_RECORD_FAILED`
+to the warnings. The HTTP result remains valid, including a confirmed error
+status. This limit also covers activity for database writes and SSH task launch
+or cancellation. The Flow attempt journal remains mandatory.
 Saved API scripts and multipart requests are rejected rather
 than silently ignored. SSH logs are capped at 64 KiB; they are not a separate
 typed stdout/stderr/exit-code tree.

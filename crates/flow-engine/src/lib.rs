@@ -29,8 +29,15 @@ pub type FlowFuture<'a, T> = Pin<Box<dyn Future<Output = AppResult<T>> + Send + 
 pub struct FlowPersistenceContext {
     secrets: Arc<Mutex<Vec<String>>>,
     run_step: Option<(String, String)>,
+    recording_interrupt: CancellationToken,
 }
 impl FlowPersistenceContext {
+    /// Interrupt only optional records after an external result is available.
+    /// The capability itself and the Flow journal have separate lifetimes.
+    pub fn recording_interrupt(&self) -> CancellationToken {
+        self.recording_interrupt.clone()
+    }
+
     pub fn run_step(&self) -> Option<(&str, &str)> {
         self.run_step
             .as_ref()

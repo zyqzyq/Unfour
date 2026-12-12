@@ -44,6 +44,7 @@ impl CommandBus {
             api_client: ApiClientService::new(db.clone()),
             api_executions: api_execution::ApiExecutionManager::default(),
             activity_log,
+            completion_interrupt: tokio_util::sync::CancellationToken::new(),
             database: DatabaseService::new(db.clone())
                 .with_secret_store(secret_store.clone())
                 .with_tunnel_resolver(std::sync::Arc::new(crate::database_routes::SqlRoutes::new(
@@ -124,6 +125,7 @@ impl CommandBus {
             api_client: ApiClientService::new(db.clone()),
             api_executions: api_execution::ApiExecutionManager::default(),
             activity_log,
+            completion_interrupt: tokio_util::sync::CancellationToken::new(),
             database: DatabaseService::new(db.clone())
                 .with_secret_store(secret_store.clone())
                 .with_tunnel_resolver(std::sync::Arc::new(crate::database_routes::SqlRoutes::new(

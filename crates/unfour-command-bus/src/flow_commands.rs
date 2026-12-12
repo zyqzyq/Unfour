@@ -340,6 +340,10 @@ impl FlowExecutor for FlowRunExecutor {
             if cancel.is_cancelled() {
                 return Err(invalid("FLOW_CANCELLED"));
             }
+            // Only the current attempt can interrupt its optional completion
+            // writes. Domain transactions and other commands are unaffected.
+            let mut bus = self.bus.clone();
+            bus.completion_interrupt = persistence.recording_interrupt();
             match action.capability {
                 FlowCapability::Redis => {
                     let revision = snapshot["resource"]["revision"]
@@ -350,7 +354,10 @@ impl FlowExecutor for FlowRunExecutor {
                         .await
                 }
                 FlowCapability::Api => {
-                    self.execute_api(action, snapshot, input, cancel, persistence)
+                    bus.api_client = bus
+                        .api_client
+                        .with_history_interrupt(persistence.recording_interrupt());
+                    self.execute_api(&bus, action, snapshot, input, cancel, persistence)
                         .await
                 }
                 FlowCapability::Database => {
@@ -377,8 +384,7 @@ impl FlowExecutor for FlowRunExecutor {
                     let expected = serde_json::from_value(snapshot["resource"].clone())?;
                     let result = finish_unless_dropped(
                         &cancel,
-                        self.bus
-                            .execute_database_query_checked(query, Some(&expected)),
+                        bus.execute_database_query_checked(query, Some(&expected)),
                     )
                     .await
                     .map_err(|error| flow_database_error(error, snapshot["probe"] == true))?;
@@ -398,8 +404,7 @@ impl FlowExecutor for FlowRunExecutor {
                     if cancel.is_cancelled() {
                         return Err(invalid("FLOW_CANCELLED"));
                     }
-                    let run = self
-                        .bus
+                    let run = bus
                         .run_ssh_task(SshTaskRunInput {
                             context: None,
                             workspace_id: input.workspace_id.clone(),
@@ -432,7 +437,7 @@ impl FlowExecutor for FlowRunExecutor {
                             _ = tokio::time::sleep(Duration::from_millis(100)) => {}
                             _ = cancel.cancelled(), if !cancel_noted => {
                                 cancel_noted = true;
-                                let _ = self.bus.cancel_ssh_task_run(SshTaskCancelInput {
+                                let _ = bus.cancel_ssh_task_run(SshTaskCancelInput {
                                     workspace_id: input.workspace_id.clone(),
                                     run_id: run.id.clone(),
                                 }).await;

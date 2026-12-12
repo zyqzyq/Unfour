@@ -338,18 +338,32 @@ impl FlowService {
         }
         let started = Instant::now();
         let is_action = matches!(run.definition.steps[index].node, FlowNode::Action { .. });
-        let output = executor
-            .execute(
-                &resolved,
-                &run.resources[&run.steps[index].step_id],
-                &run.context,
-                cancel,
-                &crate::FlowPersistenceContext {
-                    run_step: Some((run.id.clone(), run.steps[index].step_id.clone())),
-                    ..self.persistence.clone()
-                },
-            )
-            .await;
+        let persistence = crate::FlowPersistenceContext {
+            run_step: Some((run.id.clone(), run.steps[index].step_id.clone())),
+            recording_interrupt: CancellationToken::new(),
+            ..self.persistence.clone()
+        };
+        let mut execution = executor.execute(
+            &resolved,
+            &run.resources[&run.definition.steps[index].id],
+            &run.context,
+            cancel.clone(),
+            &persistence,
+        );
+        // Give late responses time to record normally, but reserve the second
+        // half of grace for reporting the result to this attempt. An external
+        // operation still gets the full grace window to finish.
+        let output = tokio::select! {
+            biased;
+            result = &mut execution => result,
+            _ = async {
+                cancel.cancelled().await;
+                tokio::time::sleep(INTERRUPT_GRACE / 2).await;
+            } => {
+                persistence.recording_interrupt.cancel();
+                execution.await
+            }
+        };
         let record = &mut run.steps[index].attempts[attempt_index];
         record.duration_ms = started.elapsed().as_millis() as u64;
         match &output {
