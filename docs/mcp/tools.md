@@ -348,8 +348,9 @@ the resolved workspace policy is read-only, including explicit `read_only` and
 `auto` on production or an unknown environment. A saved connection with
 `read_only: false` does not bypass it. PostgreSQL and openGauss run
 `BEGIN READ ONLY` and continue only when `transaction_read_only` is `on`. MySQL
-runs `START TRANSACTION READ ONLY` and continues only when
-`@@transaction_read_only` is on. SQLite sets `PRAGMA query_only` and continues
+runs `START TRANSACTION READ ONLY` and requires the server to accept it.
+The session default `@@transaction_read_only` can remain off during this
+transaction. SQLite sets `PRAGMA query_only` and continues
 only when that pragma reads back as on. If the constraint cannot be started or
 verified, the statement is not sent.
 

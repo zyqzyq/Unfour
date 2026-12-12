@@ -7,7 +7,7 @@ use tokio::net::{TcpListener, TcpStream};
 pub(super) struct MysqlProfileServer {
     pub port: u16,
     pub queries: Arc<Mutex<Vec<String>>>,
-    /// `on` or `off` is returned for `SELECT @@transaction_read_only`.
+    /// The default session stays writable even inside a read-only transaction.
     /// `reject` makes `START TRANSACTION READ ONLY` fail.
     pub transaction_read_only: Arc<Mutex<String>>,
     task: tokio::task::JoinHandle<()>,
@@ -27,7 +27,7 @@ impl MysqlProfileServer {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let queries = Arc::new(Mutex::new(Vec::new()));
-        let transaction_read_only = Arc::new(Mutex::new("on".to_string()));
+        let transaction_read_only = Arc::new(Mutex::new("off".to_string()));
         let recorded = queries.clone();
         let read_only = transaction_read_only.clone();
         let task = tokio::spawn(async move {

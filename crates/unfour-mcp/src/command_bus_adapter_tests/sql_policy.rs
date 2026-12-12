@@ -159,6 +159,52 @@ const WRAPPED_WRITES: &[&str] = &[
 ];
 
 #[test]
+#[ignore = "requires disposable loopback MySQL with the read-only test fixture"]
+fn live_mysql_read_only_tool_constrains_a_writable_connection() {
+    let adapter = LocalCommandBusAdapter::ephemeral().unwrap();
+    let workspace_id = workspace(&adapter, "dev", "auto");
+    let connection = adapter
+        .save_db_connection(DatabaseConnectionInput {
+            ssh_connection_id: None,
+            expected_ssh_revision: None,
+            id: None,
+            workspace_id: workspace_id.clone(),
+            name: "loopback".into(),
+            driver: "mysql".into(),
+            host: Some("127.0.0.1".into()),
+            port: Some(
+                std::env::var("UNFOUR_TEST_MYSQL_PORT")
+                    .unwrap()
+                    .parse()
+                    .unwrap(),
+            ),
+            database: Some("app".into()),
+            username: Some("testuser".into()),
+            ssl_mode: None,
+            sqlite_path: None,
+            credential_ref: None,
+            read_only: false,
+        })
+        .unwrap();
+    let registry = ToolRegistry::with_command_bus(adapter.clone());
+    let read = |sql: &str| {
+        call(
+            &registry,
+            "unfour.db.query_readonly",
+            json!({"workspaceId": workspace_id, "connectionId": connection.id, "sql": sql}),
+        )
+    };
+    let result = read("SELECT @@session.transaction_read_only");
+    assert_eq!(result["isError"], false, "{result}");
+    assert_eq!(result["structuredContent"]["rows"][0][0], "0");
+    let denied = read("SELECT unfour_try_write()");
+    assert_eq!(denied["isError"], true, "{denied}");
+    let after = read("SELECT n FROM unfour_guard");
+    assert_eq!(after["structuredContent"]["rows"][0][0], "0");
+    adapter.shutdown();
+}
+
+#[test]
 fn production_read_only_workspace_does_not_apply_wrapped_sql() {
     let file = SqliteFile::new();
     let before = file.snapshot();

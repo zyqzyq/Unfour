@@ -6,8 +6,8 @@
 //!
 //! PostgreSQL and openGauss use `BEGIN READ ONLY` and continue only when
 //! `transaction_read_only` reads back as on. MySQL uses
-//! `START TRANSACTION READ ONLY` and continues only when
-//! `@@transaction_read_only` is on. SQLite sets `PRAGMA query_only` and
+//! `START TRANSACTION READ ONLY` on the same physical connection.
+//! SQLite sets `PRAGMA query_only` and
 //! continues only when that pragma reads back as on. The constraint is
 //! transaction- or connection-scoped and is released on the same connection.
 //! Session defaults are not changed, so a later checkout is not left read-only.
@@ -60,17 +60,10 @@ impl ScriptConnection {
                     .execute("START TRANSACTION READ ONLY")
                     .await
                     .map_err(sanitize_mysql_error)?;
-                match fetch_mysql_flag(conn.as_mut(), "SELECT @@transaction_read_only").await {
-                    Ok(true) => Ok(()),
-                    Ok(false) => {
-                        let _ = conn.as_mut().execute("ROLLBACK").await;
-                        Err(AppError::ReadOnly(NOT_ESTABLISHED.into()))
-                    }
-                    Err(error) => {
-                        let _ = conn.as_mut().execute("ROLLBACK").await;
-                        Err(error)
-                    }
-                }
+                // MySQL acknowledges the access mode for this transaction in
+                // the START result. @@transaction_read_only can remain 0
+                // throughout a read-only transaction on a writable session.
+                Ok(())
             }
         }
     }
@@ -123,28 +116,6 @@ async fn fetch_postgres_flag(conn: &mut sqlx::PgConnection, sql: &str) -> AppRes
         matches!(
             value.trim().to_ascii_lowercase().as_str(),
             "on" | "1" | "true"
-        )
-    }))
-}
-
-async fn fetch_mysql_flag(conn: &mut sqlx::MySqlConnection, sql: &str) -> AppResult<bool> {
-    let row: sqlx::mysql::MySqlRow = conn.fetch_one(sql).await.map_err(sanitize_mysql_error)?;
-    if row.try_get::<i64, _>(0).ok() == Some(1)
-        || row.try_get::<i8, _>(0).ok() == Some(1)
-        || row.try_get::<u64, _>(0).ok() == Some(1)
-        || row.try_get::<bool, _>(0).ok() == Some(true)
-    {
-        return Ok(true);
-    }
-    let text = row.try_get::<String, _>(0).ok().or_else(|| {
-        row.try_get::<Vec<u8>, _>(0)
-            .ok()
-            .map(|value| String::from_utf8_lossy(&value).into_owned())
-    });
-    Ok(text.is_some_and(|value| {
-        matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "on" | "true"
         )
     }))
 }

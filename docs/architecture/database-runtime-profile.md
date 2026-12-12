@@ -59,6 +59,9 @@ they do not replace read-only settings, SQL confirmation, permissions, or server
 errors. MCP read-only execution and connections marked read-only apply a
 separate constraint at query time: PostgreSQL and openGauss use `BEGIN READ ONLY`,
 MySQL uses `START TRANSACTION READ ONLY`, and SQLite uses `PRAGMA query_only`.
+MySQL requires a successful [transaction start](https://dev.mysql.com/doc/refman/8.4/en/commit.html).
+The [session default](https://dev.mysql.com/doc/refman/8.4/en/set-transaction.html)
+can remain writable, and no Performance Schema permission is needed.
 Product detection does not establish that constraint. The existing three
 families retain their supported feature baseline.
 

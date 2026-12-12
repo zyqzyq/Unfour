@@ -239,15 +239,14 @@ async fn saved_read_only_scripts_verify_once_for_the_whole_network_batch() {
     ] {
         let pg;
         let mysql;
-        let (mut input, port, queries, flag, begin, check) = if version == "MySQL" {
+        let (mut input, port, queries, flag, setup) = if version == "MySQL" {
             mysql = super::mysql_profile_server::MysqlProfileServer::start().await;
             (
                 mysql_input(&workspace, None),
                 mysql.port,
                 &mysql.queries,
                 &mysql.transaction_read_only,
-                "START TRANSACTION READ ONLY",
-                "SELECT @@transaction_read_only",
+                vec!["START TRANSACTION READ ONLY"],
             )
         } else {
             pg = super::profile_server::ProfileServer::start(version).await;
@@ -256,35 +255,38 @@ async fn saved_read_only_scripts_verify_once_for_the_whole_network_batch() {
                 pg.port,
                 &pg.queries,
                 &pg.transaction_read_only,
-                "BEGIN READ ONLY",
-                "SHOW transaction_read_only",
+                vec!["BEGIN READ ONLY", "SHOW transaction_read_only"],
             )
         };
         input.port = Some(port);
         input.read_only = true;
         let connection = service.save_connection(input.clone()).await.unwrap();
         let script = read_script(&workspace, &connection.id, "SELECT 1; SELECT 1");
-        *flag.lock().unwrap() = "on".into();
+        let expected = [setup.as_slice(), &["SELECT 1;", "SELECT 1", "ROLLBACK"]].concat();
         let output = service.execute_script(script.clone()).await.unwrap();
         assert_eq!(output.statements.len(), 2);
         assert!(output.statements.iter().all(|s| s.status == "success"));
-        assert_read_only_sequence(
-            &queries.lock().unwrap(),
-            &[begin, check, "SELECT 1;", "SELECT 1", "ROLLBACK"],
-        );
+        assert_read_only_sequence(&queries.lock().unwrap(), &expected);
         queries.lock().unwrap().clear();
-        *flag.lock().unwrap() = "off".into();
-        let result = service.execute_script(script.clone()).await;
-        assert!(matches!(result, Err(AppError::ReadOnly(_))), "{result:?}");
-        assert_read_only_sequence(&queries.lock().unwrap(), &[begin, check, "ROLLBACK"]);
+        if version == "MySQL" {
+            *flag.lock().unwrap() = "reject".into();
+            assert!(service.execute_script(script.clone()).await.is_err());
+            assert_read_only_sequence(&queries.lock().unwrap(), &setup);
+            *flag.lock().unwrap() = "off".into();
+        } else {
+            *flag.lock().unwrap() = "off".into();
+            let result = service.execute_script(script.clone()).await;
+            assert!(matches!(result, Err(AppError::ReadOnly(_))), "{result:?}");
+            assert_read_only_sequence(
+                &queries.lock().unwrap(),
+                &[setup.as_slice(), &["ROLLBACK"]].concat(),
+            );
+            *flag.lock().unwrap() = "on".into();
+        }
         queries.lock().unwrap().clear();
-        *flag.lock().unwrap() = "on".into();
         let retried = service.execute_script(script.clone()).await.unwrap();
         assert!(retried.statements.iter().all(|s| s.status == "success"));
-        assert_read_only_sequence(
-            &queries.lock().unwrap(),
-            &[begin, check, "SELECT 1;", "SELECT 1", "ROLLBACK"],
-        );
+        assert_read_only_sequence(&queries.lock().unwrap(), &expected);
         queries.lock().unwrap().clear();
         input.id = Some(connection.id);
         input.read_only = false;
@@ -393,7 +395,60 @@ async fn postgres_and_opengauss_fail_closed_when_read_only_cannot_be_verified() 
 }
 
 #[tokio::test]
-async fn mysql_fail_closed_when_read_only_cannot_be_verified() {
+#[ignore = "requires disposable loopback MySQL with the read-only test fixture"]
+async fn live_mysql_read_only_query_and_script_use_the_current_transaction() {
+    let (service, workspace) = service_with_workspace().await;
+    let mut input = mysql_input(&workspace, None);
+    input.port = Some(
+        std::env::var("UNFOUR_TEST_MYSQL_PORT")
+            .unwrap()
+            .parse()
+            .unwrap(),
+    );
+    input.read_only = true;
+    let connection = service.save_connection(input).await.unwrap();
+    let select = "SELECT @@session.transaction_read_only, CONNECTION_ID()";
+    let read = service
+        .execute_query(query(&workspace, &connection.id, select, None, false))
+        .await;
+    let script = service
+        .execute_script(read_script(
+            &workspace,
+            &connection.id,
+            &format!("{select}; {select}; SELECT unfour_try_write(); SELECT 1"),
+        ))
+        .await
+        .unwrap();
+    let read = read.unwrap();
+    assert_eq!(read.rows[0][0].as_deref(), Some("0"));
+    let first = &script.statements[0].result.as_ref().unwrap().rows[0];
+    assert_eq!(first[0].as_deref(), Some("0"));
+    assert_ne!(first[1], read.rows[0][1]);
+    assert_eq!(
+        first,
+        &script.statements[1].result.as_ref().unwrap().rows[0]
+    );
+    assert_eq!(script.statements[2].status, "failed");
+    assert_eq!(script.statements[3].status, "skipped");
+    let denied = service
+        .execute_query(query(
+            &workspace,
+            &connection.id,
+            "SELECT unfour_try_write()",
+            None,
+            false,
+        ))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&denied, AppError::Database(sqlx::Error::Database(e))
+        if e.code().as_deref() == Some("25006")),
+        "{denied:?}"
+    );
+}
+
+#[tokio::test]
+async fn mysql_accepts_a_writable_session_default_but_requires_read_only_start() {
     // Loopback protocol fixture. Not a MySQL server.
     let server = super::mysql_profile_server::MysqlProfileServer::start().await;
     let (service, workspace_id) = service_with_workspace().await;
@@ -401,38 +456,14 @@ async fn mysql_fail_closed_when_read_only_cannot_be_verified() {
     input.port = Some(server.port);
     let connection = service.save_connection(input).await.expect("save");
 
-    *server.transaction_read_only.lock().unwrap() = "on".into();
     service
         .execute_query(query(&workspace_id, &connection.id, "SELECT 1", None, true))
         .await
-        .expect("verified fixture constraint");
+        .expect("native read-only transaction");
     assert_read_only_sequence(
         &server.queries.lock().unwrap(),
-        &[
-            "START TRANSACTION READ ONLY",
-            "SELECT @@transaction_read_only",
-            "SELECT 1",
-            "ROLLBACK",
-        ],
+        &["START TRANSACTION READ ONLY", "SELECT 1", "ROLLBACK"],
     );
-
-    server.queries.lock().unwrap().clear();
-    *server.transaction_read_only.lock().unwrap() = "off".into();
-    let denied = service
-        .execute_query(query(
-            &workspace_id,
-            &connection.id,
-            "SELECT nextval('users_id_seq')",
-            None,
-            true,
-        ))
-        .await;
-    assert!(matches!(denied, Err(AppError::ReadOnly(_))), "{denied:?}");
-    let queries = server.queries.lock().unwrap().clone();
-    assert!(queries
-        .iter()
-        .all(|sql| !sql.to_lowercase().contains("nextval")));
-
     server.queries.lock().unwrap().clear();
     *server.transaction_read_only.lock().unwrap() = "reject".into();
     let rejected = service
