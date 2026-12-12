@@ -62,7 +62,10 @@ and the preserved [RC checklist](../archive/releases/v0.12.0-rc-checklist.md).
 `secretInputNames` identifies sensitive top-level inputs with custom names.
 An absent/null environment means workspace variables only, never the UI's
 active environment. Required input names are declared in the definition.
-Environment variables in a saved API resource resolve when the Run prepares.
+Run preparation reads workspace variables and the selected environment in one
+SQLite snapshot. API templates and opt-in SSH defaults use those values for the
+entire run, including probes. Editing variables affects the next run. The
+snapshot stays in memory and is never added to the persisted resource plan.
 
 Inputs are lightweight definitions: `name`, `type` (`string`, `number`,
 `boolean`, `json`), `required`, optional `default`, `secret`, and optional
@@ -124,6 +127,10 @@ work, not a claim of transactional isolation across services.
 HTTP status >= 400 produces a typed HTTP status error. Actions and legacy Poll
 fail immediately. Wait Until applies its probe error policy. Failed HTTP attempts
 can retain bounded, redacted response diagnostics as described below.
+Each completed HTTP response also records an `api.send_request` activity with
+the method, status, run ID and step ID, targeting its history ID when available.
+An activity write failure adds `ACTIVITY_RECORD_FAILED` to the response warnings
+and preserves the HTTP outcome.
 Saved API scripts and multipart requests are rejected rather
 than silently ignored. SSH logs are capped at 64 KiB; they are not a separate
 typed stdout/stderr/exit-code tree.
@@ -155,6 +162,11 @@ URL, headers, query, body and auth resolve against the selected Flow environment
 then auth is materialized and the request is sent. Save and run preflight share
 patch structure, empty-key and replacement/patch conflict validation; dynamic
 references are revalidated after resolution. Removing a patch restores inheritance.
+Before any side effect, the CommandBus checks statically known variable tokens
+on the effective request after replacements and patches. A missing token makes
+the run `validationFailed`. Tokens built by Flow expressions are deferred to
+execution. A runtime-generated patch key can replace any row, so that group is
+also deferred. The actual request is resolved again against the same snapshot.
 The body remains a string using the saved body kind; JSON formatting is
 explicit, and form bodies retain URL-encoded text. Interpolation stays literal
 and does not add URL/SQL/shell escaping. Multipart remains unsupported in V1.
@@ -221,6 +233,8 @@ The UI emphasizes Check every and Timeout, with the cap under Advanced.
 Step history stores `startedAt`, `nextCheckAt`, attempts, and final `output`.
 The inspector derives live elapsed time from the step start and shows the
 latest result/error and next check. Finalization clears `nextCheckAt`.
+Wait Until journals each attempt before dispatch, then writes its result and
+the next check time together. Terminal results are journaled before returning.
 
 ```json
 {
@@ -301,7 +315,12 @@ credential references remain references. Historical definitions are redacted
 snapshots, not credential backups or automatically replayable payloads.
 Arbitrary secrets embedded under innocuous names cannot be inferred reliably;
 use `secretInputNames` and existing credential storage. Underlying capabilities
-retain their own history/redaction policies.
+retain their own history/redaction policies. Flow passes the original private
+input values, including nested leaves, to the HTTP history scrubber. This covers
+custom header names and echoed response bodies without changing the request on
+the wire. Older history rows cannot reliably recover the original secret labels
+and are not rewritten. Clear affected local API history and rotate credentials
+if an older run may have exposed them.
 
 ## Data compatibility and UI context
 
@@ -325,8 +344,10 @@ run `running`, `succeeded`, `failed`, `timedOut`, `cancelled`, `interrupted`,
 The frontend uses the corresponding string unions.
 
 Flow selection, New Flow, accepted discard, and workspace changes reset run
-inputs to that definition's defaults and reset manual secret names. Each time
-the desktop Run dialog opens, it snapshots the Workspace's active variable
+inputs to that definition's defaults and reset manual secret names. Editing an
+input's name, type, secret flag or default, or removing it, clears its previous
+run value and manual flag. Unrelated JSON extension keys and prefills survive.
+Each time the desktop Run dialog opens, it snapshots the Workspace's active variable
 environment, or workspace-only if none is active. Without cached environment
 data, default initialization stays pending through query failures until the
 first successful query/retry while the current dialog is open. It may fill the

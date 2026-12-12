@@ -96,6 +96,9 @@ fn finished_run(registry: &ToolRegistry, run_id: &str) -> Value {
     }
 }
 
+#[path = "flow_api.rs"]
+mod flow_api;
+
 #[test]
 fn flow_mcp_run_reports_success_failure_and_timeout_from_shared_engine() {
     let (adapter, registry, ws) = setup();

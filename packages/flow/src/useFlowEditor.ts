@@ -3,8 +3,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import { deleteFlow, getFlow, saveFlow, type FlowDefinition, type FlowInputDefinition, type FlowStep, type WorkspaceEnvironment } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { START, END, removalImpact, removeCanvasStep } from "./canvasGraph";
-import { inputDefaults, normalizeInputs } from "./model";
+import { normalizeInputs } from "./model";
 import type { FlowWorkspaceData } from "./useFlowWorkspaceData";
+
+// A cancelled dialog can leave private values behind. Drop changed bindings
+// while retaining unrelated JSON extension keys and runtime prefills.
+function changedInputNames(before: FlowInputDefinition[], after: FlowInputDefinition[]) {
+  const previous = new Map(before.map((field) => [field.name, field]));
+  const changed = new Set(previous.keys());
+  for (const field of after) {
+    const old = previous.get(field.name);
+    if (old && old.type === field.type && old.secret === field.secret && old.default === field.default) {
+      changed.delete(field.name);
+    } else {
+      changed.add(field.name);
+    }
+  }
+  return changed;
+}
 
 export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flows"], environments: FlowWorkspaceData["environments"]) {
   const { t } = useI18n();
@@ -46,7 +62,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     setSelectedNode(START);
     setRemovingNode(null);
     setDirty(!flow.id);
-    setInputs(inputDefaults(normalized.inputs));
+    setInputs({});
     setSecretInputNames("");
     setRunEnvironment({ id: "", pending: false });
     setInvalid({});
@@ -138,10 +154,13 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   }
   function changeInputDefinitions(definitions: FlowInputDefinition[]) {
     if (!draft) return;
-    const validRunKeys = new Set(definitions.filter((field) => draft.inputs.some((previous) =>
-      previous.name === field.name && previous.type === field.type && previous.secret === field.secret)).map((field) => "run:" + field.name));
-    setInvalid((state) => Object.fromEntries(Object.entries(state).filter(([key]) =>
-      !key.startsWith("run:") || key === "run:json" || validRunKeys.has(key))));
+    const reset = changedInputNames(draft.inputs, definitions);
+    if (reset.size) {
+      setInputs((values) => Object.fromEntries(Object.entries(values).filter(([name]) => !reset.has(name))));
+      setSecretInputNames((names) => names.split(",").filter((name) => !reset.has(name.trim())).join(","));
+      setInvalid((state) => Object.fromEntries(Object.entries(state).filter(([key]) =>
+        !key.startsWith("run:") || !reset.has(key.slice(4)))));
+    }
     update({ ...draft, inputs: definitions });
   }
   function schemaValidity(key: string, valid: boolean) {

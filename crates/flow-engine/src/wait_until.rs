@@ -69,50 +69,60 @@ impl FlowService {
                 .await?;
             let attempts = run.steps[index].attempts.len();
             run.steps[index].duration_ms = started.elapsed().as_millis() as u64;
-            match outcome {
-                Ok(output) => {
-                    // Only fresh successful results can satisfy either predicate.
-                    let mut probe_context = context.clone();
-                    probe_context["probe"] = output.clone();
-                    if let Some(test) = failure_when {
-                        if predicate(test, &probe_context)? {
-                            return Err(invalid("FLOW_FAILURE_CONDITION"));
+            // Never return a predicate or probe error before the completed
+            // attempt is durable. Only continuing checks have a next deadline.
+            let decision = (|| -> AppResult<Option<Value>> {
+                match outcome {
+                    Ok(output) => {
+                        // Only fresh successful results can satisfy either predicate.
+                        let mut probe_context = context.clone();
+                        probe_context["probe"] = output.clone();
+                        if let Some(test) = failure_when {
+                            if predicate(test, &probe_context)? {
+                                return Err(invalid("FLOW_FAILURE_CONDITION"));
+                            }
+                        }
+                        if predicate(success_when, &probe_context)? {
+                            return Ok(Some(output));
                         }
                     }
-                    if predicate(success_when, &probe_context)? {
-                        return Ok((
-                            json!({"result":output,"attempts":attempts,"elapsedMs":started.elapsed().as_millis() as u64}),
-                            None,
-                        ));
+                    Err(error) => {
+                        let code = error_code(&error);
+                        // A finished probe keeps its own outcome. Cancellation only
+                        // stops another check; it does not rewrite a confirmed result.
+                        if code == "FLOW_CANCELLED" || code == "FLOW_OUTCOME_UNCERTAIN" {
+                            return Err(error);
+                        }
+                        if *probe_error_policy != FlowProbeErrorPolicy::RetryTransientErrors
+                            || !transient(&error)
+                        {
+                            return Err(error);
+                        }
+                        if cancel.is_cancelled() {
+                            return Err(invalid("FLOW_CANCELLED"));
+                        }
                     }
                 }
-                Err(error) => {
-                    let code = error_code(&error);
-                    // A finished probe keeps its own outcome. Cancellation only
-                    // stops another check; it does not rewrite a confirmed result.
-                    if code == "FLOW_CANCELLED" || code == "FLOW_OUTCOME_UNCERTAIN" {
-                        return Err(error);
-                    }
-                    if *probe_error_policy != FlowProbeErrorPolicy::RetryTransientErrors
-                        || !transient(&error)
-                    {
-                        return Err(error);
-                    }
-                    if cancel.is_cancelled() {
-                        return Err(invalid("FLOW_CANCELLED"));
-                    }
+                if max_attempts.is_some_and(|limit| attempts >= limit as usize) {
+                    return Err(invalid("FLOW_MAX_ATTEMPTS"));
                 }
+                Ok(None)
+            })();
+            if matches!(decision, Ok(None)) {
+                run.steps[index].next_check_at = Some(
+                    (chrono::Utc::now() + chrono::Duration::milliseconds(*interval_ms as i64))
+                        .to_rfc3339(),
+                );
             }
-            if max_attempts.is_some_and(|limit| attempts >= limit as usize) {
-                return Err(invalid("FLOW_MAX_ATTEMPTS"));
-            }
-            run.steps[index].next_check_at = Some(
-                (chrono::Utc::now() + chrono::Duration::milliseconds(*interval_ms as i64))
-                    .to_rfc3339(),
-            );
             self.persist_run(run)
                 .await
                 .map_err(crate::runner::history_write_error)?;
+            if let Some(output) = decision? {
+                return Ok((
+                    json!({"result":output,"attempts":attempts,"elapsedMs":started.elapsed().as_millis() as u64}),
+                    None,
+                ));
+            }
             tokio::select! {
                 biased;
                 _ = tokio::time::sleep(Duration::from_millis(*interval_ms)) => {}

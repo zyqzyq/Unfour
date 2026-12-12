@@ -5,6 +5,7 @@ mod redis_history;
 mod reference_graph;
 mod runner;
 mod storage;
+pub use storage::input_secret_values;
 mod validation;
 pub use validation::validate as validate_definition;
 mod wait_until;
@@ -21,14 +22,21 @@ use unfour_local_storage::LocalDb;
 
 pub type FlowFuture<'a, T> = Pin<Box<dyn Future<Output = AppResult<T>> + Send + 'a>>;
 
-/// Transient capability provenance used only when serializing this run.
+/// Transient provenance for run history and capability-owned records.
 /// Never serialized. Clones share provenance within a run; each invocation
 /// allocates a fresh context even when started through a cloned service.
 #[derive(Clone, Default)]
 pub struct FlowPersistenceContext {
     secrets: Arc<Mutex<Vec<String>>>,
+    run_step: Option<(String, String)>,
 }
 impl FlowPersistenceContext {
+    pub fn run_step(&self) -> Option<(&str, &str)> {
+        self.run_step
+            .as_ref()
+            .map(|(run, step)| (run.as_str(), step.as_str()))
+    }
+
     pub fn extend(&self, values: impl IntoIterator<Item = String>) {
         let mut secrets = self.secrets.lock().expect("persistence secrets lock");
         for value in values {

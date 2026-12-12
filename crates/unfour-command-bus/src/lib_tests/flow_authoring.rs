@@ -3,7 +3,7 @@ use unfour_flow_engine::FlowExecutor;
 
 use super::*;
 use crate::flow_authoring::*;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 #[test]
@@ -109,20 +109,35 @@ async fn flow_ssh_defaults_follow_explicit_environment_only_and_are_opt_in() {
     let mut action: FlowAction = serde_json::from_value(json!({"capability":"ssh","resourceId":"task","connectionId":"fixed","arguments":{"inputs":{},"workspaceDefaults":true}})).unwrap();
     let mut input: FlowRunInput = serde_json::from_value(json!({"workspaceId":workspace,"flowId":"flow","inputs":{},"environmentId":null,"initiator":"human","confirmEffects":true})).unwrap();
     assert_eq!(
-        bus.flow_ssh_defaults(&action, &input).await.unwrap()["version"],
+        bus.flow_executor(&input)
+            .await
+            .unwrap()
+            .flow_ssh_defaults(&action)["version"],
         "workspace"
     );
     input.environment_id = Some(env.id);
+    let selected = bus.flow_executor(&input).await.unwrap();
+    bus.workspace_environment_update(
+        workspace.clone(),
+        input.environment_id.clone().unwrap(),
+        "selected".into(),
+        vec![variable("version", "updated")],
+    )
+    .await
+    .unwrap();
     assert_eq!(
-        bus.flow_ssh_defaults(&action, &input).await.unwrap()["version"],
+        selected.flow_ssh_defaults(&action)["version"],
         "environment"
     );
+    assert_eq!(
+        bus.flow_executor(&input)
+            .await
+            .unwrap()
+            .flow_ssh_defaults(&action)["version"],
+        "updated"
+    );
     action.arguments = json!({"inputs":{}});
-    assert!(bus
-        .flow_ssh_defaults(&action, &input)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(selected.flow_ssh_defaults(&action).is_empty());
 }
 
 #[tokio::test]
@@ -178,16 +193,17 @@ async fn flow_ssh_missing_inputs_fail_before_ssh_execution_and_connection_is_exp
     })).unwrap()).await.unwrap();
     let mut action: FlowAction = serde_json::from_value(json!({"capability":"ssh","resourceId":detail.task.id,"connectionId":connection.id,"arguments":{"inputs":{}}})).unwrap();
     let input = super::flow::request(&workspace, "unused");
-    let error = bus
+    let executor = bus.flow_executor(&input).await.unwrap();
+    let error = executor
         .prepare(&action, &input, false)
         .await
         .unwrap_err()
         .to_string();
     assert!(error.contains("FLOW_SSH_INPUT_REQUIRED"));
     action.arguments = json!({"inputs":{"VERSION":"v1"}});
-    bus.prepare(&action, &input, false).await.unwrap();
+    executor.prepare(&action, &input, false).await.unwrap();
     action.connection_id = None;
-    assert!(bus.prepare(&action, &input, false).await.is_err());
+    assert!(executor.prepare(&action, &input, false).await.is_err());
 }
 
 #[test]
@@ -404,7 +420,8 @@ async fn flow_failure_diagnostics_redact_before_size_limits() {
     let mut input = super::flow::request(&workspace, "unused");
     input.inputs = json!({"private":"hidden-value"});
     input.secret_input_names = vec!["private".into()];
-    let result = bus.flow_diagnostics(json!({"body":format!("{}hidden-value", "中".repeat(11000)),"headers":[{"key":"Set-Cookie","value":"private-cookie"}],"log":"version=v1 hidden-value","errorMessage":"failed hidden-value"}),&input).await.unwrap();
+    let executor = bus.flow_executor(&input).await.unwrap();
+    let result = executor.flow_diagnostics(json!({"body":format!("{}hidden-value", "中".repeat(11000)),"headers":[{"key":"Set-Cookie","value":"private-cookie"}],"log":"version=v1 hidden-value","errorMessage":"failed hidden-value"}),&input).unwrap();
     let encoded = result.to_string();
     assert!(!encoded.contains("hidden-value"));
     assert!(!encoded.contains("private-cookie"));
@@ -478,6 +495,21 @@ async fn flow_http_failure_keeps_safe_bounded_diagnostics_and_stops() {
     );
     let output = result.steps[0].output.as_ref().unwrap();
     assert_eq!(output["status"], 422);
+    let history_id = output["historyId"].as_str().unwrap();
+    let detail = bus
+        .api_history_detail(workspace.clone(), history_id.to_owned())
+        .await
+        .unwrap();
+    assert!(!serde_json::to_string(&detail)
+        .unwrap()
+        .contains("flow-private"));
+    let activity: String = sqlx::query_scalar(
+        "SELECT details_json FROM activity_events WHERE workspace_id=? AND target=? AND action='api.send_request'"
+    ).bind(&workspace).bind(history_id).fetch_one(bus.db.pool()).await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&activity).unwrap()["status"],
+        422
+    );
     assert_eq!(output["diagnosticsTruncated"], true);
     assert!(output["body"]
         .as_str()
@@ -540,18 +572,16 @@ async fn flow_ssh_secret_metadata_respects_selected_environment_and_explicit_inp
         ("ALIAS".into(), "prefix-private-value".into()),
         ("TOKEN".into(), "sensitive-name-value".into()),
     ]);
+    let executor = bus.flow_executor(&input).await.unwrap();
     assert_eq!(
-        bus.flow_ssh_secret_names(&action, &input, &inputs)
-            .await
-            .unwrap(),
+        executor.flow_ssh_secret_names(&action, &input, &inputs),
         vec!["ALIAS", "TOKEN"]
     );
-    let details = bus
+    let details = executor
         .flow_diagnostics(
             json!({"body":"\u{0001}".repeat(100000),"log":"\u{0001}".repeat(100000)}),
             &input,
         )
-        .await
         .unwrap();
     assert!(serde_json::to_vec(&details).unwrap().len() < 262144);
     assert_eq!(details["logTruncated"], true);
@@ -604,14 +634,12 @@ async fn ssh_unresolved_sensitive_output_provenance() {
         ("DEPLOY_TOKEN".into(), "hidden-three".into()),
         ("DB_PASSWORD".into(), "hidden-four".into()),
     ]);
+    let input = super::flow::request(&workspace, "unused");
     assert_eq!(
-        bus.flow_ssh_secret_names(
-            &action,
-            &super::flow::request(&workspace, "unused"),
-            &inputs
-        )
-        .await
-        .unwrap(),
+        bus.flow_executor(&input)
+            .await
+            .unwrap()
+            .flow_ssh_secret_names(&action, &input, &inputs),
         vec!["ALIAS", "DB_PASSWORD", "DEPLOY", "DEPLOY_TOKEN"]
     );
 }

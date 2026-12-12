@@ -1,4 +1,4 @@
-use crate::CommandBus;
+use crate::flow_commands::FlowRunExecutor;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use unfour_core::{models::*, AppResult};
@@ -201,23 +201,15 @@ pub(super) fn validate_sql_argument(arguments: &Value, driver: &str) -> AppResul
     unfour_database_engine::DatabaseService::validate_single_statement(&template, driver)
 }
 
-impl CommandBus {
-    pub(super) async fn flow_ssh_defaults(
-        &self,
-        action: &FlowAction,
-        input: &FlowRunInput,
-    ) -> AppResult<BTreeMap<String, String>> {
-        let mut defaults = BTreeMap::new();
+impl FlowRunExecutor {
+    pub(super) fn flow_ssh_defaults(&self, action: &FlowAction) -> BTreeMap<String, String> {
         if action.arguments.get("workspaceDefaults") != Some(&json!(true)) {
-            return Ok(defaults);
+            return BTreeMap::new();
         }
-        defaults.extend(
-            self.flow_variables(input)
-                .await?
-                .into_iter()
-                .map(|(key, (value, _))| (key, value)),
-        );
-        Ok(defaults)
+        self.ssh_variables
+            .iter()
+            .map(|(key, (value, _))| (key.clone(), value.clone()))
+            .collect()
     }
 }
 
@@ -257,52 +249,15 @@ pub(super) fn ssh_inputs(
     Ok(result)
 }
 
-impl CommandBus {
-    async fn flow_variables(
-        &self,
-        input: &FlowRunInput,
-    ) -> AppResult<BTreeMap<String, (String, bool)>> {
-        let mut values = BTreeMap::new();
-        for v in self
-            .workspace
-            .list_variables(input.workspace_id.clone())
-            .await?
-        {
-            if v.is_enabled && v.deleted_at.is_none() {
-                values.insert(v.key.trim().to_lowercase(), (v.value, v.is_secret));
-            }
-        }
-        if let Some(id) = &input.environment_id {
-            let env = self
-                .workspace
-                .list_environments(input.workspace_id.clone())
-                .await?
-                .into_iter()
-                .find(|env| &env.id == id)
-                .ok_or_else(|| invalid("FLOW_RESOURCE_MISSING"))?;
-            for v in env.variables {
-                if v.is_enabled && v.deleted_at.is_none() {
-                    values.insert(v.key.trim().to_lowercase(), (v.value, v.is_secret));
-                }
-            }
-        }
-        Ok(values)
-    }
-
-    pub(super) async fn flow_ssh_secret_names(
+impl FlowRunExecutor {
+    pub(super) fn flow_ssh_secret_names(
         &self,
         action: &FlowAction,
         input: &FlowRunInput,
         inputs: &BTreeMap<String, String>,
-    ) -> AppResult<Vec<String>> {
-        let variables = self.flow_variables(input).await?;
-        let mut secrets = Vec::new();
-        for (key, value) in input.inputs.as_object().into_iter().flatten() {
-            if input.secret_input_names.contains(key) || flow_sensitive(key) {
-                secret_leaves(value, &mut secrets);
-            }
-        }
-        Ok(inputs
+    ) -> Vec<String> {
+        let secrets = unfour_flow_engine::input_secret_values(input);
+        inputs
             .iter()
             .filter(|(name, value)| {
                 flow_sensitive(name)
@@ -321,7 +276,8 @@ impl CommandBus {
                             .get("inputs")
                             .and_then(|v| v.get(name.as_str()))
                             .is_none()
-                        && variables
+                        && self
+                            .ssh_variables
                             .get(&name.to_lowercase())
                             .is_some_and(|(_, secret)| *secret))
                     || secrets
@@ -329,23 +285,18 @@ impl CommandBus {
                         .any(|secret| !secret.is_empty() && value.contains(secret))
             })
             .map(|(name, _)| name.clone())
-            .collect())
+            .collect()
     }
 
-    pub(super) async fn flow_diagnostics(
+    pub(super) fn flow_diagnostics(
         &self,
         mut details: Value,
         input: &FlowRunInput,
     ) -> AppResult<Value> {
-        let mut secrets = Vec::new();
-        for (key, (value, secret)) in self.flow_variables(input).await? {
-            if secret || flow_sensitive(&key) {
-                secrets.push(value);
-            }
-        }
-        for (key, value) in input.inputs.as_object().into_iter().flatten() {
-            if input.secret_input_names.contains(key) || flow_sensitive(key) {
-                secret_leaves(value, &mut secrets);
+        let mut secrets = unfour_flow_engine::input_secret_values(input);
+        for (key, (value, secret)) in &self.ssh_variables {
+            if *secret || flow_sensitive(key) {
+                secrets.push(value.clone());
             }
         }
         // Redact before truncation so a boundary never exposes a partial secret.
@@ -384,14 +335,6 @@ impl CommandBus {
     }
 }
 
-fn secret_leaves(value: &Value, secrets: &mut Vec<String>) {
-    match value {
-        Value::Object(values) => values.values().for_each(|v| secret_leaves(v, secrets)),
-        Value::Array(values) => values.iter().for_each(|v| secret_leaves(v, secrets)),
-        Value::Null => {}
-        _ => secrets.push(text_value(value)),
-    }
-}
 pub(super) fn scrub_diagnostics(value: &mut Value, secrets: &[String]) {
     match value {
         Value::Object(values) => values

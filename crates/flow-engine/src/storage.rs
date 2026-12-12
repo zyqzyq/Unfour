@@ -159,6 +159,20 @@ fn decode_run(row: &str) -> AppResult<FlowRun> {
     }
     Ok(run)
 }
+/// Input provenance for capability-owned histories as well as the Flow journal.
+/// The runner merges definition and caller-supplied secret names before prepare.
+pub fn input_secret_values(input: &FlowRunInput) -> Vec<String> {
+    let mut secrets = Vec::new();
+    collect_secrets(&input.inputs, &mut secrets);
+    for name in &input.secret_input_names {
+        if let Some(value) = input.inputs.get(name) {
+            collect_secret_leaves(value, &mut secrets);
+        }
+    }
+    secrets.retain(|value| !value.is_empty());
+    secrets
+}
+
 fn safe_run(run: &FlowRun, persistence_secrets: &[String]) -> AppResult<String> {
     let mut value: Value = serde_json::to_value(run)?;
     let private_redis_inputs = crate::redis_history::protect_history(run, &mut value);
@@ -178,12 +192,12 @@ fn safe_run(run: &FlowRun, persistence_secrets: &[String]) -> AppResult<String> 
         }
     }
     // Schema flags such as inputs[].secret are metadata, not runtime secrets.
-    for key in ["context", "resources", "steps"] {
+    secrets.extend(input_secret_values(&run.context));
+    for key in ["resources", "steps"] {
         collect_secrets(&value[key], &mut secrets);
     }
     for key in &run.context.secret_input_names {
-        if let Some(secret) = run.context.inputs.get(key) {
-            collect_secret_leaves(secret, &mut secrets);
+        if run.context.inputs.get(key).is_some() {
             value["context"]["inputs"][key] = Value::String("<redacted>".into());
         }
     }

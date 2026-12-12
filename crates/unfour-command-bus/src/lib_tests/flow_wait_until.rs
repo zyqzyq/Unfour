@@ -63,6 +63,96 @@ async fn execute(replies: Vec<AppResult<Value>>, step: Value) -> (FlowRun, Arc<P
 }
 
 #[tokio::test]
+async fn flow_wait_until_journals_each_intent_and_combines_results_with_progress() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let service = FlowService::new(bus.db.clone());
+    let flow = service
+        .save(definition(
+            &workspace,
+            json!([wait_step("failImmediately")]),
+        ))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE probe_writes(attempt INTEGER, completed BOOLEAN, waiting BOOLEAN)")
+        .execute(bus.db.pool())
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER record_probe AFTER UPDATE OF run_json ON flow_runs
+         WHEN NEW.status = 'running' AND json_array_length(NEW.run_json, '$.steps[0].attempts') > 0
+         BEGIN INSERT INTO probe_writes VALUES (
+           json_array_length(NEW.run_json, '$.steps[0].attempts'),
+           json_extract(NEW.run_json, '$.steps[0].attempts[#-1].output') IS NOT NULL,
+           json_extract(NEW.run_json, '$.steps[0].nextCheckAt') IS NOT NULL
+         ); END",
+    )
+    .execute(bus.db.pool())
+    .await
+    .unwrap();
+    let driver = Arc::new(ProbeDriver {
+        replies: Mutex::new(VecDeque::new()),
+        calls: Mutex::new(vec![]),
+    });
+    let run = service
+        .run(request(&workspace, &flow.id), driver)
+        .await
+        .unwrap();
+    let result = finished(&bus, &run).await;
+    assert_eq!(result.error.as_deref(), Some("FLOW_MAX_ATTEMPTS"));
+    let writes: Vec<(i64, bool, bool)> =
+        sqlx::query_as("SELECT attempt, completed, waiting FROM probe_writes ORDER BY rowid")
+            .fetch_all(bus.db.pool())
+            .await
+            .unwrap();
+    let expected: Vec<_> = (1..=5)
+        .flat_map(|n| [(n, false, false), (n, true, n < 5)])
+        .collect();
+    assert_eq!(writes, expected);
+}
+
+#[tokio::test]
+async fn flow_wait_until_progress_write_failure_keeps_the_result_and_prevents_retry() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let service = FlowService::new(bus.db.clone());
+    let flow = service
+        .save(definition(
+            &workspace,
+            json!([wait_step("retryTransientErrors")]),
+        ))
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER fail_probe_progress BEFORE UPDATE OF run_json ON flow_runs
+         WHEN json_extract(NEW.run_json, '$.steps[0].nextCheckAt') IS NOT NULL
+         BEGIN SELECT RAISE(FAIL, 'progress unavailable'); END",
+    )
+    .execute(bus.db.pool())
+    .await
+    .unwrap();
+    let driver = Arc::new(ProbeDriver {
+        replies: Mutex::new(VecDeque::from([Err(AppError::ApiTimeout(
+            "timeout".into(),
+        ))])),
+        calls: Mutex::new(vec![]),
+    });
+    let run = service
+        .run(request(&workspace, &flow.id), driver.clone())
+        .await
+        .unwrap();
+    let result = finished(&bus, &run).await;
+    assert_eq!(result.status, FlowRunStatus::Interrupted);
+    assert_eq!(result.error.as_deref(), Some("FLOW_HISTORY_WRITE_FAILED"));
+    assert_eq!(
+        result.steps[0].attempts[0].error.as_deref(),
+        Some("API_TIMEOUT")
+    );
+    assert!(result.steps[0].next_check_at.is_none());
+    assert_eq!(driver.calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn flow_wait_until_retries_transient_and_exposes_latest_result_summary() {
     let (run, driver) = execute(
         vec![

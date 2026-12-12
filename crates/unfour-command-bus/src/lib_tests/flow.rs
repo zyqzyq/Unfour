@@ -10,6 +10,8 @@ use unfour_flow_engine::{FlowExecutor, FlowFuture, FlowService};
 #[cfg(feature = "ssh-native")]
 #[path = "activity_native.rs"]
 mod activity_native;
+#[path = "flow_api_context.rs"]
+mod api_context;
 #[path = "flow_history.rs"]
 mod history;
 #[cfg(feature = "ssh-native")]

@@ -33,23 +33,38 @@ impl CommandBus {
                 None,
             )
             .await?;
+        self.record_api_send_activity(&input.workspace_id, &mut response, None)
+            .await;
+        Ok(response)
+    }
+
+    pub(crate) async fn record_api_send_activity(
+        &self,
+        workspace_id: &str,
+        response: &mut ApiResponse,
+        flow_run_step: Option<(&str, &str)>,
+    ) {
+        let mut details = serde_json::json!({
+            "method": response.request_snapshot.as_ref().map(|snapshot| &snapshot.method),
+            "status": response.status
+        });
+        if let Some((run, step)) = flow_run_step {
+            details["flowRunId"] = serde_json::json!(run);
+            details["flowStepId"] = serde_json::json!(step);
+        }
         let activity_warnings = self
             .record_completion_activity(
                 CommandActivity {
-                    workspace_id: Some(input.workspace_id.clone()),
+                    workspace_id: Some(workspace_id.to_owned()),
                     action: "api.send_request",
                     target: (!response.history_id.is_empty()).then(|| response.history_id.clone()),
-                    details: serde_json::json!({
-                        "method": response.request_snapshot.as_ref().map(|snapshot| &snapshot.method),
-                        "status": response.status
-                    }),
+                    details,
                 },
                 "api",
                 "send_request",
             )
             .await;
         response.warnings.extend(activity_warnings);
-        Ok(response)
     }
 
     pub async fn execute_saved_api_request(

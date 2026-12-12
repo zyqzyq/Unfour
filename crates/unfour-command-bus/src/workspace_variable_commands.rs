@@ -646,7 +646,7 @@ impl CommandBus {
 
     pub(crate) async fn resolve_api_request_input_for_environment(
         &self,
-        mut input: ApiRequestInput,
+        input: ApiRequestInput,
         environment_id: Option<&str>,
     ) -> AppResult<(ApiRequestInput, Vec<String>)> {
         let resolver = self
@@ -657,6 +657,14 @@ impl CommandBus {
                 &input.temporary_variables,
             )
             .await?;
+        self.resolve_api_request_with_resolver(input, &resolver)
+    }
+
+    pub(crate) fn resolve_api_request_with_resolver(
+        &self,
+        mut input: ApiRequestInput,
+        resolver: &unfour_workspace_engine::workspace::WorkspaceVariableResolver,
+    ) -> AppResult<(ApiRequestInput, Vec<String>)> {
         input.url = resolver.resolve(&input.url)?;
         input.auth_json = input
             .auth_json

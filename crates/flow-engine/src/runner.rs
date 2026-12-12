@@ -344,7 +344,10 @@ impl FlowService {
                 &run.resources[&run.steps[index].step_id],
                 &run.context,
                 cancel,
-                &self.persistence,
+                &crate::FlowPersistenceContext {
+                    run_step: Some((run.id.clone(), run.steps[index].step_id.clone())),
+                    ..self.persistence.clone()
+                },
             )
             .await;
         let record = &mut run.steps[index].attempts[attempt_index];
@@ -383,6 +386,11 @@ impl FlowService {
             if !input_omitted && serde_json::to_vec(&run.steps)?.len() > HISTORY_LIMIT_BYTES {
                 self.omit_attempt_input(&mut run.steps[index].attempts[attempt_index]);
             }
+        }
+        // WaitUntil computes its decision synchronously and journals this
+        // completed probe together with the next-check time, even on errors.
+        if matches!(run.definition.steps[index].node, FlowNode::WaitUntil { .. }) {
+            return Ok(output);
         }
         if let Err(error) = self.persist_run(run).await {
             // An executor failure (especially an uncertain remote outcome)

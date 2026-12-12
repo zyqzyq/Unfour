@@ -87,11 +87,18 @@ async fn api_routes_are_workspace_scoped_and_saved_atomically() {
         connection_id: None,
         arguments: serde_json::json!({}),
     };
-    let workspace_only = bus.prepare(&action, &run, false).await.unwrap();
+    let workspace_only = bus
+        .flow_executor(&run)
+        .await
+        .unwrap()
+        .prepare(&action, &run, false)
+        .await
+        .unwrap();
     assert_eq!(workspace_only["resource"]["networkRoute"]["mode"], "direct");
     assert!(workspace_only["resource"]["routeEnvironmentId"].is_null());
     run.environment_id = Some(env.id.clone());
-    let plan = bus.prepare(&action, &run, false).await.unwrap();
+    let executor = bus.flow_executor(&run).await.unwrap();
+    let plan = executor.prepare(&action, &run, false).await.unwrap();
     assert_eq!(plan["resource"]["sshRevision"], ssh.revision);
     assert_eq!(plan["resource"]["routeEnvironmentId"], env.id);
     assert_eq!(
@@ -104,7 +111,7 @@ async fn api_routes_are_workspace_scoped_and_saved_atomically() {
     bus.set_api_environment_route(&ws, &env.id, edit(routed.clone(), ApiRoute::Direct))
         .await
         .unwrap();
-    let error = bus
+    let error = executor
         .execute(
             &action,
             &plan,

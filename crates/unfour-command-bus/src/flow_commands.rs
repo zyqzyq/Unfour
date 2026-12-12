@@ -1,14 +1,22 @@
-use crate::flow_authoring::{
-    apply_api_arguments, ssh_inputs, validate_api_arguments, validate_sql_argument,
-};
+use crate::flow_authoring::{ssh_inputs, validate_api_arguments, validate_sql_argument};
 use crate::CommandBus;
 use serde_json::{json, Value};
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, future::Future, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 use unfour_core::{models::*, AppResult};
 use unfour_flow_engine::{expression::invalid, FlowExecutor, FlowFuture, FlowService};
+use unfour_workspace_engine::workspace::WorkspaceVariableResolver;
 
+mod api;
 mod redis;
+
+/// A fresh executor owns one immutable, in-memory variable snapshot per run.
+/// API resolution is case sensitive. SSH defaults use normalized names.
+pub(crate) struct FlowRunExecutor {
+    bus: CommandBus,
+    resolver: WorkspaceVariableResolver,
+    pub(super) ssh_variables: BTreeMap<String, (String, bool)>,
+}
 
 impl CommandBus {
     fn flow_service(&self) -> FlowService {
@@ -129,12 +137,32 @@ impl CommandBus {
         input: FlowRunInput,
         expected_revision: Option<i64>,
     ) -> AppResult<FlowRun> {
-        self.workspace
-            .resolve_variables(&input.workspace_id, input.environment_id.as_deref(), "")
-            .await?;
+        let executor = self.flow_executor(&input).await?;
         self.flow_service()
-            .run_at_revision(input, Arc::new(self.clone()), expected_revision)
+            .run_at_revision(input, Arc::new(executor), expected_revision)
             .await
+    }
+
+    pub(crate) async fn flow_executor(&self, input: &FlowRunInput) -> AppResult<FlowRunExecutor> {
+        let snapshot = self
+            .workspace
+            .variable_snapshot(&input.workspace_id, input.environment_id.as_deref())
+            .await?;
+        let resolver = snapshot.resolver(true);
+        let mut ssh_variables = BTreeMap::new();
+        for v in snapshot.variables.into_iter().filter(|v| v.is_enabled) {
+            ssh_variables.insert(v.key.trim().to_lowercase(), (v.value, v.is_secret));
+        }
+        if let Some(env) = snapshot.environment {
+            for v in env.variables.into_iter().filter(|v| v.is_enabled) {
+                ssh_variables.insert(v.key.trim().to_lowercase(), (v.value, v.is_secret));
+            }
+        }
+        Ok(FlowRunExecutor {
+            bus: self.clone(),
+            resolver,
+            ssh_variables,
+        })
     }
     pub async fn get_flow_run(&self, workspace_id: String, run_id: String) -> AppResult<FlowRun> {
         self.flow_service().get_run(&workspace_id, &run_id).await
@@ -228,7 +256,7 @@ impl CommandBus {
     }
 }
 
-impl FlowExecutor for CommandBus {
+impl FlowExecutor for FlowRunExecutor {
     fn snapshot_secret_values(&self, snapshot: &Value) -> AppResult<Vec<String>> {
         match snapshot.get("request") {
             Some(request) => {
@@ -245,28 +273,17 @@ impl FlowExecutor for CommandBus {
         probe: bool,
     ) -> FlowFuture<'a, Value> {
         Box::pin(async move {
-            // Validate even flows without API actions against an explicitly supplied environment.
-            self.workspace
-                .resolve_variables(&input.workspace_id, input.environment_id.as_deref(), "")
-                .await?;
-            let resource = self.flow_resource(action, input).await?;
-            let arguments = action
-                .arguments
-                .as_object()
-                .ok_or_else(|| invalid("FLOW_ARGUMENTS_OBJECT_REQUIRED"))?;
+            let resource = self.bus.flow_resource(action, input).await?;
             let allowed: &[&str] = match action.capability {
-                FlowCapability::Api => &[
-                    "url",
-                    "body",
-                    "headers",
-                    "query",
-                    "headersPatch",
-                    "queryPatch",
-                ],
+                FlowCapability::Api => return self.prepare_api(resource, action, probe),
                 FlowCapability::Ssh => &["inputs", "workspaceDefaults"],
                 FlowCapability::Database => &["sql", "catalog", "schema", "limit"],
                 FlowCapability::Redis => &["key", "field", "equals"],
             };
+            let arguments = action
+                .arguments
+                .as_object()
+                .ok_or_else(|| invalid("FLOW_ARGUMENTS_OBJECT_REQUIRED"))?;
             if arguments.keys().any(|key| !allowed.contains(&key.as_str())) {
                 return Err(invalid("FLOW_UNKNOWN_ARGUMENT"));
             }
@@ -276,48 +293,7 @@ impl FlowExecutor for CommandBus {
                     resource["driver"].as_str().unwrap_or(""),
                 )?;
             }
-            if action.capability == FlowCapability::Api {
-                validate_api_arguments(&action.arguments, true)?;
-            }
             let mut snapshot = json!({"resource": resource, "probe": probe});
-            if action.capability == FlowCapability::Api {
-                let saved: ApiSavedRequest = serde_json::from_value(snapshot["resource"].clone())?;
-                if saved
-                    .pre_request_script
-                    .as_deref()
-                    .is_some_and(|s| !s.trim().is_empty())
-                    || saved
-                        .post_response_script
-                        .as_deref()
-                        .is_some_and(|s| !s.trim().is_empty())
-                    || saved.body_kind == MULTIPART_BODY_KIND
-                {
-                    return Err(invalid("FLOW_API_SCRIPT_OR_MULTIPART_UNSUPPORTED"));
-                }
-                if probe && !matches!(saved.method.to_uppercase().as_str(), "GET" | "HEAD") {
-                    return Err(invalid("FLOW_PROBE_REQUIRES_READ_OPERATION"));
-                }
-                let request = ApiRequestInput {
-                    workspace_id: saved.workspace_id,
-                    name: Some(saved.name),
-                    parent_folder_id: saved.parent_folder_id,
-                    collection_id: Some(saved.collection_id),
-                    auth_json: Some(saved.auth_json),
-                    method: saved.method,
-                    url: saved.url,
-                    headers: serde_json::from_str(&saved.headers_json)?,
-                    query: serde_json::from_str(&saved.query_json)?,
-                    body: saved.body,
-                    body_kind: saved.body_kind,
-                    timeout_ms: Some(60_000),
-                    pre_request_script: None,
-                    post_response_script: None,
-                    script_schema_version: 1,
-                    temporary_variables: vec![],
-                    multipart_parts: vec![],
-                };
-                snapshot["request"] = serde_json::to_value(request)?;
-            }
             if probe && action.capability == FlowCapability::Ssh {
                 return Err(invalid("FLOW_SSH_PROBE_UNSUPPORTED"));
             }
@@ -326,9 +302,9 @@ impl FlowExecutor for CommandBus {
                 let steps: Vec<SshTaskStep> =
                     serde_json::from_value(snapshot["resource"]["steps"].clone())?;
                 let names = unfour_ssh_engine::SshService::detected_task_inputs(&steps)?;
-                let defaults = self.flow_ssh_defaults(action, input).await?;
+                let defaults = self.flow_ssh_defaults(action);
                 ssh_inputs(&action.arguments, &names, &defaults, true)?;
-                for guard in self.extensions.ssh_task_execution_guards() {
+                for guard in self.bus.extensions.ssh_task_execution_guards() {
                     guard
                         .validate(&input.workspace_id, &action.resource_id)
                         .await?;
@@ -358,7 +334,7 @@ impl FlowExecutor for CommandBus {
                 return Err(invalid("FLOW_CANCELLED"));
             }
             // Fail explicitly if a referenced resource changed after validation.
-            if self.flow_resource(action, input).await? != snapshot["resource"] {
+            if self.bus.flow_resource(action, input).await? != snapshot["resource"] {
                 return Err(invalid("FLOW_RESOURCE_CHANGED"));
             }
             if cancel.is_cancelled() {
@@ -369,85 +345,13 @@ impl FlowExecutor for CommandBus {
                     let revision = snapshot["resource"]["revision"]
                         .as_i64()
                         .ok_or_else(|| invalid("FLOW_RESOURCE_CHANGED"))?;
-                    self.execute_redis_check(&input.workspace_id, action, revision, cancel)
+                    self.bus
+                        .execute_redis_check(&input.workspace_id, action, revision, cancel)
                         .await
                 }
                 FlowCapability::Api => {
-                    let mut request = snapshot["request"].clone();
-                    apply_api_arguments(&mut request, &action.arguments)?;
-                    let request: ApiRequestInput = serde_json::from_value(request)?;
-                    let (request, variable_secrets) = self
-                        .resolve_api_request_input_for_environment(
-                            request,
-                            snapshot["resource"]["routeEnvironmentId"].as_str(),
-                        )
-                        .await?;
-                    let request_secrets =
-                        unfour_http_engine::runtime_request_secret_values(&request)?;
-                    persistence.extend(request_secrets.iter().cloned());
-                    persistence.extend(variable_secrets.iter().cloned());
-                    if cancel.is_cancelled() {
-                        return Err(invalid("FLOW_CANCELLED"));
-                    }
-                    // The runner drops this future after the grace window. Keep
-                    // the request alive until then so a response that arrives
-                    // during the window is recorded. Dropping it aborts the
-                    // connection and leaves the remote outcome unconfirmed.
-                    let route =
-                        serde_json::from_value(snapshot["resource"]["networkRoute"].clone())?;
-                    let response = match finish_unless_dropped(&cancel, {
-                        self.send_routed_http(
-                            request,
-                            CancellationToken::new(),
-                            &variable_secrets,
-                            &route,
-                            snapshot["resource"]["sshRevision"].as_i64(),
-                        )
-                    })
-                    .await
-                    {
-                        Ok(response) => response,
-                        Err(unfour_core::AppError::ApiCancelled(_)) => {
-                            return Err(invalid("FLOW_OUTCOME_UNCERTAIN"));
-                        }
-                        Err(
-                            error @ (unfour_core::AppError::ApiTimeout(_)
-                            | unfour_core::AppError::ApiNetwork(_)
-                            | unfour_core::AppError::Http(_)),
-                        ) => {
-                            // A transport failure cannot prove that an HTTP action
-                            // did not take effect (including an earlier redirect hop).
-                            // Read-only probes retain their existing error policy.
-                            if snapshot["probe"] != true {
-                                return Err(invalid("FLOW_OUTCOME_UNCERTAIN"));
-                            }
-                            return Err(error);
-                        }
-                        Err(unfour_core::AppError::Validation(code))
-                            if matches!(
-                                code.as_str(),
-                                "API_RESPONSE_TOO_LARGE"
-                                    | "SSH_TUNNEL_TARGET_UNREACHABLE"
-                                    | "SSH_TUNNEL_TEMPORARY_UNAVAILABLE"
-                            ) && snapshot["probe"] != true =>
-                        {
-                            return Err(invalid("FLOW_OUTCOME_UNCERTAIN"));
-                        }
-                        Err(error) => return Err(error),
-                    };
-                    let body = serde_json::from_str::<Value>(&response.body)
-                        .unwrap_or(Value::String(response.body));
-                    if response.status >= 400 {
-                        let mut details = json!({"status": response.status, "headers": response.headers, "body": body, "durationMs": response.duration_ms, "historyId": response.history_id, "warnings": response.warnings});
-                        crate::flow_authoring::scrub_diagnostics(&mut details, &request_secrets);
-                        return Err(unfour_core::AppError::FlowActionFailed {
-                            source: Box::new(unfour_core::AppError::HttpStatus(response.status)),
-                            details: self.flow_diagnostics(details, input).await?,
-                        });
-                    }
-                    Ok(
-                        json!({"status": response.status, "headers": response.headers, "body": body, "durationMs": response.duration_ms, "historyId": response.history_id, "warnings": response.warnings}),
-                    )
+                    self.execute_api(action, snapshot, input, cancel, persistence)
+                        .await
                 }
                 FlowCapability::Database => {
                     let args = &action.arguments;
@@ -473,7 +377,8 @@ impl FlowExecutor for CommandBus {
                     let expected = serde_json::from_value(snapshot["resource"].clone())?;
                     let result = finish_unless_dropped(
                         &cancel,
-                        self.execute_database_query_checked(query, Some(&expected)),
+                        self.bus
+                            .execute_database_query_checked(query, Some(&expected)),
                     )
                     .await
                     .map_err(|error| flow_database_error(error, snapshot["probe"] == true))?;
@@ -483,19 +388,18 @@ impl FlowExecutor for CommandBus {
                     let steps: Vec<SshTaskStep> =
                         serde_json::from_value(snapshot["resource"]["steps"].clone())?;
                     let names = unfour_ssh_engine::SshService::detected_task_inputs(&steps)?;
-                    let defaults = self.flow_ssh_defaults(action, input).await?;
+                    let defaults = self.flow_ssh_defaults(action);
                     let inputs = ssh_inputs(&action.arguments, &names, &defaults, false)?;
-                    let secret_input_names = self
-                        .flow_ssh_secret_names(
-                            &serde_json::from_value(snapshot["unresolvedAction"].clone())?,
-                            input,
-                            &inputs,
-                        )
-                        .await?;
+                    let secret_input_names = self.flow_ssh_secret_names(
+                        &serde_json::from_value(snapshot["unresolvedAction"].clone())?,
+                        input,
+                        &inputs,
+                    );
                     if cancel.is_cancelled() {
                         return Err(invalid("FLOW_CANCELLED"));
                     }
                     let run = self
+                        .bus
                         .run_ssh_task(SshTaskRunInput {
                             context: None,
                             workspace_id: input.workspace_id.clone(),
@@ -510,6 +414,7 @@ impl FlowExecutor for CommandBus {
                         // Once the task has started, losing its history (or the
                         // ability to read it) cannot establish a remote outcome.
                         let current = self
+                            .bus
                             .list_ssh_task_runs(
                                 input.workspace_id.clone(),
                                 action.resource_id.clone(),
@@ -527,7 +432,7 @@ impl FlowExecutor for CommandBus {
                             _ = tokio::time::sleep(Duration::from_millis(100)) => {}
                             _ = cancel.cancelled(), if !cancel_noted => {
                                 cancel_noted = true;
-                                let _ = self.cancel_ssh_task_run(SshTaskCancelInput {
+                                let _ = self.bus.cancel_ssh_task_run(SshTaskCancelInput {
                                     workspace_id: input.workspace_id.clone(),
                                     run_id: run.id.clone(),
                                 }).await;
@@ -562,7 +467,7 @@ fn flow_database_error(error: unfour_core::AppError, probe: bool) -> unfour_core
     }
 }
 
-impl CommandBus {
+impl FlowRunExecutor {
     async fn flow_ssh_terminal(
         &self,
         current: &SshTaskRun,
@@ -582,6 +487,7 @@ impl CommandBus {
         };
         let mut warnings = warnings.to_vec();
         let mut log = match self
+            .bus
             .read_ssh_task_run_log(input.workspace_id.clone(), current.id.clone())
             .await
         {
@@ -631,7 +537,6 @@ impl CommandBus {
             source: Box::new(invalid(code)),
             details: self
                 .flow_diagnostics(details, input)
-                .await
                 .map_err(diagnostics_error)?,
         })
     }
@@ -706,7 +611,11 @@ mod tests {
             initiator: FlowInitiator::Human,
             confirm_effects: true,
         };
-        let error = bus.flow_ssh_terminal(&run, &[], &input).await.unwrap_err();
+        let executor = bus.flow_executor(&input).await.unwrap();
+        let error = executor
+            .flow_ssh_terminal(&run, &[], &input)
+            .await
+            .unwrap_err();
         assert!(
             matches!(error, unfour_core::AppError::Validation(code) if code == "FLOW_OUTCOME_UNCERTAIN")
         );
@@ -727,7 +636,8 @@ mod tests {
                 "startedAt":"now","errorMessage":null,"logPath":""
             }))
             .unwrap();
-            let result = bus.flow_ssh_terminal(&run, &[], &input).await;
+            let executor = bus.flow_executor(&input).await.unwrap();
+            let result = executor.flow_ssh_terminal(&run, &[], &input).await;
             let details = if status == "success" {
                 result.unwrap()
             } else {
