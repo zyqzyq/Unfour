@@ -407,10 +407,15 @@ async fn live_mysql_read_only_query_and_script_use_the_current_transaction() {
     );
     input.read_only = true;
     let connection = service.save_connection(input).await.unwrap();
-    let select = "SELECT @@session.transaction_read_only, CONNECTION_ID()";
+    let select =
+        "SELECT @@session.transaction_read_only, CONNECTION_ID(), VERSION(), n FROM unfour_guard";
     let read = service
         .execute_query(query(&workspace, &connection.id, select, None, false))
-        .await;
+        .await
+        .unwrap();
+    eprintln!("MySQL server {}", read.rows[0][2].as_deref().unwrap());
+    assert_eq!(read.rows[0][0].as_deref(), Some("0"));
+    assert_eq!(read.rows[0][3].as_deref(), Some("0"));
     let script = service
         .execute_script(read_script(
             &workspace,
@@ -419,16 +424,20 @@ async fn live_mysql_read_only_query_and_script_use_the_current_transaction() {
         ))
         .await
         .unwrap();
-    let read = read.unwrap();
-    assert_eq!(read.rows[0][0].as_deref(), Some("0"));
     let first = &script.statements[0].result.as_ref().unwrap().rows[0];
     assert_eq!(first[0].as_deref(), Some("0"));
+    assert_eq!(first[3].as_deref(), Some("0"));
     assert_ne!(first[1], read.rows[0][1]);
     assert_eq!(
         first,
         &script.statements[1].result.as_ref().unwrap().rows[0]
     );
     assert_eq!(script.statements[2].status, "failed");
+    // Script results serialize AppError. SQLx includes the MySQL SQLSTATE
+    // in the message, while direct queries expose the driver error below.
+    let failure = script.statements[2].error.as_ref().unwrap();
+    assert_eq!(failure["code"], "DATABASE_ERROR");
+    assert!(failure["message"].as_str().unwrap().contains("(25006)"));
     assert_eq!(script.statements[3].status, "skipped");
     let denied = service
         .execute_query(query(
@@ -445,6 +454,17 @@ async fn live_mysql_read_only_query_and_script_use_the_current_transaction() {
         if e.code().as_deref() == Some("25006")),
         "{denied:?}"
     );
+    let after = service
+        .execute_query(query(
+            &workspace,
+            &connection.id,
+            "SELECT n FROM unfour_guard",
+            None,
+            false,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(after.rows[0][0].as_deref(), Some("0"));
 }
 
 #[tokio::test]

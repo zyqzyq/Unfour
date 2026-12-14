@@ -194,12 +194,19 @@ fn live_mysql_read_only_tool_constrains_a_writable_connection() {
             json!({"workspaceId": workspace_id, "connectionId": connection.id, "sql": sql}),
         )
     };
-    let result = read("SELECT @@session.transaction_read_only");
+    let result = read("SELECT @@session.transaction_read_only, VERSION(), n FROM unfour_guard");
     assert_eq!(result["isError"], false, "{result}");
-    assert_eq!(result["structuredContent"]["rows"][0][0], "0");
+    let row = &result["structuredContent"]["rows"][0];
+    eprintln!("MySQL server via MCP {}", row[1].as_str().unwrap());
+    assert_eq!(row[0], "0");
+    assert_eq!(row[2], "0");
     let denied = read("SELECT unfour_try_write()");
     assert_eq!(denied["isError"], true, "{denied}");
+    let error = error_json(&denied);
+    assert_eq!(error["error"]["code"], "DATABASE_ERROR");
+    assert_eq!(error["error"]["details"]["sqlState"], "25006");
     let after = read("SELECT n FROM unfour_guard");
+    assert_eq!(after["isError"], false, "{after}");
     assert_eq!(after["structuredContent"]["rows"][0][0], "0");
     adapter.shutdown();
 }

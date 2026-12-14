@@ -47,11 +47,34 @@ INSERT INTO ` app`.` tasks` VALUES (1, 'exact');
 GRANT SELECT ON ` app`.* TO 'testuser'@'127.0.0.1';
 ```
 
-Run `cargo test --locked -p unfour-database-engine -p unfour-mcp --lib live_mysql_ -- --ignored`.
+Run `cargo test --locked -p unfour-database-engine -p unfour-mcp --lib live_mysql_ -- --ignored --nocapture`.
 The single query, script and MCP registry must allow reads with a session
 default of zero. The write inside the function must fail with SQLSTATE
 `25006` and leave the counter at zero. Browsing and filtered export must use
 the leading spaces in the selected database, table and column. Discard the
 instance after the test.
+
+### Read-only audit, 2026-12-14
+
+**NOT VERIFIED on live MySQL.** The server version is unknown. No disposable
+server, configured `UNFOUR_TEST_MYSQL_PORT` or prior run with verifiable
+server output was available. MySQL 8.4 above is the fixture requirement.
+The targeted command below was **not run**. Ordinary reads, script execution,
+MCP read-only calls, database rejection of the function write and an unchanged
+`unfour_guard.n` still need live evidence. Record the emitted `VERSION()`
+and both test results together. A listing or a protocol fixture is insufficient.
+
+```sh
+cargo test --locked -p unfour-database-engine -p unfour-mcp --lib live_mysql_read_only -- --ignored --nocapture
+```
+
+Local checks in this audit used the following commands. The first passed 16
+tests and skipped three live tests, including the separate identifier test.
+The second listed the engine and MCP read-only tests without executing them.
+
+```sh
+cargo test --locked -p unfour-database-engine -p unfour-mcp --lib --quiet mysql
+cargo test --locked -p unfour-database-engine -p unfour-mcp --lib --quiet live_mysql_read_only -- --ignored --list
+```
 
 For release evidence use the [manual scenarios](../manual-test-cases.md) and [version verification](../release-verification.md). The [Windows DSH report](../../archive/testing/dsh-mcp-windows-2026-12-03.md) identifies installed versions and configurations. A registry fixture, protocol mock or configuration-file test alone does not exercise the installed host.
