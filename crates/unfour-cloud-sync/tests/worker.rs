@@ -5,6 +5,8 @@
 mod accounts;
 #[path = "worker/api_hierarchy.rs"]
 mod api_hierarchy;
+#[path = "worker/api_retry.rs"]
+mod api_retry;
 #[path = "worker/concurrent_rounds.rs"]
 mod concurrent_rounds;
 #[path = "worker/connections.rs"]

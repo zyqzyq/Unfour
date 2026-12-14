@@ -13,7 +13,7 @@ pub(crate) use capture::canonical_intent_on;
 pub use inbound::{parse_remote_change, parse_snapshot_item};
 pub(crate) use inbound::{parse_remote_change_as, snapshot_workspace_name};
 pub use outbound::canonical_payload;
-pub(crate) use outbound::canonical_snapshot_intent;
+pub(crate) use outbound::{api_retry_is_safe, canonical_snapshot_intent};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

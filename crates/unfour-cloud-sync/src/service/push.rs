@@ -82,14 +82,27 @@ impl SyncService {
             if (operation.operation == SyncOperation::Delete) != entry.deleted_at.is_some() {
                 return Err(SyncError::InvalidData);
             }
-            // Old immutable retries may predate the shared variable boundary.
-            // Park them for existing repair instead of changing an operation's
-            // payload under its id or transmitting a credential.
-            if !variable_payload_is_safe(&operation) {
+            // Old immutable operations can predate the current projections.
+            // Park unsafe bytes before a lease or a network attempt. Only
+            // current-local repair may replace them, under a new operation id.
+            let blocked = if !variable_payload_is_safe(&operation) {
+                Some("sensitive_variable_payload")
+            } else if !needs_snapshot
+                && operation.entity_type == SyncEntityType::ApiRequest
+                && operation
+                    .payload
+                    .as_ref()
+                    .is_some_and(|p| !crate::canonical::api_retry_is_safe(&entry, p))
+            {
+                Some("sensitive_api_request_payload")
+            } else {
+                None
+            };
+            if let Some(code) = blocked {
                 self.repository
                     .mark_not_sent(
                         std::slice::from_ref(&entry),
-                        "sensitive_variable_payload",
+                        code,
                         false,
                         self.dependencies.clock.now(),
                     )

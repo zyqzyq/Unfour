@@ -63,6 +63,10 @@ Protect URL passwords and sensitive query values, headers, JSON, forms and
 multipart text including disabled rows. Preserve order, types, enabled state,
 empty values and validated templates. Restore omitted local values by identity
 and occurrence. Never use a diagnostic mask as a credential.
+Keep [dynamic API script bindings](api-command-bus.md#request-history-and-exchange)
+as source. Never treat a masked program as executable code. Apply the same
+projection to [frozen retries](cloud-sync-invariants.md#registry-driven-initial-upload-and-repair)
+before sending.
 Free-text scanning catches recognizable assignments and private-key blocks.
 It cannot classify every literal or infer the origin of arbitrary script output.
 

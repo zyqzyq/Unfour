@@ -176,6 +176,56 @@ pub fn canonical_payload(snapshot: DomainSnapshot) -> Result<Option<Value>, Sync
     Ok(Some(value))
 }
 
+/// Recheck the frozen operation, not today's local record. An old canonical
+/// API payload has the snapshot's wire fields but omits local identity and
+/// revision. Supply those only to the copy used for the HTTP domain projection.
+pub(crate) fn api_retry_is_safe(entry: &crate::OutboxEntry, payload: &Value) -> bool {
+    let Some(original) = payload.as_object() else {
+        return false;
+    };
+    let mut fields = original.clone();
+    fields.insert("id".into(), Value::from(entry.entity_id.as_str()));
+    fields.insert(
+        "workspaceId".into(),
+        Value::from(entry.local_workspace_id.as_str()),
+    );
+    fields.insert("revision".into(), Value::from(entry.content_revision));
+    fields
+        .entry("settingsJson")
+        .or_insert_with(|| Value::String(super::default_api_request_settings_json()));
+    let Ok(mut snapshot) = serde_json::from_value(Value::Object(fields)) else {
+        return false;
+    };
+    if unfour_http_engine::sanitize_portable_api_request(&mut snapshot).is_err() {
+        return false;
+    }
+    let Ok(Some(safe)) = canonical_payload(DomainSnapshot::ApiRequest(snapshot)) else {
+        return false;
+    };
+
+    // Older writers could omit optional fields. Do not reject whitespace or
+    // object-key order in serialized JSON. No comparison changes the wire bytes.
+    original.iter().all(|(key, old)| {
+        let Some(projected) = safe.get(key) else {
+            return false;
+        };
+        if old == projected {
+            return true;
+        }
+        if matches!(key.as_str(), "authJson" | "body") {
+            if let (Some(old), Some(projected)) = (old.as_str(), projected.as_str()) {
+                if let (Ok(a), Ok(b)) = (
+                    serde_json::from_str::<Value>(old),
+                    serde_json::from_str::<Value>(projected),
+                ) {
+                    return a == b;
+                }
+            }
+        }
+        false
+    })
+}
+
 /// Builds wire content exclusively from Core's domain snapshot. API request
 /// and SSH Task config fields have already crossed Core's canonical/redaction
 /// boundary before Pro sees them.

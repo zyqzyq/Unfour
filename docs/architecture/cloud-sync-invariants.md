@@ -209,8 +209,17 @@ local fields must not enter canonical payloads. Follow the
 [security model](security-model.md#redaction) for field classification.
 API snapshots preserve unresolved references. Pull matches repeated header,
 query and form fields by occurrence and multipart text by stable part ID.
-A redacted script that exactly matches the projection of local source keeps
-that source. Never splice local literals into changed remote code.
+Apply [request scripts](api-command-bus.md#request-history-and-exchange) as
+whole programs. An unavailable program keeps the complete local script if
+present. A new device leaves the slot empty. Never combine an incoming
+fragment with local credentials.
+
+Before sending an already materialized API upsert, check a copy of the frozen
+payload against the HTTP domain projection. A safe retry keeps the original
+operation ID and payload, including older optional fields and JSON formatting.
+An unsafe payload is parked as `sensitive_api_request_payload` before transport.
+The existing current-local repair reads a fresh snapshot and assigns a new
+operation ID. Never change payload bytes under an existing operation ID.
 
 Repair is allowed only when the supplied binding exactly matches the resolved
 workspace owner. A historical non-owner binding is skipped, while an
