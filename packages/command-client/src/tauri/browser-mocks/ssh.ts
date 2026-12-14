@@ -158,12 +158,6 @@ export function handleSshMock<T>(
     if (!session) throw new Error("ssh session not found");
     if (session.status !== "connected") throw new Error("ssh session is not connected");
     const now = new Date().toISOString();
-    mockStore.sshEvents.push({
-      sessionId: input.sessionId,
-      kind: "input",
-      data: redactSshLog(input.data),
-      createdAt: now,
-    });
     const event: SshSessionEvent = {
       sessionId: input.sessionId,
       kind: "output",
@@ -279,7 +273,7 @@ export function handleSshMock<T>(
 
   if (command === "ssh_session_log_export") {
     const input = args?.input as SshLogExportInput;
-    const events = mockStore.sshEvents.filter((item) => item.sessionId === input.sessionId);
+    const events = mockStore.sshEvents.filter((item) => item.sessionId === input.sessionId && item.kind !== "input");
     const content = events
       .map((event) => `[${event.createdAt}] ${event.kind} ${redactSshLog(event.data)}`)
       .join("\n");

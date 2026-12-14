@@ -10,6 +10,7 @@ import {
   createApiCollectionFolder,
   deleteSavedSql,
   exportApiCollection,
+  exportSshLog,
   importApiCollection,
   executeDatabaseQuery,
   getDatabaseSchema,
@@ -119,8 +120,12 @@ describe("SSH browser mock lifecycle", () => {
     await sendSshInput({
       workspaceId,
       sessionId: session.sessionId,
-      data: "password=secret\n",
+      data: "password=secret\nprivate-no-echo\n",
     });
+    const log = await exportSshLog({ workspaceId, sessionId: session.sessionId });
+    expect(log.content).toContain("Input accepted");
+    expect(log.content).not.toContain("private-no-echo");
+    expect(log.content).not.toContain("password=secret");
 
     const history = await getSshSessionHistory({
       workspaceId,

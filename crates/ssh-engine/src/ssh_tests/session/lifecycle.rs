@@ -30,11 +30,20 @@ async fn ssh_session_lifecycle_supports_connect_input_resize_close_and_export() 
         .send_input(SshSessionInput {
             workspace_id: workspace_id.clone(),
             session_id: session.session_id.clone(),
-            data: "echo ok\npassword=secret\n".to_string(),
+            data: "echo ok\nprivate-no-echo\npassword=secret\n".to_string(),
         })
         .await
         .expect("send ssh input");
     assert_eq!(output.kind, "output");
+    let live = service
+        .export_log(SshLogExportInput {
+            workspace_id: workspace_id.clone(),
+            session_id: session.session_id.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(!live.content.contains("private-no-echo"));
+    assert!(!live.content.contains("echo ok"));
 
     let resize = service
         .resize(SshResizeInput {
@@ -80,9 +89,10 @@ async fn ssh_session_lifecycle_supports_connect_input_resize_close_and_export() 
         })
         .await
         .expect("export log");
-    assert!(export.content.contains("<redacted>"));
+    assert!(export.content.contains("Input accepted"));
+    assert!(!export.content.contains("private-no-echo"));
+    assert!(!export.content.contains("echo ok"));
     assert!(!export.content.contains("password=secret"));
-    assert!(export.redacted);
 }
 
 #[cfg(not(feature = "ssh-native"))]

@@ -469,13 +469,8 @@ impl SshService {
 
             let now = Utc::now().to_rfc3339();
             let executed_commands = state.command_line.accept(&input.data);
-            let input_event = SshSessionEvent {
-                session_id: input.session_id.clone(),
-                kind: "input".to_string(),
-                data: redact_ssh_log(&input.data).0,
-                created_at: now.clone(),
-            };
-            record_session_event(state, input_event.clone());
+            // PTY input may be an unechoed password or a single keystroke.
+            // Only output belongs in the log, including on the mock transport.
             let event = SshSessionEvent {
                 session_id: input.session_id.clone(),
                 kind: "output".to_string(),
@@ -484,10 +479,6 @@ impl SshService {
             };
             #[cfg(not(feature = "ssh-native"))]
             {
-                // Persist the redacted input together with the terminal output
-                // so it survives after the in-memory session entry is dropped on
-                // close (issue #4) and still appears in exported logs.
-                append_pending_output(&mut state.pending_output, &input_event.data);
                 record_session_event(state, event.clone());
                 append_pending_output(&mut state.pending_output, &event.data);
             }

@@ -75,6 +75,7 @@ pub(super) fn build_ssh_log_export(session_id: &str, events: &[SshSessionEvent])
     let mut redacted = false;
     let lines = events
         .iter()
+        .filter(|event| event.kind != "input")
         .map(|event| {
             let (data, event_redacted) = redact_ssh_log(&event.data);
             redacted |= event_redacted;
@@ -122,6 +123,27 @@ pub(super) fn redact_ssh_log(value: &str) -> (String, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outbound_safety_never_export_pty_input_events() {
+        let events = [
+            ("input", "p"),
+            ("input", "aste"),
+            ("output", "welcome"),
+            ("output", "password=hidden"),
+        ]
+        .map(|(kind, data)| SshSessionEvent {
+            session_id: "session".into(),
+            kind: kind.into(),
+            data: data.into(),
+            created_at: "now".into(),
+        });
+        let log = build_ssh_log_export("session", &events);
+        assert_eq!(log.line_count, 2);
+        assert!(!log.content.contains("input"));
+        assert!(log.content.contains("welcome"));
+        assert!(log.redacted && !log.content.contains("hidden"));
+    }
 
     #[test]
     fn pending_output_keeps_only_a_bounded_utf8_tail() {
