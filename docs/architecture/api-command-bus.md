@@ -95,10 +95,23 @@ definition and selected environment. Execution rejects redaction placeholders.
 The [security model](security-model.md) distinguishes local editing and
 execution from diagnostic and portable copies. Project saved request URLs,
 including legacy URL-derived names, before truncating a list preview.
+A name generated from an earlier URL can survive a URL or method edit.
+Apply the request's current Auth query target to that embedded URL as well.
+Keep user titles and unrelated query parameters intact.
 For redacted rows, match headers case-insensitively and query/form names
 case-sensitively. Consume every occurrence in order, including disabled rows
 and references. Multipart text uses its stable part ID. Redacted external
 values can recover a matching local value. A new device needs its own secrets.
+
+API script projection preserves dynamic bindings such as
+`pm.environment.set('token', pm.response.json().access_token);` without
+evaluating them. If a script contains a recognized hardcoded credential,
+sync and workspace bundles carry the existing redaction marker for that
+whole script. Collection exports omit the unavailable script. When reading
+a marker, including a legacy masked line, keep the complete local program
+or leave a new slot empty. A complete remote edit replaces the script.
+An explicit null still removes it. Pre-request and post-response slots
+are independent.
 
 Collection and environment exchange have separate preview and commit steps.
 Preview uses the same decoder as import. Commit validates again, allocates IDs

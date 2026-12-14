@@ -9,6 +9,8 @@ mod multipart_secrets;
 mod portable;
 pub use portable::{saved_request_preview, saved_request_summary, SavedRequestPreview};
 mod requests;
+mod scripts;
+pub(super) use scripts::restore_script;
 mod secrets;
 pub use secrets::runtime_request_secret_values;
 mod snapshot;
@@ -276,10 +278,10 @@ pub fn sanitize_portable_api_request(
     let auth = record.auth_json.clone();
     record.auth_json = secrets::snapshot_auth_json(&auth);
     let url = secrets::snapshot_request_url(&record.url, &auth);
-    record.name = portable::portable_name(&record.name, &record.method, &record.url, &url);
+    record.name = portable::portable_name(&record.name, &record.method, &record.url, &url, &auth);
     record.url = url;
-    portable::scrub_script(&mut record.pre_request_script);
-    portable::scrub_script(&mut record.post_response_script);
+    scripts::project(&mut record.pre_request_script);
+    scripts::project(&mut record.post_response_script);
     secrets::project_request_rows(&mut record.headers, &auth, false, None);
     secrets::project_request_rows(&mut record.query, &auth, true, None);
     record.body = secrets::snapshot_body(record.body.as_deref(), &record.body_kind);
@@ -315,7 +317,12 @@ pub(super) fn sanitize_saved_request(
         }
     };
     request.body = secrets::snapshot_body(request.body.as_deref(), &request.body_kind);
-    portable::scrub_script(&mut request.pre_request_script);
-    portable::scrub_script(&mut request.post_response_script);
+    for script in [
+        &mut request.pre_request_script,
+        &mut request.post_response_script,
+    ] {
+        scripts::project(script);
+        restore_script(script, None);
+    }
     Ok(request)
 }

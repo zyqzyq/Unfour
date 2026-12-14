@@ -126,6 +126,9 @@ fn validate(parsed: &mut NormalizedCollection, warnings: &mut Vec<String>) -> Ap
             request.post_response_script.as_deref(),
             request.script_schema_version,
         )?;
+        // Preview and commit must agree about executable script slots.
+        super::super::domain::restore_script(&mut request.pre_request_script, None);
+        super::super::domain::restore_script(&mut request.post_response_script, None);
         if request.pre_request_script.is_some() || request.post_response_script.is_some() {
             warnings.push("scriptCompatibility".into());
         }

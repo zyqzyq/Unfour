@@ -14,6 +14,48 @@ fn check(result: &Value) {
 }
 
 #[test]
+fn review_regression_old_name_after_url_edit_is_projected_in_both_mcp_channels() {
+    let adapter = LocalCommandBusAdapter::ephemeral().unwrap();
+    let tools = ToolRegistry::with_command_bus(adapter);
+    let create = json!({
+        "method":"GET", "name":"GET https://example.invalid/old?%63ode=sentinel-legacy&page=2",
+        "url":"https://example.invalid/new",
+        "auth":{"type":"api-key","addTo":"query","key":"code","value":"sentinel-key"}
+    });
+    let created = tools.call("unfour.api.create_request", create).unwrap();
+    check(&created);
+    let id = &created["structuredContent"]["request"]["id"];
+    let updated = tools
+        .call(
+            "unfour.api.update_request",
+            json!({
+                "requestId":id, "url":"https://example.invalid/moved"
+            }),
+        )
+        .unwrap();
+    check(&updated);
+    check(&tools.call("unfour.api.list_requests", json!({})).unwrap());
+    let detail = tools
+        .call("unfour.api.get_request", json!({"requestId":id}))
+        .unwrap();
+    check(&detail);
+    assert!(detail["structuredContent"]["request"]["name"]
+        .as_str()
+        .unwrap()
+        .contains("page=2"));
+
+    let name = "GET response code review";
+    let renamed = tools
+        .call(
+            "unfour.api.update_request",
+            json!({"requestId":id, "name":name}),
+        )
+        .unwrap();
+    check(&renamed);
+    assert_eq!(renamed["structuredContent"]["request"]["name"], name);
+}
+
+#[test]
 fn outbound_safety_saved_request_all_channels() {
     let adapter = LocalCommandBusAdapter::ephemeral().unwrap();
     let tools = ToolRegistry::with_command_bus(adapter.clone());

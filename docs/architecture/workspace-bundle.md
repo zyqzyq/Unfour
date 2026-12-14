@@ -168,7 +168,9 @@ Native SSH tasks check all resolved transfer paths before starting any remote
 command, and drivers recheck at use. SQLite still refuses to create a missing DB.
 
 Flow secret input defaults are removed. Structured sensitive fields and recognized
-sensitive lines in scripts/SQL/SSH configuration are redacted. Definition text is
+sensitive lines in SQL and SSH configuration are redacted. [API scripts](api-command-bus.md#request-history-and-exchange)
+with recognized hardcoded credentials are withheld as a whole. An imported
+script with a redaction marker line stays unset. Definition text is
 never executed by import. As with existing collection export, arbitrary literals
 in free-form code cannot be classified perfectly: the UI explicitly asks users
 to inspect scripts, SQL and free text for hardcoded credentials before sharing.

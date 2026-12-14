@@ -316,8 +316,8 @@ pub(super) fn restore_body(
     })
 }
 
-/// Never splice credentials into remotely edited script source. Keep a local
-/// original only when the incoming text is exactly its own safe projection.
+/// Restore an opaque body only when the incoming text exactly matches
+/// its local projection. Executable scripts have a separate boundary.
 pub(super) fn restore_definition_text(value: String, current: Option<&str>) -> String {
     if value.contains(REDACTED_VALUE) {
         if let Some(local) =

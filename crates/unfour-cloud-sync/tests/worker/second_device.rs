@@ -358,3 +358,111 @@ async fn account_switch_during_snapshot_discards_old_account_data_and_staging() 
     ).fetch_one(db.pool()).await.unwrap();
     assert_eq!(state, (0, 0, 0));
 }
+
+#[tokio::test]
+async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
+    let db = database().await;
+    let sender = Arc::new(MockTransport::new());
+    *sender.created_workspace_id.lock().unwrap() = Some("cloud-1".into());
+    let (sync, hook, _) = SyncRuntime::build(db.clone(), sender.clone());
+    let bus = CommandBus::from_db_with_extensions(db, CommandBusExtensions::new(vec![hook]))
+        .await
+        .unwrap();
+    let ws = bus.create_workspace("Scripts".into()).await.unwrap().id;
+    let collection = bus
+        .api_collection_create(ws.clone(), "Login".into())
+        .await
+        .unwrap();
+    let mut input = saved_api_request(&ws, &collection.id, None);
+    input.name = Some("GET https://example.test/old?code=legacy-canary".into());
+    input.auth_json =
+        Some(r#"{"type":"api-key","key":"code","addTo":"query","value":"auth-canary"}"#.into());
+    input.pre_request_script = Some("const token = 'first-canary';\nuseFirst(token);".into());
+    input.post_response_script =
+        Some("pm.environment.set('token', pm.response.json().access_token);".into());
+    let saved = bus.save_api_request(input.clone()).await.unwrap();
+    sync.enable(&ws).await.unwrap();
+    let initial: Vec<_> = sender
+        .pushes
+        .lock()
+        .unwrap()
+        .drain(..)
+        .flat_map(|p| p.operations)
+        .collect();
+    assert!(!serde_json::to_string(&initial).unwrap().contains("canary"));
+    let cursor = sender.cursor.load(Ordering::SeqCst) as i64;
+    let receiver = Arc::new(MockTransport::new());
+    queue_download_snapshot(&receiver, &ws, cursor, &initial);
+    let destination = database().await;
+    let (peer, hook, _) = SyncRuntime::build(destination.clone(), receiver.clone());
+    let peer_bus =
+        CommandBus::from_db_with_extensions(destination, CommandBusExtensions::new(vec![hook]))
+            .await
+            .unwrap();
+    peer.download_workspace("cloud-1", DownloadDecision::DownloadToNewWorkspace)
+        .await
+        .unwrap();
+    let copy = peer_bus
+        .list_saved_api_requests(ws.clone())
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(copy.pre_request_script, None);
+    assert_eq!(copy.post_response_script, saved.post_response_script);
+    assert!(!copy.name.contains("canary"));
+
+    // B now has its own private program and a new public response handler.
+    input.pre_request_script = Some("const token = 'second-canary';\nuseSecond(token);".into());
+    input.post_response_script =
+        Some("pm.environment.set('token', pm.response.json().next_token);".into());
+    input.name = Some("Renamed on B".into());
+    let edited = peer_bus
+        .update_api_request(ws.clone(), copy.id, input)
+        .await
+        .unwrap();
+    peer.sync_workspace(&ws).await.unwrap();
+    let operation = receiver
+        .pushes
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|p| &p.operations)
+        .find(|op| op.entity_id == saved.id)
+        .unwrap()
+        .clone();
+    assert!(!serde_json::to_string(&operation)
+        .unwrap()
+        .contains("canary"));
+    // The uploader has no echo page for its own bootstrap operations.
+    let cursor = sync
+        .status(&ws)
+        .await
+        .unwrap()
+        .binding
+        .unwrap()
+        .last_pulled_cursor;
+    sender.changes.lock().unwrap().push_back(ChangesPage {
+        protocol_version: PROTOCOL_VERSION,
+        cloud_workspace_id: "cloud-1".into(),
+        current_cursor: cursor + 1,
+        next_cursor: cursor + 1,
+        changes: vec![RemoteChange {
+            cursor: cursor + 1,
+            operation_id: operation.operation_id,
+            entity_type: operation.entity_type.as_str().into(),
+            entity_id: operation.entity_id,
+            parent_entity_id: operation.parent_entity_id,
+            operation: operation.operation,
+            server_version: operation.base_version + 1,
+            payload_schema_version: operation.payload_schema_version,
+            payload: operation.payload,
+            deleted_at: None,
+        }],
+    });
+    sync.sync_workspace(&ws).await.unwrap();
+    let pulled = bus.list_saved_api_requests(ws).await.unwrap().remove(0);
+    assert_eq!(pulled.pre_request_script, saved.pre_request_script);
+    assert_eq!(pulled.post_response_script, edited.post_response_script);
+    assert_eq!(pulled.name, "Renamed on B");
+    assert!(sender.pushes.lock().unwrap().is_empty());
+}

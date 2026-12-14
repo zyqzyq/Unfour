@@ -196,3 +196,130 @@ async fn outbound_safety_external_apply_matches_repeated_rows_in_order() {
         .unwrap()
         .contains("sentinel-"));
 }
+
+async fn apply_request(bus: &CommandBus, snapshot: &ApiRequestSnapshot) {
+    let upsert = serde_json::from_value(serde_json::to_value(snapshot).unwrap()).unwrap();
+    bus.apply_external_page(ExternalApplyPage {
+        api_requests: vec![ExternalApiRequestApply::Upsert(Box::new(upsert))],
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn review_regression_scripts_on_new_and_diverged_devices() {
+    let (bus, ws, _, saved) = source().await;
+    let DomainSnapshot::ApiRequest(mut remote) = bus
+        .read_domain_snapshot(&DomainEntityKey::new(
+            DomainEntityType::ApiRequest,
+            &ws,
+            &saved.id,
+        ))
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    let id = remote.id.clone();
+    let read = |id: String| {
+        let ws = ws.clone();
+        let bus = &bus;
+        async move {
+            bus.list_saved_api_requests(ws)
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|r| r.id == id)
+                .unwrap()
+        }
+    };
+    // A device with no source must not persist a mask or execute a fragment.
+    remote.id = unfour_core::id::new_id();
+    remote.pre_request_script = Some("<redacted>\nchanged();".into());
+    apply_request(&bus, &remote).await;
+    assert_eq!(read(remote.id.clone()).await.pre_request_script, None);
+
+    // An incomplete remote edit must never borrow local lines or replace them with markers.
+    remote.id = id.clone();
+    remote.post_response_script =
+        Some("pm.environment.set('token', pm.response.json().access_token);".into());
+    apply_request(&bus, &remote).await;
+    let after = read(id.clone()).await;
+    assert_eq!(after.pre_request_script, saved.pre_request_script);
+    assert_eq!(after.post_response_script, remote.post_response_script);
+    // A complete replacement and explicit removal still apply.
+    remote.pre_request_script = Some("const token = pm.variables.get('next');".into());
+    remote.post_response_script = None;
+    apply_request(&bus, &remote).await;
+    let after = read(id).await;
+    assert_eq!(after.pre_request_script, remote.pre_request_script);
+    assert_eq!(after.post_response_script, None);
+}
+
+#[tokio::test]
+async fn review_regression_request_projection_keeps_dynamic_source_and_hides_old_query_auth() {
+    let bus = CommandBus::ephemeral().await.unwrap();
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let pre = "const token = pm.variables.get('session');\npm.environment.set('token', token);";
+    let post = "pm.environment.set('token', pm.response.json().access_token);";
+    let input = json!({
+        "workspaceId":ws, "name":"GET https://example.invalid/old?code=sentinel-legacy&page=2",
+        "method":"GET","url":"https://example.invalid/new","query":[], "headers":[],
+        "authJson":r#"{"type":"api-key","addTo":"query","key":"code","value":"sentinel-auth"}"#,
+        "bodyKind":"none","preRequestScript":pre, "postResponseScript":post
+    });
+    let saved = bus
+        .save_api_request(serde_json::from_value(input).unwrap())
+        .await
+        .unwrap();
+    let DomainSnapshot::ApiRequest(snapshot) = bus
+        .read_domain_snapshot(&DomainEntityKey::new(
+            DomainEntityType::ApiRequest,
+            &ws,
+            &saved.id,
+        ))
+        .await
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(!snapshot.name.contains("sentinel-"));
+    assert!(snapshot.name.contains("page=2"));
+    assert_eq!(snapshot.pre_request_script.as_deref(), Some(pre));
+    assert_eq!(snapshot.post_response_script.as_deref(), Some(post));
+    for format in [
+        ApiCollectionExportFormat::Unfour,
+        ApiCollectionExportFormat::Postman,
+        ApiCollectionExportFormat::Json,
+        ApiCollectionExportFormat::Yaml,
+    ] {
+        let file = bus
+            .api_collection_export(ws.clone(), saved.collection_id.clone(), format.clone())
+            .await
+            .unwrap();
+        assert!(!file.content.contains("sentinel-"), "{format:?}");
+        if matches!(
+            format,
+            ApiCollectionExportFormat::Unfour | ApiCollectionExportFormat::Postman
+        ) {
+            assert!(file.content.contains("access_token"));
+        }
+    }
+    let file = bus
+        .workspace_bundle_export_with_options(ws.clone(), Default::default())
+        .await
+        .unwrap();
+    assert!(!file.content.contains("sentinel-"));
+    let copy = bus
+        .workspace_bundle_import_with_options(file.content, "Copy".into(), Default::default())
+        .await
+        .unwrap();
+    let restored = bus.list_saved_api_requests(copy.id).await.unwrap();
+    assert_eq!(restored[0].pre_request_script.as_deref(), Some(pre));
+    assert_eq!(restored[0].post_response_script.as_deref(), Some(post));
+    assert_eq!(
+        bus.list_saved_api_requests(ws).await.unwrap()[0].name,
+        saved.name
+    );
+}

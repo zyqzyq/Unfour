@@ -5,8 +5,7 @@ use unfour_core::{AppError, AppResult};
 
 use super::helpers::{doomed_orphan_to_skip, validate_external_record, validate_owner};
 use crate::api_client::domain::secrets::{
-    restore_auth_json, restore_body, restore_definition_text, restore_request_key_values,
-    restore_request_url,
+    restore_auth_json, restore_body, restore_request_key_values, restore_request_url,
 };
 use crate::api_client::domain::{collection_on, folder_on};
 use crate::api_client::helpers::normalize_entity_id;
@@ -70,19 +69,18 @@ pub(super) async fn upsert_request(
     .bind(&record.id)
     .fetch_optional(&mut *connection)
     .await?;
-    if let Some(local) = &current {
-        for (script, previous) in [
-            (&mut record.pre_request_script, &local.pre_request_script),
-            (
-                &mut record.post_response_script,
-                &local.post_response_script,
-            ),
-        ] {
-            *script = script
-                .take()
-                .map(|text| restore_definition_text(text, previous.as_deref()));
-        }
-    }
+    super::super::restore_script(
+        &mut record.pre_request_script,
+        current
+            .as_ref()
+            .and_then(|row| row.pre_request_script.as_deref()),
+    );
+    super::super::restore_script(
+        &mut record.post_response_script,
+        current
+            .as_ref()
+            .and_then(|row| row.post_response_script.as_deref()),
+    );
     crate::script_runtime::validate_script_config(
         record.pre_request_script.as_deref(),
         record.post_response_script.as_deref(),

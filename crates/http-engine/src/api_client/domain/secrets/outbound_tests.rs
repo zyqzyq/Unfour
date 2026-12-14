@@ -78,19 +78,45 @@ fn outbound_safety_pure_references_survive_but_mixed_literals_do_not() {
             Some(invalid)
         );
     }
-    let script = "const token = 'sentinel';\nrun();";
-    let edited = "<redacted>\nchanged();";
-    assert_eq!(restore_definition_text(edited.into(), Some(script)), edited);
+    let body = "password=sentinel\noriginal";
+    let edited = "<redacted>\nchanged";
+    assert_eq!(restore_definition_text(edited.into(), Some(body)), edited);
 }
 
 #[test]
 fn outbound_safety_legacy_name_is_projected_before_truncation() {
+    let auth = r#"{"type":"api-key","addTo":"query","key":"code","value":"<redacted>"}"#;
+    let next = "https://example.invalid/new";
+    for old in [
+        "GET https://example.invalid/old?%63ode=sentinel&page=2",
+        "GET {{base}}/old?code=sentinel",
+        "GET /old?code=sentinel Copy",
+    ] {
+        assert!(!portable_name(old, "POST", next, next, auth).contains("sentinel"));
+    }
+    let prefix = "https://example.invalid/old?code=first";
+    let projected = snapshot_request_url(prefix, auth);
+    assert!(!portable_name(
+        &format!("GET {prefix}sentinel"),
+        "GET",
+        prefix,
+        &projected,
+        auth
+    )
+    .contains("sentinel"));
+    for title in [
+        "GET weekly report",
+        "GET https://example.invalid/?Code=visible",
+        "List code=200",
+    ] {
+        assert_eq!(portable_name(title, "GET", next, next, auth), title);
+    }
     let raw = format!(
         "https://user:sentinel:pw@example.invalid/?%74oken=sentinel{}",
         "x".repeat(200)
     );
     let safe = snapshot_url(&raw);
     let name = format!("GET {raw}").chars().take(120).collect::<String>();
-    assert!(!portable_name(&name, "GET", &raw, &safe).contains("sentinel"));
-    assert_eq!(portable_name("GET", "GET", &raw, &safe), "GET");
+    assert!(!portable_name(&name, "GET", &raw, &safe, "{}").contains("sentinel"));
+    assert_eq!(portable_name("GET", "GET", &raw, &safe, "{}"), "GET");
 }

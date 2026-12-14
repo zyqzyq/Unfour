@@ -108,6 +108,31 @@ async fn native_and_postman_round_trip_hierarchy_scripts_auth_disabled_values() 
 }
 
 #[tokio::test]
+async fn review_regression_collection_import_ignores_a_legacy_masked_program() {
+    let service = service().await;
+    let mut file = native();
+    let source = "pm.environment.set('token', pm.response.json().access_token);";
+    let request = &mut file["collection"]["requests"][0];
+    request["preRequestScript"] = json!("prepare();\r\n<redacted>\r\nrun();");
+    request["postResponseScript"] = json!(source);
+    let preview = service
+        .preview_collection_import("workspace-a".into(), &file.to_string())
+        .await
+        .unwrap();
+    assert_eq!(preview.script_count, 1);
+    service
+        .import_collection_openapi("workspace-a".into(), file.to_string())
+        .await
+        .unwrap();
+    let rows = service
+        .list_saved_requests("workspace-a".into())
+        .await
+        .unwrap();
+    assert_eq!(rows[0].pre_request_script, None);
+    assert_eq!(rows[0].post_response_script.as_deref(), Some(source));
+}
+
+#[tokio::test]
 async fn collection_import_allocates_copies_and_preview_rechecks_at_import() {
     let service = service().await;
     let mut document = native();
