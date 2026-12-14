@@ -1,3 +1,4 @@
+import { isSensitiveFieldName as sensitiveKey } from "@unfour/command-client";
 import type {
   FlowAction,
   FlowCapability,
@@ -80,9 +81,7 @@ export function inputErrors(definitions: FlowInputDefinition[], values: Record<s
     return [];
   });
 }
-export function sensitiveKey(key: string) {
-  return /authorization|cookie|password|passwd|secret|token|apikey|privatekey|passphrase|credential|licensekey/i.test(key.replace(/[_ -]/g, ""));
-}
+export { sensitiveKey };
 
 function isReferenceOperand(value: unknown): value is { $ref: string } {
   return Boolean(value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1 && "$ref" in value && typeof value.$ref === "string");

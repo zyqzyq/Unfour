@@ -19,6 +19,8 @@ mod credential_tests;
 #[cfg(test)]
 mod mcp_policy_tests;
 #[cfg(test)]
+mod outbound_tests;
+#[cfg(test)]
 mod tests;
 use crate::CommandBus;
 use schema::*;

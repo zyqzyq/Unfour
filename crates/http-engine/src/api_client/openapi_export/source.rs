@@ -1,19 +1,8 @@
 use super::model::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use unfour_core::models::ApiSavedRequest;
-use unfour_core::redaction::{is_sensitive_key, REDACTED_VALUE};
-
-pub(super) fn export_sensitive_key(value: &str) -> bool {
-    if is_sensitive_key(value) {
-        return true;
-    }
-    let normalized = value.trim().to_ascii_lowercase().replace('-', "_");
-    normalized.contains("password")
-        || normalized.contains("passphrase")
-        || normalized.contains("secret")
-        || normalized.ends_with("token")
-        || normalized.ends_with("api_key")
-}
+pub(super) use unfour_core::redaction::is_sensitive_key as export_sensitive_key;
+use unfour_core::redaction::{is_sensitive_workspace_variable, REDACTED_VALUE};
 
 pub(super) fn build_folder_paths(source: &OpenApiExportSource) -> HashMap<String, String> {
     let folders = source
@@ -321,7 +310,12 @@ pub(super) fn active_environment_variables(
         .into_iter()
         .flat_map(|environment| environment.variables.iter())
         .filter(|variable| {
-            variable.enabled && !variable.is_secret && !export_sensitive_key(&variable.key)
+            variable.enabled
+                && !is_sensitive_workspace_variable(
+                    &variable.key,
+                    &variable.value,
+                    variable.is_secret,
+                )
         })
         .map(|variable| (variable.key.clone(), variable.value.clone()))
         .collect()
@@ -364,7 +358,7 @@ pub(super) fn environment_extension(environments: &[ExportEnvironment]) -> serde
                     "name": environment.name,
                     "isActive": environment.is_active,
                     "variables": environment.variables.iter().map(|variable| {
-                        let redacted = variable.is_secret || export_sensitive_key(&variable.key);
+                        let redacted = is_sensitive_workspace_variable(&variable.key, &variable.value, variable.is_secret);
                         serde_json::json!({
                             "key": variable.key,
                             "value": if redacted { REDACTED_VALUE } else { variable.value.as_str() },

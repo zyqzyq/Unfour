@@ -6,6 +6,8 @@ pub(super) use collection_order::append_collection_on;
 pub(crate) use collections::resolve_collection_import_name_on;
 mod external_apply;
 mod multipart_secrets;
+mod portable;
+pub use portable::{saved_request_preview, saved_request_summary, SavedRequestPreview};
 mod requests;
 mod secrets;
 pub use secrets::runtime_request_secret_values;
@@ -16,7 +18,7 @@ use sqlx::{FromRow, SqliteConnection};
 use unfour_core::domain::{
     CommandContext, DomainEntityKey, DomainEntityType, DomainMutation, MutationOperation,
 };
-use unfour_core::models::{ApiCollection, ApiCollectionFolder, ApiSavedRequest, KeyValue};
+use unfour_core::models::{ApiCollection, ApiCollectionFolder, ApiSavedRequest};
 use unfour_core::{AppError, AppResult};
 
 use super::ApiClientService;
@@ -273,34 +275,47 @@ pub fn sanitize_portable_api_request(
 ) -> AppResult<()> {
     let auth = record.auth_json.clone();
     record.auth_json = secrets::snapshot_auth_json(&auth);
-    record.url = secrets::snapshot_request_url(&record.url, &auth);
-    record.headers = secrets::snapshot_request_key_values(
-        &serde_json::to_string(&record.headers)?,
-        &auth,
-        false,
-    )?;
-    record.query =
-        secrets::snapshot_request_key_values(&serde_json::to_string(&record.query)?, &auth, true)?;
+    let url = secrets::snapshot_request_url(&record.url, &auth);
+    record.name = portable::portable_name(&record.name, &record.method, &record.url, &url);
+    record.url = url;
+    portable::scrub_script(&mut record.pre_request_script);
+    portable::scrub_script(&mut record.post_response_script);
+    secrets::project_request_rows(&mut record.headers, &auth, false, None);
+    secrets::project_request_rows(&mut record.query, &auth, true, None);
     record.body = secrets::snapshot_body(record.body.as_deref(), &record.body_kind);
     Ok(())
 }
 
 /// Apply the same outbound secret boundary to collection export source rows.
 /// The source is a local copy; the persisted request is never changed.
-pub(super) fn sanitize_saved_request(mut request: ApiSavedRequest) -> AppResult<ApiSavedRequest> {
-    request.url = secrets::snapshot_request_url(&request.url, &request.auth_json);
+pub(super) fn sanitize_saved_request(
+    mut request: ApiSavedRequest,
+    format: &unfour_core::models::ApiCollectionExportFormat,
+) -> AppResult<ApiSavedRequest> {
+    use unfour_core::models::ApiCollectionExportFormat;
+    (request.name, request.url) = saved_request_summary(&request);
     for (rows, query) in [
         (&mut request.headers_json, false),
         (&mut request.query_json, true),
     ] {
-        let original: Vec<KeyValue> = serde_json::from_str(rows)?;
-        let mut safe = secrets::snapshot_request_key_values(rows, &request.auth_json, query)?;
-        for (safe, original) in safe.iter_mut().zip(original) {
-            if super::is_bundle_variable_template(&original.value) {
-                safe.value = original.value;
-            }
-        }
-        *rows = serde_json::to_string(&safe)?;
+        *rows = serde_json::to_string(&secrets::snapshot_request_key_values(
+            rows,
+            &request.auth_json,
+            query,
+        )?)?;
     }
+    request.auth_json = match format {
+        ApiCollectionExportFormat::Unfour | ApiCollectionExportFormat::Postman => {
+            secrets::exchange_auth_json(&request.auth_json)?
+        }
+        // OpenAPI can still describe other requests when legacy auth is invalid.
+        // History matching validates the original separately and skips that row.
+        ApiCollectionExportFormat::Json | ApiCollectionExportFormat::Yaml => {
+            secrets::snapshot_auth_json(&request.auth_json)
+        }
+    };
+    request.body = secrets::snapshot_body(request.body.as_deref(), &request.body_kind);
+    portable::scrub_script(&mut request.pre_request_script);
+    portable::scrub_script(&mut request.post_response_script);
     Ok(request)
 }

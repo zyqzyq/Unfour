@@ -64,39 +64,22 @@ pub(super) fn api_get_request(
 
     let saved = evaluation.saved_request(&request_id)?;
 
-    // Parse and redact headers
-    let headers: Vec<Value> = serde_json::from_str::<Vec<Value>>(&saved.headers_json)
-        .unwrap_or_default()
-        .into_iter()
-        .map(mask_key_value_entry)
-        .collect();
-
-    // Parse and redact query params
-    let query: Vec<Value> = serde_json::from_str::<Vec<Value>>(&saved.query_json)
-        .unwrap_or_default()
-        .into_iter()
-        .map(mask_key_value_entry)
-        .collect();
-
-    // Redact and truncate body
-    let (body_preview, body_truncated) = if include_body {
-        let raw_body = saved.body.as_deref().unwrap_or("");
-        let redacted = redact_body(raw_body, &saved.body_kind);
-        truncate_body(&redacted, MAX_BODY_PREVIEW_BYTES)
-    } else {
-        (String::new(), false)
-    };
-
-    // Redact URL query params
-    let url = redact_url_query(&saved.url);
+    let preview = unfour_command_bus::saved_request_preview(saved, include_body, mask_secret)
+        .map_err(|_| ToolCallError::Execution {
+            code: "API_REQUEST_INVALID",
+            message: "Could not read saved request fields.",
+        })?;
+    let body = redact_body(preview.body.as_deref().unwrap_or(""), &saved.body_kind);
+    let (body_preview, body_truncated) = truncate_body(&body, MAX_BODY_PREVIEW_BYTES);
+    let url = redact_url_query(&preview.url);
 
     let request = json!({
         "id": saved.id,
-        "name": saved.name,
+        "name": preview.name,
         "method": saved.method,
         "url": url,
-        "headers": headers,
-        "query": query,
+        "headers": preview.headers,
+        "query": preview.query,
         "bodyPreview": body_preview,
         "bodyType": saved.body_kind,
         "truncated": body_truncated,

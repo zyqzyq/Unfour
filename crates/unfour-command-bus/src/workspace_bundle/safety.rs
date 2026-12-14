@@ -1,5 +1,7 @@
 use super::*;
-use unfour_core::redaction::is_sensitive_flow_name;
+use unfour_core::redaction::{
+    is_sensitive_flow_name, is_variable_template, scrub_definition_text as scrub_text,
+};
 pub(super) fn sanitize(bundle: &mut WorkspaceBundle) -> AppResult<()> {
     if bundle
         .collections
@@ -56,15 +58,10 @@ pub(super) fn sanitize(bundle: &mut WorkspaceBundle) -> AppResult<()> {
         let settings: ApiRequestSettings =
             serde_json::from_str(&r.settings_json).map_err(|_| invalid())?;
         r.settings_json = serde_json::to_string(&settings)?;
-        for text in [&mut r.pre_request_script, &mut r.post_response_script] {
-            if let Some(text) = text {
-                *text = scrub_text(text);
-            }
-        }
         if let Some(body) = &mut r.body {
-            let mut value = json!(body);
-            scrub(&mut value);
-            *body = value.as_str().ok_or_else(invalid)?.into();
+            // The HTTP projection has already handled raw forms and text.
+            // Only structured content needs the extra device-path check.
+            scrub_nested_json(body);
         }
     }
     for c in &mut bundle.connections {
@@ -116,37 +113,6 @@ pub(super) fn sanitize(bundle: &mut WorkspaceBundle) -> AppResult<()> {
     super::templates::apply(bundle)?;
     Ok(())
 }
-fn scrub_text(text: &str) -> String {
-    let mut private_key = false;
-    text.split_inclusive('\n')
-        .map(|line| {
-            let upper = line.to_ascii_uppercase();
-            let key_start = upper.contains("-----BEGIN ") && upper.contains("PRIVATE KEY-----");
-            let key_end = upper.contains("-----END ") && upper.contains("PRIVATE KEY-----");
-            private_key |= key_start;
-            let sensitive = private_key
-                || line.contains("@unfour-secret:")
-                || unfour_core::redaction::is_sensitive_log_line(line)
-                || (is_sensitive_flow_name(line) && line.contains(['=', ':']));
-            let result = if sensitive && !is_reference_text(line.trim_end()) {
-                let ending = if line.ends_with("\r\n") {
-                    "\r\n"
-                } else if line.ends_with('\n') {
-                    "\n"
-                } else {
-                    ""
-                };
-                format!("<redacted>{ending}")
-            } else {
-                line.to_string()
-            };
-            if key_end {
-                private_key = false;
-            }
-            result
-        })
-        .collect()
-}
 // Device paths/credential handles are not portable, including JSON encoded payloads.
 fn scrub(value: &mut Value) {
     match value {
@@ -178,18 +144,30 @@ fn scrub(value: &mut Value) {
             }
         }
         Value::String(text) => {
-            if let Ok(mut parsed) = serde_json::from_str::<Value>(text) {
-                if parsed.is_object() || parsed.is_array() {
-                    scrub(&mut parsed);
-                    *text = parsed.to_string();
-                }
-            } else {
+            if !scrub_nested_json(text) && !is_reference_text(text) {
                 *text = scrub_text(text);
             }
         }
         _ => {}
     }
 }
+
+/// Only rewrite JSON when a nested value changed. This avoids reformatting
+/// unrelated user data or treating a raw form as one script assignment.
+fn scrub_nested_json(text: &mut String) -> bool {
+    let Ok(mut parsed) = serde_json::from_str::<Value>(text) else {
+        return false;
+    };
+    if parsed.is_object() || parsed.is_array() {
+        let original = parsed.clone();
+        scrub(&mut parsed);
+        if parsed != original {
+            *text = parsed.to_string();
+        }
+    }
+    true
+}
+
 pub(super) fn preview(bundle: &WorkspaceBundle) -> WorkspaceBundlePreview {
     let counts = BTreeMap::from([
         ("variables".into(), bundle.variables.len()),
@@ -348,13 +326,9 @@ fn redacted(value: &str) -> bool {
 }
 
 fn is_reference_text(value: &str) -> bool {
-    let value = value.strip_prefix("Bearer ").unwrap_or(value);
-    (value.starts_with("${/")
-        && value.ends_with('}')
-        && value.matches("${").count() == 1
-        && !value[..value.len() - 1].contains('}'))
-        || (value.starts_with("{{")
-            && value.ends_with("}}")
-            && value.matches("{{").count() == 1
-            && !value[..value.len() - 2].contains("}}"))
+    is_variable_template(value)
+        || (value.starts_with("${/")
+            && value.ends_with('}')
+            && value.matches("${").count() == 1
+            && !value[..value.len() - 1].contains('}'))
 }

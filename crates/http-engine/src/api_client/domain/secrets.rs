@@ -3,13 +3,14 @@ use std::collections::{HashMap, VecDeque};
 use reqwest::Url;
 use serde_json::Value;
 use unfour_core::models::KeyValue;
-use unfour_core::redaction::{
-    is_sensitive_key, redact_json_body, redact_key_values, REDACTED_VALUE,
-};
+use unfour_core::redaction::{is_sensitive_key, REDACTED_VALUE};
 use unfour_core::{AppError, AppResult};
 
-use super::super::DEFAULT_AUTH_JSON;
+use super::super::helpers::is_sensitive_http_field;
+use super::super::{is_bundle_variable_template as is_template, DEFAULT_AUTH_JSON};
 
+#[cfg(test)]
+mod outbound_tests;
 mod runtime;
 pub use runtime::runtime_request_secret_values;
 
@@ -41,28 +42,40 @@ pub(super) fn snapshot_auth_json(value: &str) -> String {
         // non-JSON input and redact the whole value.
         return REDACTED_VALUE.to_string();
     }
-    redact_auth_json_value(&mut parsed);
+    redact_auth_json_value(&mut parsed, REDACTED_VALUE);
     serde_json::to_string(&parsed).unwrap_or_else(|_| REDACTED_VALUE.to_string())
 }
 
-fn redact_auth_json_value(value: &mut Value) {
+/// Exchange formats use blank slots where snapshots use restore markers.
+pub(super) fn exchange_auth_json(raw: &str) -> AppResult<String> {
+    let mut parsed: Value = serde_json::from_str(raw)?;
+    redact_auth_json_value(&mut parsed, "");
+    Ok(serde_json::to_string(&parsed)?)
+}
+
+fn redact_auth_json_value(value: &mut Value, replacement: &str) {
     match value {
         Value::Object(fields) => {
             for (key, field) in fields {
                 match field {
                     Value::String(text) => {
-                        if !is_auth_plain_field(key) && !text.is_empty() {
-                            *text = REDACTED_VALUE.to_string();
+                        if text.contains("@unfour-secret:")
+                            || (!is_auth_plain_field(key) && !text.is_empty() && !is_template(text))
+                        {
+                            *text = replacement.to_owned();
                         }
                     }
-                    _ => redact_auth_json_value(field),
+                    _ => redact_auth_json_value(field, replacement),
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                redact_auth_json_value(item);
+                redact_auth_json_value(item, replacement);
             }
+        }
+        Value::String(text) if !text.is_empty() && !is_template(text) => {
+            *text = replacement.to_owned();
         }
         _ => {}
     }
@@ -82,30 +95,47 @@ pub(super) fn snapshot_request_key_values(
     auth: &str,
     query: bool,
 ) -> AppResult<Vec<KeyValue>> {
-    let mut rows = snapshot_key_values(value)?;
-    if let Some(key) = auth_target_key(auth, query) {
-        for row in &mut rows {
-            if if query {
-                row.key == key
-            } else {
-                row.key.trim().eq_ignore_ascii_case(&key)
-            } {
+    let mut rows = request_rows(value)?;
+    project_request_rows(&mut rows, auth, query, None);
+    Ok(rows)
+}
+
+pub(super) fn request_rows(value: &str) -> AppResult<Vec<KeyValue>> {
+    serde_json::from_str(value)
+        .map_err(|_| AppError::Config("stored API key-value configuration is invalid".to_string()))
+}
+
+/// Portable definitions preserve references. Diagnostic readers mask even
+/// references and may report the authentication scheme of the original value.
+pub(super) fn project_request_rows(
+    rows: &mut [KeyValue],
+    auth: &str,
+    query: bool,
+    diagnostic_mask: Option<fn(&str) -> String>,
+) {
+    let custom = auth_target_key(auth, query);
+    for row in rows {
+        if sensitive_row(&row.key, custom.as_deref(), query)
+            || row.value.contains("@unfour-secret:")
+        {
+            if let Some(mask) = diagnostic_mask {
+                row.value = mask(&row.value);
+            } else if !is_template(&row.value) && !row.value.is_empty() {
                 row.value = REDACTED_VALUE.into();
             }
         }
     }
-    Ok(rows)
 }
 
-pub(super) fn snapshot_key_values(value: &str) -> AppResult<Vec<KeyValue>> {
-    let items = serde_json::from_str::<Vec<KeyValue>>(value).map_err(|_| {
-        AppError::Config("stored API key-value configuration is invalid".to_string())
-    })?;
-    Ok(redact_key_values(
-        items,
-        |item| &item.key,
-        |item, redacted| item.value = redacted,
-    ))
+fn sensitive_row(key: &str, custom: Option<&str>, query: bool) -> bool {
+    is_sensitive_http_field(key)
+        || custom.is_some_and(|target| {
+            if query {
+                key == target
+            } else {
+                key.trim().eq_ignore_ascii_case(target)
+            }
+        })
 }
 
 pub(super) fn snapshot_body(value: Option<&str>, body_kind: &str) -> Option<String> {
@@ -115,7 +145,15 @@ pub(super) fn snapshot_body(value: Option<&str>, body_kind: &str) -> Option<Stri
         } else if is_form_urlencoded(body_kind) {
             snapshot_form_body(value)
         } else {
-            redact_json_body(value).0
+            project_json(value, None, true).unwrap_or_else(|| {
+                let safe = unfour_core::redaction::scrub_definition_text(value);
+                if body_kind.eq_ignore_ascii_case("json") && safe != value {
+                    // Broken JSON may split a key and its value across lines.
+                    REDACTED_VALUE.into()
+                } else {
+                    safe
+                }
+            })
         }
     })
 }
@@ -128,6 +166,9 @@ pub(super) fn snapshot_url(value: &str) -> String {
 }
 
 pub(super) fn snapshot_request_url(value: &str, auth: &str) -> String {
+    if value.contains("@unfour-secret:") {
+        return REDACTED_VALUE.into();
+    }
     transform_url(value, None, true, auth_target_key(auth, true).as_deref())
 }
 
@@ -173,7 +214,7 @@ fn restore_auth_json_value(external: &mut Value, current: Option<&Value>) {
                     .and_then(|map| map.get(key));
                 match field {
                     Value::String(text) => {
-                        if !is_auth_plain_field(key) && !text.is_empty() {
+                        if !is_auth_plain_field(key) && !text.is_empty() && !is_template(text) {
                             *text = if text.as_str() == REDACTED_VALUE {
                                 current
                                     .and_then(Value::as_str)
@@ -196,15 +237,15 @@ fn restore_auth_json_value(external: &mut Value, current: Option<&Value>) {
                 restore_auth_json_value(item, current);
             }
         }
+        Value::String(text) if !is_template(text) => {
+            *text = if text == REDACTED_VALUE {
+                current.and_then(Value::as_str).unwrap_or_default().into()
+            } else {
+                String::new()
+            };
+        }
         _ => {}
     }
-}
-
-pub(super) fn restore_key_values(
-    external: Vec<KeyValue>,
-    current_json: Option<&str>,
-) -> Vec<KeyValue> {
-    restore_request_key_values(external, current_json, "{}", false)
 }
 
 pub(super) fn restore_request_key_values(
@@ -217,27 +258,34 @@ pub(super) fn restore_request_key_values(
     let current = current_json
         .and_then(|value| serde_json::from_str::<Vec<KeyValue>>(value).ok())
         .unwrap_or_default();
+    // Headers are case-insensitive. Query and form keys retain case. Consume
+    // every occurrence (including disabled rows, templates and empty values).
+    let identity = |key: &str| {
+        if query {
+            key.to_owned()
+        } else {
+            key.trim().to_ascii_lowercase()
+        }
+    };
+    let mut local = HashMap::<String, VecDeque<String>>::new();
+    for row in current {
+        local
+            .entry(identity(&row.key))
+            .or_default()
+            .push_back(row.value);
+    }
     external
         .into_iter()
         .map(|mut item| {
-            if is_sensitive_key(&item.key)
-                || custom.as_ref().is_some_and(|key| {
-                    if query {
-                        item.key == *key
-                    } else {
-                        item.key.trim().eq_ignore_ascii_case(key)
-                    }
-                })
-            {
-                item.value = if item.value == REDACTED_VALUE {
-                    current
-                        .iter()
-                        .find(|candidate| candidate.key.eq_ignore_ascii_case(&item.key))
-                        .map(|candidate| candidate.value.clone())
-                        .unwrap_or_default()
-                } else {
-                    String::new()
-                };
+            if sensitive_row(&item.key, custom.as_deref(), query) {
+                let previous = local
+                    .get_mut(&identity(&item.key))
+                    .and_then(VecDeque::pop_front);
+                if item.value == REDACTED_VALUE {
+                    item.value = previous.unwrap_or_default();
+                } else if !is_template(&item.value) {
+                    item.value.clear();
+                }
             }
             item
         })
@@ -250,14 +298,35 @@ pub(super) fn restore_body(
     body_kind: &str,
 ) -> Option<String> {
     external.map(|value| {
+        if value == REDACTED_VALUE {
+            if let Some(local) = current.filter(|text| {
+                snapshot_body(Some(text), body_kind).as_deref() == Some(REDACTED_VALUE)
+            }) {
+                return local.to_owned();
+            }
+        }
         if body_kind == unfour_core::models::MULTIPART_BODY_KIND {
             super::multipart_secrets::restore(&value, current)
         } else if is_form_urlencoded(body_kind) {
             restore_form_body(value, current)
         } else {
-            restore_redacted_json(&value, current).unwrap_or(value)
+            project_json(&value, current, false)
+                .unwrap_or_else(|| restore_definition_text(value, current))
         }
     })
+}
+
+/// Never splice credentials into remotely edited script source. Keep a local
+/// original only when the incoming text is exactly its own safe projection.
+pub(super) fn restore_definition_text(value: String, current: Option<&str>) -> String {
+    if value.contains(REDACTED_VALUE) {
+        if let Some(local) =
+            current.filter(|local| unfour_core::redaction::scrub_definition_text(local) == value)
+        {
+            return local.to_owned();
+        }
+    }
+    value
 }
 
 #[cfg(test)]
@@ -275,62 +344,74 @@ fn is_form_urlencoded(body_kind: &str) -> bool {
 /// raw `key=value&...` string; both are redacted by form-field key like
 /// headers and query parameters.
 fn snapshot_form_body(value: &str) -> String {
-    if let Ok(items) = serde_json::from_str::<Vec<KeyValue>>(value) {
-        let items = redact_key_values(
-            items,
-            |item| &item.key,
-            |item, redacted| item.value = redacted,
-        );
+    if let Ok(items) = snapshot_request_key_values(value, "{}", true) {
         return serde_json::to_string(&items).unwrap_or_else(|_| REDACTED_VALUE.to_string());
+    }
+    if value.trim_start().starts_with(['[', '{']) && serde_json::from_str::<Value>(value).is_ok() {
+        // A malformed row collection must not escape as a single raw pair.
+        return REDACTED_VALUE.into();
     }
     transform_pair_components(value, None, true, None)
 }
 
 fn restore_form_body(external: String, current: Option<&str>) -> String {
     if let Ok(items) = serde_json::from_str::<Vec<KeyValue>>(&external) {
-        let items = restore_key_values(items, current);
+        let items = restore_request_key_values(items, current, "{}", true);
         return serde_json::to_string(&items).unwrap_or(external);
     }
     transform_pair_components(&external, current, false, None)
 }
 
-fn restore_redacted_json(external: &str, current: Option<&str>) -> Option<String> {
-    let mut external = serde_json::from_str::<Value>(external).ok()?;
-    let current = current.and_then(|value| serde_json::from_str::<Value>(value).ok());
-    restore_redacted_value(&mut external, current.as_ref());
-    serde_json::to_string(&external).ok()
+fn project_json(text: &str, current: Option<&str>, snapshot: bool) -> Option<String> {
+    let mut value = serde_json::from_str::<Value>(text).ok()?;
+    let current = current.and_then(|v| serde_json::from_str::<Value>(v).ok());
+    if project_fields(&mut value, current.as_ref(), snapshot) {
+        serde_json::to_string(&value).ok()
+    } else {
+        Some(text.into())
+    }
 }
 
-fn restore_redacted_value(external: &mut Value, current: Option<&Value>) {
-    match external {
+fn project_fields(value: &mut Value, current: Option<&Value>, snapshot: bool) -> bool {
+    let mut changed = false;
+    match value {
         Value::Object(fields) => {
             for (key, value) in fields {
-                let current = current
-                    .and_then(Value::as_object)
-                    .and_then(|map| map.get(key));
+                let previous = current.and_then(|v| v.get(key));
                 if is_sensitive_key(key) {
-                    *value = if value.as_str() == Some(REDACTED_VALUE) {
-                        current
+                    if value
+                        .as_str()
+                        .is_some_and(|text| text.is_empty() || is_template(text))
+                    {
+                        continue;
+                    }
+                    *value = if snapshot {
+                        Value::String(REDACTED_VALUE.into())
+                    } else if value.as_str() == Some(REDACTED_VALUE) {
+                        previous
                             .cloned()
                             .unwrap_or_else(|| Value::String(String::new()))
                     } else {
                         Value::String(String::new())
                     };
+                    changed = true;
                 } else {
-                    restore_redacted_value(value, current);
+                    changed |= project_fields(value, previous, snapshot);
                 }
             }
         }
         Value::Array(items) => {
-            for (index, value) in items.iter_mut().enumerate() {
-                let current = current
-                    .and_then(Value::as_array)
-                    .and_then(|items| items.get(index));
-                restore_redacted_value(value, current);
+            for (i, item) in items.iter_mut().enumerate() {
+                changed |= project_fields(item, current.and_then(|v| v.get(i)), snapshot);
             }
+        }
+        Value::String(text) if snapshot && text.contains("@unfour-secret:") => {
+            *text = REDACTED_VALUE.into();
+            changed = true;
         }
         _ => {}
     }
+    changed
 }
 
 fn transform_url(
@@ -360,7 +441,7 @@ fn transform_userinfo_password(value: &str, local: Option<&str>, snapshot: bool)
         return value.to_string();
     };
     let password = &value[start..end];
-    if password.is_empty() {
+    if password.is_empty() || is_template(password) {
         return value.to_string();
     }
     let replacement = if snapshot {
@@ -380,7 +461,7 @@ fn transform_userinfo_password(value: &str, local: Option<&str>, snapshot: bool)
 
 /// Locate the byte span of the userinfo password: the authority section is
 /// the text between `://` and the first `/`, `?` or `#`, and the password is
-/// the part between the last `:` of the userinfo and the terminating `@`.
+/// the part between the first `:` of the userinfo and the terminating `@`.
 fn userinfo_password_span(value: &str) -> Option<(usize, usize)> {
     let scheme_end = value.find("://")?;
     if value[..scheme_end].contains(['/', '?', '#']) {
@@ -392,7 +473,7 @@ fn userinfo_password_span(value: &str) -> Option<(usize, usize)> {
         .map_or(value.len(), |offset| authority_start + offset);
     let authority = &value[authority_start..authority_end];
     let at_index = authority.rfind('@')?;
-    let colon_index = authority[..at_index].rfind(':')?;
+    let colon_index = authority[..at_index].find(':')?;
     Some((
         authority_start + colon_index + 1,
         authority_start + at_index,
@@ -430,20 +511,24 @@ fn transform_pair_component(
     let Some((key, decoded_value)) = decode_query_component(component) else {
         return component.to_string();
     };
-    if !is_sensitive_key(&key) && custom_key != Some(key.as_str()) {
+    if !is_sensitive_http_field(&key)
+        && custom_key != Some(key.as_str())
+        && !decoded_value.contains("@unfour-secret:")
+    {
         return component.to_string();
     }
     let raw_key = component
         .split_once('=')
         .map(|(key, _)| key)
         .unwrap_or(component);
+    let previous = local_values.get_mut(&key).and_then(VecDeque::pop_front);
+    if is_template(&decoded_value) || decoded_value.is_empty() {
+        return component.to_owned();
+    }
     let value = if snapshot {
         ENCODED_REDACTED_VALUE.to_string()
     } else if decoded_value == REDACTED_VALUE {
-        local_values
-            .get_mut(&key.to_ascii_lowercase())
-            .and_then(VecDeque::pop_front)
-            .unwrap_or_default()
+        previous.unwrap_or_default()
     } else {
         String::new()
     };
@@ -468,7 +553,7 @@ fn sensitive_query_values(
         let Some((key, _)) = decode_query_component(component) else {
             continue;
         };
-        if !is_sensitive_key(&key) && custom_key != Some(key.as_str()) {
+        if !is_sensitive_http_field(&key) && custom_key != Some(key.as_str()) {
             continue;
         }
         let raw_value = component
@@ -476,7 +561,7 @@ fn sensitive_query_values(
             .map(|(_, value)| value)
             .unwrap_or_default();
         values
-            .entry(key.to_ascii_lowercase())
+            .entry(key)
             .or_default()
             .push_back(raw_value.to_string());
     }

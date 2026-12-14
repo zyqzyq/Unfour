@@ -155,9 +155,9 @@ async fn sharing_preserves_variable_templates_without_keychain_or_cloud_secrets(
             .await
             .unwrap();
     assert!(auth.contains("{{access_token}}"));
-    // The existing cloud/domain snapshot still redacts authentication fields.
+    // Domain snapshots also retain pure references, without resolving them.
     let canonical = bus.workspace_bundle_export(copy.id).await.unwrap();
-    assert!(!canonical.contains("Bearer {{access_token}}"));
+    assert!(canonical.contains("Bearer {{access_token}}"));
 }
 
 #[test]

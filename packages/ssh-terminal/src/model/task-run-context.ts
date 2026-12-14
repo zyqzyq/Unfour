@@ -1,3 +1,4 @@
+import { isSensitiveFieldName as sensitiveTaskInput } from "@unfour/command-client";
 import type { SshTaskDetail, SshTaskInputSource, SshTaskRun, SshTaskRunContextInput } from "@unfour/command-client";
 import { activeWorkspaceEnvironmentId, defaultTaskRunInputs, mergeWorkspaceVariables, workspaceEnvironmentById, type WorkspaceEnvironmentLike, type WorkspaceVariableLike } from "./task-run-inputs";
 import { detectTaskInputs, preferredTaskConnectionId } from "./task-template";
@@ -6,10 +7,7 @@ export function taskVersion(detail: SshTaskDetail) {
   return [detail.task.updatedAt, ...detail.steps.map((step) => `${step.id}:${step.updatedAt}`)].join("|");
 }
 
-// Mirrors the shared Rust sensitive-name boundary; Rust remains authoritative.
-export function sensitiveTaskInput(name: string) {
-  return /authorization|cookie|password|passwd|secret|token|apikey|privatekey|passphrase|credential|licensekey/.test(name.toLowerCase().replace(/[_ -]/g, ""));
-}
+export { sensitiveTaskInput };
 
 export function taskRunDefaults(names: string[], variables: WorkspaceVariableLike[], environment: WorkspaceEnvironmentLike | null) {
   const merged = mergeWorkspaceVariables(variables, environment);

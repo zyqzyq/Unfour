@@ -1,13 +1,8 @@
+import { isSensitiveUrlKey as credentialField } from "../../sensitive-url";
 import type { ApiRequestInput, KeyValue } from "../../types";
 import { resolveInput, resolveTemplate } from "./helpers";
 
 const masked = "<redacted>";
-
-function credentialField(key: string) {
-  if (/^(auth|x-auth)$/i.test(key.trim())) return true;
-  return /authorization|cookie|password|passwd|token|secret|apikey|privatekey|licensekey|passphrase|credential|signature|^sig$/i
-    .test(key.trim().replace(/[-_ ]/g, ""));
-}
 
 /** The browser preview has no Rust backend. Mask its history at the mock command boundary. */
 export function mockHistoryRequest(

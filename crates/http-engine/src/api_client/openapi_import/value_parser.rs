@@ -40,7 +40,7 @@ pub(super) fn parse_parameters(
                 .get("x-unfour-redacted")
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
-                || import_sensitive_key(&name);
+                || is_sensitive_key(&name);
             let item = KeyValue {
                 key: name.clone(),
                 value: if redacted {
@@ -117,7 +117,7 @@ pub(super) fn parse_request_body(
             .into_iter()
             .flat_map(|object| object.iter())
             .map(|(key, value)| {
-                let redacted = import_sensitive_key(key) || value.as_str() == Some(REDACTED_VALUE);
+                let redacted = is_sensitive_key(key) || value.as_str() == Some(REDACTED_VALUE);
                 KeyValue {
                     key: key.clone(),
                     value: if redacted {
@@ -250,18 +250,6 @@ fn infer_body_kind(content_type: &str) -> &'static str {
     } else {
         "json"
     }
-}
-
-fn import_sensitive_key(value: &str) -> bool {
-    if is_sensitive_key(value) {
-        return true;
-    }
-    let normalized = value.trim().to_ascii_lowercase().replace('-', "_");
-    normalized.contains("password")
-        || normalized.contains("passphrase")
-        || normalized.contains("secret")
-        || normalized.ends_with("token")
-        || normalized.ends_with("api_key")
 }
 
 fn is_form_body_kind(value: &str) -> bool {

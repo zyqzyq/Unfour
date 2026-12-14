@@ -1,14 +1,38 @@
+mod definition;
 mod known_values;
+pub use definition::{is_variable_template, scrub_definition_text};
 pub use known_values::scrub_secret_values;
 
-/// Flow input/output names; keep aligned with packages/flow/src/model.ts.
-pub fn is_sensitive_flow_name(value: &str) -> bool {
+/// Conservative fallback for structured names. A schema, an explicit Secret
+/// flag or a credential binding takes precedence over the metric exceptions.
+/// Keep in sync with command-client's isSensitiveFieldName.
+pub fn is_sensitive_field_name(value: &str) -> bool {
     let normalized: String = value
+        .trim()
         .to_ascii_lowercase()
         .chars()
         .filter(|c| !matches!(c, '_' | '-' | ' '))
         .collect();
-    [
+    if matches!(
+        normalized.as_str(),
+        "maxtokens"
+            | "maxcompletiontokens"
+            | "maxoutputtokens"
+            | "tokencount"
+            | "prompttokens"
+            | "completiontokens"
+            | "totaltokens"
+            | "inputtokens"
+            | "outputtokens"
+            | "passwordlength"
+            | "secretenabled"
+    ) {
+        return false;
+    }
+    matches!(
+        normalized.as_str(),
+        "pwd" | "connectionstring" | "databaseurl"
+    ) || [
         "authorization",
         "cookie",
         "password",
@@ -25,32 +49,22 @@ pub fn is_sensitive_flow_name(value: &str) -> bool {
     .any(|marker| normalized.contains(marker))
 }
 
+pub use is_sensitive_field_name as is_sensitive_flow_name;
+
 pub const REDACTED_VALUE: &str = "<redacted>";
 
 /// Shared Workspace Bundle and Cloud Sync variable boundary. Handles are local
 /// secrets even if an older or untrusted record has lost its explicit flag.
 pub fn is_sensitive_workspace_variable(key: &str, value: &str, is_secret: bool) -> bool {
-    is_secret || is_sensitive_flow_name(key) || value.contains("@unfour-secret:")
+    is_secret || is_sensitive_key(key) || value.contains("@unfour-secret:")
 }
 
 pub fn is_sensitive_key(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "authorization"
-            | "cookie"
-            | "proxy-authorization"
-            | "x-api-key"
-            | "x-auth-token"
-            | "password"
-            | "passwd"
-            | "token"
-            | "access_token"
-            | "refresh_token"
-            | "secret"
-            | "private_key"
-            | "api_key"
-            | "license_key"
-    )
+    is_sensitive_field_name(value)
+        || matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "x-auth" | "sig" | "signature"
+        )
 }
 
 pub fn is_sensitive_log_line(value: &str) -> bool {
@@ -518,7 +532,22 @@ mod flow_name_tests {
         ] {
             assert!(super::is_sensitive_flow_name(key), "{key}");
         }
-        for key in ["DEPLOY", "VERSION", "buildId"] {
+        for key in [
+            "DEPLOY",
+            "VERSION",
+            "buildId",
+            "max_tokens",
+            "tokenCount",
+            "password_length",
+            "secret-enabled",
+        ] {
+            assert!(!super::is_sensitive_key(key));
+            assert!(super::is_sensitive_workspace_variable(key, "value", true));
+            assert!(super::is_sensitive_workspace_variable(
+                key,
+                "@unfour-secret:local",
+                false
+            ));
             assert!(!super::is_sensitive_flow_name(key), "{key}");
         }
     }

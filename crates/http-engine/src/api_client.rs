@@ -16,7 +16,10 @@ use helpers::{build_url, normalize_entity_id, parse_method, validate_workspace_i
 mod auth;
 mod collections;
 mod domain;
-pub use domain::runtime_request_secret_values;
+pub use domain::{
+    runtime_request_secret_values, saved_request_preview, saved_request_summary,
+    SavedRequestPreview,
+};
 mod execution;
 mod terminal_curl;
 pub use terminal_curl::{prepare_terminal_curl, PreparedTerminalCurl};

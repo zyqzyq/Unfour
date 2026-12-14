@@ -7,7 +7,10 @@ pub(super) fn snapshot(body: &str) -> String {
     };
     for part in &mut parts {
         if let ApiMultipartPart::Text { key, value, .. } = part {
-            if is_sensitive_key(key) {
+            if (is_sensitive_key(key) || value.contains("@unfour-secret:"))
+                && !value.is_empty()
+                && !crate::is_bundle_variable_template(value)
+            {
                 *value = REDACTED_VALUE.into();
             }
         }
@@ -23,7 +26,7 @@ pub(super) fn restore(body: &str, current: Option<&str>) -> String {
     let current = parse_multipart_definition(current).unwrap_or_default();
     for part in &mut parts {
         if let ApiMultipartPart::Text { id, key, value, .. } = part {
-            if is_sensitive_key(key) {
+            if is_sensitive_key(key) && !crate::is_bundle_variable_template(value) {
                 *value = if value == REDACTED_VALUE {
                     current
                         .iter()
@@ -33,9 +36,7 @@ pub(super) fn restore(body: &str, current: Option<&str>) -> String {
                                 key: old_key,
                                 value,
                                 ..
-                            } if old_id == id && old_key.eq_ignore_ascii_case(key) => {
-                                Some(value.clone())
-                            }
+                            } if old_id == id && old_key == key => Some(value.clone()),
                             _ => None,
                         })
                         .unwrap_or_default()

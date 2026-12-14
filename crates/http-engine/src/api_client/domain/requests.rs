@@ -441,7 +441,14 @@ async fn stored_request_fields_on(
         now,
     )
     .await?;
-    let name = stored_request_name(input.name.as_deref(), &input.method, &input.url)?;
+    let name = stored_request_name(
+        input.name.as_deref(),
+        &input.method,
+        &super::secrets::snapshot_request_url(
+            &input.url,
+            input.auth_json.as_deref().unwrap_or(DEFAULT_AUTH_JSON),
+        ),
+    )?;
     Ok(StoredRequestFields {
         name,
         location,

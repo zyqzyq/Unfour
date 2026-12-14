@@ -5,9 +5,6 @@ use unfour_core::domain::{
 };
 use unfour_core::{AppError, AppResult};
 
-use super::secrets::{
-    snapshot_auth_json, snapshot_body, snapshot_request_key_values, snapshot_request_url,
-};
 use super::{collection_on, effective_parent, folder_on, request_on, ApiClientService};
 
 impl ApiClientService {
@@ -70,27 +67,19 @@ impl ApiClientService {
                     key.parent_entity_id = Some(parent.to_string());
                     return Ok(tombstone(key, deleted_at, request.revision));
                 }
-                Ok(DomainSnapshot::ApiRequest(ApiRequestSnapshot {
+                let mut record = ApiRequestSnapshot {
                     id: request.id,
                     workspace_id: request.workspace_id,
                     collection_id: request.collection_id,
                     parent_folder_id: request.parent_folder_id,
                     name: request.name,
                     sort_order: request.sort_order,
-                    auth_json: snapshot_auth_json(&request.auth_json),
+                    auth_json: request.auth_json,
                     method: request.method,
-                    url: snapshot_request_url(&request.url, &request.auth_json),
-                    headers: snapshot_request_key_values(
-                        &request.headers_json,
-                        &request.auth_json,
-                        false,
-                    )?,
-                    query: snapshot_request_key_values(
-                        &request.query_json,
-                        &request.auth_json,
-                        true,
-                    )?,
-                    body: snapshot_body(request.body.as_deref(), &request.body_kind),
+                    url: request.url,
+                    headers: serde_json::from_str(&request.headers_json)?,
+                    query: serde_json::from_str(&request.query_json)?,
+                    body: request.body,
                     body_kind: request.body_kind,
                     settings_json: request.settings_json,
                     pre_request_script: request.pre_request_script,
@@ -99,7 +88,9 @@ impl ApiClientService {
                     created_at: request.created_at,
                     updated_at: request.updated_at,
                     revision: request.revision,
-                }))
+                };
+                super::sanitize_portable_api_request(&mut record)?;
+                Ok(DomainSnapshot::ApiRequest(record))
             }
             _ => Err(AppError::Validation(
                 "API snapshot requires an API domain entity type".to_string(),

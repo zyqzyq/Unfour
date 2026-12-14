@@ -2,41 +2,11 @@ use serde_json::Value;
 
 pub const MAX_BODY_PREVIEW_BYTES: usize = 20 * 1024;
 
-fn normalize(name: &str) -> String {
-    name.to_ascii_lowercase().replace(['-', '_'], "")
-}
+pub use unfour_core::redaction::is_sensitive_key;
 
-pub fn is_sensitive_key(name: &str) -> bool {
-    matches!(
-        normalize(name).as_str(),
-        "password"
-            | "passwd"
-            | "pwd"
-            | "token"
-            | "accesstoken"
-            | "refreshtoken"
-            | "apikey"
-            | "secret"
-            | "clientsecret"
-            | "authorization"
-            | "cookie"
-            | "setcookie"
-            | "proxyauthorization"
-            | "xapikey"
-            | "xauthtoken"
-            | "privatekey"
-            | "connectionstring"
-            | "databaseurl"
-            | "credentialref"
-    )
-}
-
-/// Variable metadata uses the authoritative flag and the shared variable
-/// fallback, while retaining the MCP adapter's existing sensitive-key coverage.
+/// Use the same Secret flag, credential handles and field fallback as export.
 pub fn mask_variable_value(key: &str, value: &str, is_secret: bool) -> String {
-    if unfour_core::redaction::is_sensitive_workspace_variable(key, value, is_secret)
-        || is_sensitive_key(key)
-    {
+    if unfour_core::redaction::is_sensitive_workspace_variable(key, value, is_secret) {
         mask_secret(value)
     } else {
         value.to_owned()
@@ -61,6 +31,11 @@ pub fn mask_secret(value: &str) -> String {
     }
 
     let (scheme, secret) = split_scheme(trimmed);
+    if secret == unfour_core::redaction::REDACTED_VALUE
+        || secret.eq_ignore_ascii_case("%3Credacted%3E")
+    {
+        return "[mask redacted]".into();
+    }
     let len = secret.chars().count();
     let kind = classify_secret(scheme, secret, len);
     // Fingerprint the secret material (post-scheme) so the same token correlates

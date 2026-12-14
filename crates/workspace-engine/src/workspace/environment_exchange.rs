@@ -4,15 +4,7 @@ use unfour_core::models::{
     ApiCollectionExportArtifact, WorkspaceEnvironment, WorkspaceVariableInput,
 };
 
-fn sensitive(key: &str) -> bool {
-    let key = key.to_ascii_lowercase().replace('-', "_");
-    unfour_core::redaction::is_sensitive_key(&key)
-        || key.contains("password")
-        || key.contains("secret")
-        || key.contains("passphrase")
-        || key.ends_with("token")
-        || key.ends_with("api_key")
-}
+use unfour_core::redaction::is_sensitive_workspace_variable;
 
 fn decode(content: &str) -> AppResult<(String, String, Vec<WorkspaceVariableInput>)> {
     if content.len() > 10 * 1024 * 1024 {
@@ -52,7 +44,11 @@ fn decode(content: &str) -> AppResult<(String, String, Vec<WorkspaceVariableInpu
                 .to_string();
             let is_secret = v["isSecret"].as_bool().unwrap_or(false)
                 || v["type"] == "secret"
-                || sensitive(&key);
+                || is_sensitive_workspace_variable(
+                    &key,
+                    v["value"].as_str().unwrap_or_default(),
+                    false,
+                );
             Ok(WorkspaceVariableInput {
                 id: None,
                 key,
@@ -148,7 +144,7 @@ impl WorkspaceService {
             .find(|e| e.id == environment_id)
             .ok_or_else(|| AppError::NotFound("workspace environment".into()))?;
         let variables = environment.variables.iter().map(|v| {
-            let redacted = v.is_secret || sensitive(&v.key);
+            let redacted = is_sensitive_workspace_variable(&v.key, &v.value, v.is_secret);
             let value = if redacted { "" } else { &v.value };
             if format=="postman" { json!({"key":v.key,"value":value,"type":if redacted {"secret"} else {"default"},"enabled":v.is_enabled,"description":v.description,"redacted":redacted}) }
             else { json!({"key":v.key,"value":value,"isSecret":redacted,"isEnabled":v.is_enabled,"description":v.description,"redacted":redacted}) }

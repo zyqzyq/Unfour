@@ -166,44 +166,18 @@ fn validate(parsed: &mut NormalizedCollection, warnings: &mut Vec<String>) -> Ap
     Ok(())
 }
 
-fn sensitive(key: &str) -> bool {
-    let key = key.to_ascii_lowercase().replace('-', "_");
-    unfour_core::redaction::is_sensitive_key(&key)
-        || key.contains("password")
-        || key.contains("secret")
-        || key.contains("passphrase")
-        || key.ends_with("token")
-        || key.ends_with("api_key")
-}
-
-fn redact(value: &str) -> String {
-    if value
-        .strip_prefix("{{")
-        .and_then(|v| v.strip_suffix("}}"))
-        .is_some_and(|name| {
-            !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-        })
-    {
-        value.into()
-    } else {
-        String::new()
-    }
-}
-
-fn safe_request(request: ApiSavedRequest) -> AppResult<NormalizedRequest> {
-    let request = super::super::domain::sanitize_saved_request(request)?;
+fn safe_request(
+    request: ApiSavedRequest,
+    format: &ApiCollectionExportFormat,
+) -> AppResult<NormalizedRequest> {
+    let request = super::super::domain::sanitize_saved_request(request, format)?;
     let mut headers: Vec<KeyValue> = serde_json::from_str(&request.headers_json)?;
     let mut query: Vec<KeyValue> = serde_json::from_str(&request.query_json)?;
     for pair in headers.iter_mut().chain(query.iter_mut()) {
-        if sensitive(&pair.key) {
-            pair.value = redact(&pair.value);
+        if pair.value == unfour_core::redaction::REDACTED_VALUE {
+            pair.value.clear();
         }
     }
-    let mut auth: Value = serde_json::from_str(&request.auth_json)?;
-    redact_auth(&mut auth);
     // Saved multipart definitions have no runtime paths; validate before export.
     if request.body_kind == "multipart-form-data" {
         unfour_core::models::parse_multipart_definition(request.body.as_deref())?;
@@ -212,41 +186,18 @@ fn safe_request(request: ApiSavedRequest) -> AppResult<NormalizedRequest> {
         parent_source_id: request.parent_folder_id,
         name: request.name,
         method: request.method,
-        url: super::super::domain::export_url(&request.url),
+        url: request.url,
         headers,
         query,
-        body: super::super::domain::export_body(request.body.as_deref(), &request.body_kind),
+        body: request.body,
         body_kind: request.body_kind,
-        auth_json: serde_json::to_string(&auth)?,
+        auth_json: request.auth_json,
         settings_json: request.settings_json,
         pre_request_script: request.pre_request_script,
         post_response_script: request.post_response_script,
         script_schema_version: request.script_schema_version,
         sort_order: request.sort_order,
     })
-}
-
-fn redact_auth(value: &mut Value) {
-    match value {
-        Value::Object(fields) => {
-            for (key, value) in fields {
-                if !["type", "key", "username", "addTo"].contains(&key.as_str()) {
-                    if let Some(text) = value.as_str() {
-                        *value = Value::String(redact(text));
-                    } else {
-                        redact_auth(value);
-                    }
-                }
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                redact_auth(item);
-            }
-        }
-        Value::String(text) => *text = redact(text),
-        _ => {}
-    }
 }
 
 impl ApiClientService {
@@ -266,7 +217,7 @@ impl ApiClientService {
             .await?
             .into_iter()
             .filter(|r| r.collection_id == collection_id)
-            .map(safe_request)
+            .map(|request| safe_request(request, &format))
             .collect::<AppResult<Vec<_>>>()?;
         let base_name = super::super::openapi_export::sanitize_file_name(&collection.name);
         let parsed = NormalizedCollection {

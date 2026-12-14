@@ -1,12 +1,19 @@
-// Keep the query-key policy aligned with unfour_core::redaction::is_sensitive_key.
-const sensitiveKeys = new Set([
-  "authorization", "cookie", "proxy-authorization", "x-api-key", "x-auth-token",
-  "password", "passwd", "token", "access_token", "refresh_token", "secret",
-  "private_key", "api_key", "license_key",
+// Presentation and mock diagnostics mirror unfour_core::redaction. Explicit
+// Secret flags and configured auth targets take precedence over this fallback.
+const metricNames = new Set([
+  "maxtokens", "maxcompletiontokens", "maxoutputtokens", "tokencount",
+  "prompttokens", "completiontokens", "totaltokens", "inputtokens",
+  "outputtokens", "passwordlength", "secretenabled",
 ]);
 
+export function isSensitiveFieldName(name: string) {
+  const key = name.trim().toLowerCase().replace(/[_ -]/g, "");
+  return !metricNames.has(key) &&
+    /authorization|cookie|password|passwd|secret|token|apikey|privatekey|passphrase|credential|licensekey|^(pwd|connectionstring|databaseurl)$/.test(key);
+}
+
 export function isSensitiveUrlKey(key: string) {
-  return sensitiveKeys.has(key.trim().toLowerCase());
+  return isSensitiveFieldName(key) || /^(auth|x-auth|sig)$/i.test(key.trim()) || /signature/i.test(key);
 }
 
 export function urlContainsCredentials(value: string) {

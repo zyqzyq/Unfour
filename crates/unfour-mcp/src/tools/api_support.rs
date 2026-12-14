@@ -69,6 +69,7 @@ pub(super) fn parse_key_values(value: Option<&Value>) -> Result<Vec<KeyValue>, T
 }
 
 pub(super) fn safe_request_summary(saved: &ApiSavedRequest) -> Value {
+    let (name, url) = unfour_command_bus::saved_request_summary(saved);
     let header_count = serde_json::from_str::<Vec<Value>>(&saved.headers_json)
         .map(|headers| headers.len())
         .unwrap_or(0);
@@ -77,9 +78,9 @@ pub(super) fn safe_request_summary(saved: &ApiSavedRequest) -> Value {
         "workspaceId": saved.workspace_id,
         "collectionId": saved.collection_id,
         "parentId": saved.parent_folder_id,
-        "name": saved.name,
+        "name": name,
         "method": saved.method,
-        "url": redact_url_query(&saved.url),
+        "url": redact_url_query(&url),
         "hasBody": saved.body.as_ref().is_some_and(|body| !body.is_empty()),
         "headerCount": header_count,
         "updatedAt": saved.updated_at

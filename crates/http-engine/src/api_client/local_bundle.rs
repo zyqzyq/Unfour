@@ -1,19 +1,7 @@
 use super::*;
 use sqlx::SqliteConnection;
 
-pub fn is_bundle_variable_template(value: &str) -> bool {
-    let value = value.strip_prefix("Bearer ").unwrap_or(value);
-    value
-        .strip_prefix("{{")
-        .and_then(|v| v.strip_suffix("}}"))
-        .is_some_and(|key| {
-            !key.trim().is_empty()
-                && key
-                    .trim()
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
-        })
-}
+pub use unfour_core::redaction::is_variable_template as is_bundle_variable_template;
 
 impl ApiClientService {
     pub async fn bundle_requests_on(

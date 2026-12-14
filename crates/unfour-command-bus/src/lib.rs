@@ -41,6 +41,7 @@ pub use unfour_database_engine::{
     classify_sql_safety, sql_has_outer_write_where_for_driver, sql_is_proven_read_for_driver,
     sql_is_single_statement_for_driver, DatabaseDialect,
 };
+pub use unfour_http_engine::api_client::{saved_request_preview, saved_request_summary};
 pub use unfour_ssh_engine::validate_diagnostic_command;
 use unfour_workspace_engine::WorkspaceService;
 

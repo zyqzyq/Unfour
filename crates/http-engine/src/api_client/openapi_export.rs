@@ -52,7 +52,7 @@ impl ApiClientService {
         let sanitized_requests = requests
             .iter()
             .cloned()
-            .map(super::domain::sanitize_saved_request)
+            .map(|request| super::domain::sanitize_saved_request(request, &format))
             .collect::<AppResult<Vec<_>>>()?;
         let source = OpenApiExportSource {
             collection,

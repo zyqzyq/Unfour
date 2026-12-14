@@ -127,10 +127,11 @@ impl CommandBus {
                                 .map(|v| v.len())
                                 .unwrap_or(0);
                         let has_body = r.body.as_ref().is_some_and(|b| !b.is_empty());
-                        let url_preview = truncate_url_preview(&r.url);
+                        let (name, url) = crate::saved_request_summary(&r);
+                        let url_preview = truncate_url_preview(&url);
                         ApiRequestSummary {
                             id: r.id,
-                            name: r.name,
+                            name,
                             method: r.method,
                             url_preview,
                             collection_id: r.collection_id,

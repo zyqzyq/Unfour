@@ -6,6 +6,7 @@ mod environment_secrets;
 mod execution_outcomes;
 mod flow;
 mod metadata;
+mod saved_request_safety;
 mod script_diagnostics;
 mod sql_policy;
 use std::path::{Path, PathBuf};

@@ -10,11 +10,9 @@ use unfour_core::{AppError, AppResult};
 
 /// Credential names used in HTTP execution snapshots and local diagnostics.
 pub(super) fn is_sensitive_http_field(key: &str) -> bool {
-    let key = key.trim().to_ascii_lowercase();
-    unfour_core::redaction::is_sensitive_key(&key)
-        || unfour_core::redaction::is_sensitive_flow_name(&key)
-        || key.contains("signature")
-        || matches!(key.as_str(), "auth" | "x-auth" | "sig")
+    unfour_core::redaction::is_sensitive_key(key)
+        || key.trim().eq_ignore_ascii_case("auth")
+        || key.to_ascii_lowercase().contains("signature")
 }
 
 pub(super) fn parse_method(method: &str) -> AppResult<Method> {
