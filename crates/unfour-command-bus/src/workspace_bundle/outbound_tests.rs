@@ -165,6 +165,53 @@ async fn outbound_safety_share_round_trip_preserves_raw_form_and_url_templates()
 }
 
 #[tokio::test]
+async fn review_regression_truncated_password_is_local_only_after_url_edit() {
+    let bus = CommandBus::ephemeral().await.unwrap();
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let name: String = format!(
+        "GET https://alice:sentinel-old{}@host.invalid",
+        "密".repeat(120)
+    )
+    .chars()
+    .take(120)
+    .collect();
+    let input = json!({"workspaceId":ws,"method":"GET","url":"https://example.invalid/new","name":name,"headers":[],"query":[],"bodyKind":"none"});
+    let saved = bus
+        .save_api_request(serde_json::from_value(input).unwrap())
+        .await
+        .unwrap();
+    let snapshot = bus
+        .read_domain_snapshot(&DomainEntityKey::new(
+            DomainEntityType::ApiRequest,
+            &ws,
+            &saved.id,
+        ))
+        .await
+        .unwrap();
+    assert!(!serde_json::to_string(&snapshot)
+        .unwrap()
+        .contains("sentinel-"));
+    for format in [
+        ApiCollectionExportFormat::Unfour,
+        ApiCollectionExportFormat::Postman,
+        ApiCollectionExportFormat::Json,
+        ApiCollectionExportFormat::Yaml,
+    ] {
+        let file = bus
+            .api_collection_export(ws.clone(), saved.collection_id.clone(), format.clone())
+            .await
+            .unwrap();
+        assert!(!file.content.contains("sentinel-"), "{format:?}");
+    }
+    let bundle = bus
+        .workspace_bundle_export_with_options(ws.clone(), Default::default())
+        .await
+        .unwrap();
+    assert!(!bundle.content.contains("sentinel-"));
+    assert_eq!(bus.list_saved_api_requests(ws).await.unwrap()[0].name, name);
+}
+
+#[tokio::test]
 async fn outbound_safety_external_apply_matches_repeated_rows_in_order() {
     let (bus, ws, _, saved) = source().await;
     let DomainSnapshot::ApiRequest(snapshot) = bus

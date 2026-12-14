@@ -14,6 +14,41 @@ fn check(result: &Value) {
 }
 
 #[test]
+fn review_regression_truncated_password_after_url_edit_in_both_mcp_channels() {
+    let tools = ToolRegistry::with_command_bus(LocalCommandBusAdapter::ephemeral().unwrap());
+    let name: String = format!(
+        "GET https://alice:sentinel-fragment{}@old.invalid",
+        "x".repeat(120)
+    )
+    .chars()
+    .take(120)
+    .collect();
+    let created = tools
+        .call(
+            "unfour.api.create_request",
+            json!({
+                "method":"GET","name":name,"url":"https://example.invalid/new"
+            }),
+        )
+        .unwrap();
+    check(&created);
+    let id = &created["structuredContent"]["request"]["id"];
+    let updated = tools
+        .call(
+            "unfour.api.update_request",
+            json!({"requestId":id,"url":"https://example.invalid/moved"}),
+        )
+        .unwrap();
+    check(&updated);
+    check(&tools.call("unfour.api.list_requests", json!({})).unwrap());
+    check(
+        &tools
+            .call("unfour.api.get_request", json!({"requestId":id}))
+            .unwrap(),
+    );
+}
+
+#[test]
 fn review_regression_old_name_after_url_edit_is_projected_in_both_mcp_channels() {
     let adapter = LocalCommandBusAdapter::ephemeral().unwrap();
     let tools = ToolRegistry::with_command_bus(adapter);

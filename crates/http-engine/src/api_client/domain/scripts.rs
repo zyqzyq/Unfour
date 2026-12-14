@@ -1,4 +1,7 @@
-use unfour_core::redaction::{is_variable_template, scrub_definition_text, REDACTED_VALUE};
+use tree_sitter::Node;
+use unfour_core::redaction::{
+    is_sensitive_key, is_variable_template, scrub_definition_text, REDACTED_VALUE,
+};
 
 /// Older projections replaced individual lines. A partial program is not
 /// executable, even when the remaining lines look valid on their own.
@@ -20,146 +23,177 @@ pub(super) fn project(script: &mut Option<String>) {
     let Some(source) = script.as_deref() else {
         return;
     };
-    if incomplete(source)
-        || source.contains("@unfour-secret:")
-        || source.split(';').any(sensitive_statement)
-    {
+    if incomplete(source) || contains_secret(source) {
         // Keep the existing wire marker, but never publish a partial program.
         *script = Some(REDACTED_VALUE.into());
     }
 }
 
-fn sensitive_statement(statement: &str) -> bool {
-    // Also catch a literal split across the lines of a .set(...) call.
-    let compact = statement.replace(['\r', '\n'], " ");
-    let normalized = match compact.split_once(".set") {
-        Some((before, args)) if args.trim_start().starts_with('(') => {
-            format!("{before}.set{}", args.trim_start())
-        }
-        _ => compact,
-    };
-    if scrub_definition_text(&normalized) == normalized {
-        return false;
-    }
-    if dynamic_statement(normalized.trim()) {
-        return false;
-    }
-    // JavaScript also permits newline-separated assignments without semicolons.
-    // Require every line to be a complete binding, never a literal fragment.
-    !statement
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .all(dynamic_statement)
-}
-
-/// Extract the value of a simple binding without evaluating JavaScript.
-/// The name of a variable or header is metadata, not the assigned value.
-fn binding_value(text: &str) -> Option<&str> {
-    let text = if let Some(guarded) = text
-        .strip_prefix("if")
-        .and_then(|s| s.trim_start().strip_prefix('('))
+/// Inspect syntax only. In particular, do not execute an imported program to
+/// discover whether a binding will produce a credential at runtime.
+fn contains_secret(source: &str) -> bool {
+    if source.len() > crate::script_runtime::SCRIPT_MAX_LENGTH_BYTES
+        || source.contains("@unfour-secret:")
+        || source.to_ascii_uppercase().contains("PRIVATE KEY-----")
     {
-        let (condition, rest) = guarded.split_once(')')?;
-        if !valid_key(condition.trim()) {
-            return None;
-        }
-        rest.trim_start().trim_start_matches('{').trim()
-    } else {
-        text
-    };
-
-    if let Some((receiver, args)) = text.split_once(".set(") {
-        if !matches!(
-            receiver,
-            "pm.environment" | "pm.variables" | "pm.globals" | "pm.collectionVariables"
-        ) {
-            return None;
-        }
-        let (slot, value) = args
-            .trim_end_matches('}')
-            .trim_end()
-            .strip_suffix(')')?
-            .split_once(',')?;
-        return slot_name(slot.trim()).then_some(value.trim());
-    }
-    if let Some(header) = text.strip_prefix("pm.request.headers.upsert(") {
-        let fields = header
-            .strip_suffix(')')?
-            .trim()
-            .strip_prefix('{')?
-            .strip_suffix('}')?;
-        let (key, value) = fields.split_once(',')?;
-        let key = key.trim().strip_prefix("key:")?.trim();
-        let value = value.trim().strip_prefix("value:")?.trim();
-        return slot_name(key).then_some(value);
-    }
-    if let Some((left, right)) = text.split_once('=') {
-        return left
-            .chars()
-            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '\t' | '_' | '$' | '.'))
-            .then_some(right.trim());
-    }
-    text.starts_with("pm.").then_some(text)
-}
-
-/// Only reference names, property selectors and a public scheme may appear
-/// as quoted text. A literal fallback or concatenated secret stays private.
-fn dynamic_statement(text: &str) -> bool {
-    let Some(expression) = binding_value(text) else {
-        return false;
-    };
-    let expression = ["'Bearer '", "\"Bearer \""]
-        .iter()
-        .find_map(|prefix| {
-            expression
-                .strip_prefix(prefix)?
-                .trim_start()
-                .strip_prefix('+')
-        })
-        .unwrap_or(expression)
-        .trim();
-    if quoted(expression).is_some_and(is_variable_template) {
         return true;
     }
-    if !expression.starts_with(|c: char| c.is_alphabetic() || matches!(c, '_' | '$')) {
-        return false;
-    }
-
-    let mut rest = expression;
-    while let Some((index, quote)) = rest
-        .char_indices()
-        .find(|(_, c)| matches!(c, '\'' | '"' | '`'))
+    let mut parser = tree_sitter::Parser::new();
+    if parser
+        .set_language(&tree_sitter_javascript::LANGUAGE.into())
+        .is_err()
     {
-        let before = rest[..index].trim_end();
-        if !(before.ends_with(".get(") || before.ends_with(".unset(") || before.ends_with('[')) {
-            return false;
-        }
-        let Some((name, after)) = rest[index + 1..].split_once(quote) else {
-            return false;
-        };
-        if !name.is_empty() && !valid_key(name) {
-            return false;
-        }
-        rest = after;
+        return true;
     }
-    !expression.contains(['=', ';', '{', '}', '/', '\\'])
+    let Some(tree) = parser.parse(source, None) else {
+        return true;
+    };
+    let root = tree.root_node();
+    if root.has_error() && scrub_definition_text(source) != source {
+        return true;
+    }
+
+    // Walk iteratively, carrying sensitivity only into the expression that
+    // supplies a value. Guards, selectors and lookup keys are metadata.
+    let mut pending = vec![(root, false)];
+    while let Some((node, sensitive)) = pending.pop() {
+        match node.kind() {
+            "comment" | "string" | "string_fragment" => {
+                let text = unquote(node, source);
+                if sensitive
+                    && node.kind() != "comment"
+                    && !text.is_empty()
+                    && text != "Bearer "
+                    && !is_variable_template(text)
+                {
+                    return true;
+                }
+                if embedded_credential(text) {
+                    return true;
+                }
+                continue;
+            }
+            "number" | "escape_sequence" if sensitive => return true,
+            _ => {}
+        }
+        let binding = sensitive_value(node, source);
+        let header = node.kind() == "object" && credential_row(node, source);
+        let selector = match node.kind() {
+            "subscript_expression" => node.child_by_field_name("index"),
+            "ternary_expression" => node.child_by_field_name("condition"),
+            "binary_expression"
+                if node
+                    .child_by_field_name("operator")
+                    .is_some_and(|op| op.kind() == "&&") =>
+            {
+                node.child_by_field_name("left")
+            }
+            "pair" => node.child_by_field_name("key"),
+            "arguments" if method(node, source) == Some("get") => children(node).next(),
+            _ => None,
+        };
+        for child in node.named_children(&mut node.walk()) {
+            let carries_value = sensitive && Some(child) != selector && !child.is_extra();
+            let header_value = header
+                && child.kind() == "pair"
+                && child
+                    .child_by_field_name("key")
+                    .is_some_and(|k| key(k, source) == "value");
+            pending.push((
+                child,
+                carries_value || Some(child) == binding || header_value,
+            ));
+        }
+    }
+    false
 }
 
-fn quoted(value: &str) -> Option<&str> {
-    let quote = value.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
-    value.strip_prefix(quote)?.strip_suffix(quote)
+// In a comment or a string, check the name immediately before the separator.
+// A label followed by prose about tokens is not itself a credential field.
+fn embedded_credential(text: &str) -> bool {
+    let assignment = text.split_inclusive(['=', ':']).any(|part| {
+        part.strip_suffix(['=', ':']).is_some_and(|left| {
+            left.rsplit(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '-'))
+                .find(|word| !word.is_empty())
+                .is_some_and(is_sensitive_key)
+        })
+    });
+    (assignment || text.contains("</") || text.contains(".set("))
+        && scrub_definition_text(text) != text
 }
 
-fn slot_name(value: &str) -> bool {
-    valid_key(value) || quoted(value).is_some_and(valid_key)
+fn unquote<'s>(node: Node<'_>, source: &'s str) -> &'s str {
+    let text = &source[node.byte_range()];
+    if matches!(node.kind(), "string" | "template_string") {
+        if let Some(quote) = text.chars().next() {
+            return text
+                .strip_prefix(quote)
+                .and_then(|s| s.strip_suffix(quote))
+                .unwrap_or(text);
+        }
+    }
+    text
 }
 
-fn valid_key(key: &str) -> bool {
-    !key.is_empty()
-        && key
-            .chars()
-            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '$'))
+fn key<'s>(node: Node<'_>, source: &'s str) -> &'s str {
+    let property = match node.kind() {
+        "member_expression" => node.child_by_field_name("property"),
+        "subscript_expression" => node.child_by_field_name("index"),
+        _ => None,
+    };
+    unquote(property.unwrap_or(node), source)
+}
+
+fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    (0..node.named_child_count())
+        .filter_map(move |i| node.named_child(i))
+        .filter(|n| !n.is_extra())
+}
+
+fn method<'s>(args: Node<'_>, source: &'s str) -> Option<&'s str> {
+    let function = args.parent()?.child_by_field_name("function")?;
+    Some(key(function, source))
+}
+
+fn sensitive_value<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>> {
+    let (target, value) = match node.kind() {
+        "variable_declarator" => ("name", "value"),
+        "assignment_expression" | "augmented_assignment_expression" | "assignment_pattern" => {
+            ("left", "right")
+        }
+        "pair" => ("key", "value"),
+        "arguments"
+            if matches!(
+                method(node, source),
+                Some("set" | "add" | "append" | "upsert")
+            ) =>
+        {
+            let mut args = children(node);
+            return if is_sensitive_key(key(args.next()?, source)) {
+                args.next()
+            } else {
+                None
+            };
+        }
+        _ => return None,
+    };
+    if is_sensitive_key(key(node.child_by_field_name(target)?, source)) {
+        node.child_by_field_name(value)
+    } else {
+        None
+    }
+}
+
+// A header row may list value before key. Inspect every value within the
+// same object independently of field order and comments.
+fn credential_row(object: Node<'_>, source: &str) -> bool {
+    children(object).filter(|p| p.kind() == "pair").any(|pair| {
+        pair.child_by_field_name("key")
+            .is_some_and(|k| matches!(key(k, source), "name" | "key"))
+            && pair
+                .child_by_field_name("value")
+                .is_some_and(|v| is_sensitive_key(key(v, source)))
+    })
 }
 
 #[cfg(test)]
@@ -174,6 +208,18 @@ mod tests {
             "pm.environment.set(\n  'token',\n  pm.response.json()['access_token']\n);",
             "pm.environment.set(\"auth_token\", pm.variables.get('token'));",
             "const password = pm.environment.get('db_password');",
+            "// Step 1: use the access_token\nconst token = pm.response.json().access_token;",
+            "// token; valid credentials come from the response\npm.environment.set('token', pm.response.json().access_token); // save token",
+            "if (pm.response.code === 200 && pm.response.json().access_token) { pm.environment.set('token', pm.response.json().access_token); }",
+            "const r = pm.response.json(); r && r.token && pm.environment.set('token', normalize(r.token));",
+            "function persist(data) { if (data && data.token) { pm.environment.set(/* key */ 'token', String(data.token).trim()) } }",
+            "const token = getToken(pm.response.json(), pm.variables.get('fallback'));",
+            "const token = pm.response.code === 200 && pm.response.json().access_token;",
+            "const token = pm.response.code === 200 ? pm.response.json().token : pm.variables.get('token');",
+            "pm.request.headers.upsert({ key: 'Authorization', value: `Bearer ${pm.variables.get('token')}` });",
+            "pm.environment.set('token', pm.response.json().items[0]['access_token']);",
+            "pm.environment.set('token', pm.response.json()?.data?.['access_token'] || '');",
+            "pm.test('token available', () => pm.expect(pm.response.json().token).to.be.a('string'));",
             "if (data.token) { pm.environment.set('token', data.token); }",
             "const data = pm.response.json()\npm.environment.set('token', data.access_token)",
             "pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pm.variables.get('token') });",
@@ -196,6 +242,19 @@ mod tests {
             "pm.environment.set ('token', 'sentinel');",
             "if (data.token) { pm.environment.set('token', 'sentinel'); }",
             "const token = 123456;",
+            "if (ok && data.token) { pm.environment.set(/* key */ 'token', 'sentinel'); }",
+            "const token = normalize('sentinel'); // do not send",
+            "pm.response.code === 200 && pm.variables.set('token', 'sentinel');",
+            "const token = pm.response.code === 200 ? pm.response.json().token : 'sentinel';",
+            "const authorization = `Bearer sentinel-${data.token}`;",
+            "pm.request.headers.upsert({key: 'Authorization', value:'sentinel', value: data.token});",
+            "const log = 'Authorization: Bearer sentinel';",
+            "/* old value: password=sentinel */\nconst token = pm.response.json().token;",
+            "data['password'] = 'sentinel';",
+            "pm.variables.set('token', pm.response.json().token || 'sentinel;hardcoded');",
+            "const data = { password: 'sentinel' };",
+            "pm.request.headers.upsert({value:'Bearer sentinel', key:'Authorization'});",
+            "// password=sentinel\npm.environment.set('token', pm.response.json().token);",
         ] {
             let mut projected = Some(source.to_owned());
             project(&mut projected);

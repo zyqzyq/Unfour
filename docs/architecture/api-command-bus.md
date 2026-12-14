@@ -97,15 +97,20 @@ execution from diagnostic and portable copies. Project saved request URLs,
 including legacy URL-derived names, before truncating a list preview.
 A name generated from an earlier URL can survive a URL or method edit.
 Apply the request's current Auth query target to that embedded URL as well.
-Keep user titles and unrelated query parameters intact.
+The 120-character limit can cut off a password before `@host`. For capped
+method-and-URL names, including copies, hide the incomplete authority when
+it resembles user information. Preserve ordinary titles, host ports, IPv6
+literals and unrelated query parameters.
 For redacted rows, match headers case-insensitively and query/form names
 case-sensitively. Consume every occurrence in order, including disabled rows
 and references. Multipart text uses its stable part ID. Redacted external
 values can recover a matching local value. A new device needs its own secrets.
 
-API script projection preserves dynamic bindings such as
-`pm.environment.set('token', pm.response.json().access_token);` without
-evaluating them. If a script contains a recognized hardcoded credential,
+HTTP uses Tree-sitter's JavaScript grammar to distinguish assignment targets,
+lookup keys and literal values without executing scripts. Preserve the exact
+source of dynamic bindings, including comments, guards and calls such as
+`pm.environment.set('token', pm.response.json().access_token);`.
+If a script contains a recognized hardcoded credential,
 sync and workspace bundles carry the existing redaction marker for that
 whole script. Collection exports omit the unavailable script. When reading
 a marker, including a legacy masked line, keep the complete local program

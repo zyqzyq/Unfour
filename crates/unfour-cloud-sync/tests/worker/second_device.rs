@@ -379,7 +379,7 @@ async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
         Some(r#"{"type":"api-key","key":"code","addTo":"query","value":"auth-canary"}"#.into());
     input.pre_request_script = Some("const token = 'first-canary';\nuseFirst(token);".into());
     input.post_response_script =
-        Some("pm.environment.set('token', pm.response.json().access_token);".into());
+        Some("// login; keep this comment\r\nif (pm.response.code === 200 && pm.response.json().access_token) {\r\n  pm.environment.set('token', pm.response.json().access_token);\r\n}".into());
     let saved = bus.save_api_request(input.clone()).await.unwrap();
     sync.enable(&ws).await.unwrap();
     let initial: Vec<_> = sender
@@ -414,8 +414,16 @@ async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
     // B now has its own private program and a new public response handler.
     input.pre_request_script = Some("const token = 'second-canary';\nuseSecond(token);".into());
     input.post_response_script =
-        Some("pm.environment.set('token', pm.response.json().next_token);".into());
-    input.name = Some("Renamed on B".into());
+        Some("const data = pm.response.json();\n/* rotate; use the response */\ndata && data.next_token && pm.environment.set('token', String(data.next_token).trim());".into());
+    input.name = Some(
+        format!(
+            "GET https://alice:password-canary{}@old.test",
+            "x".repeat(120)
+        )
+        .chars()
+        .take(120)
+        .collect(),
+    );
     let edited = peer_bus
         .update_api_request(ws.clone(), copy.id, input)
         .await
@@ -463,6 +471,7 @@ async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
     let pulled = bus.list_saved_api_requests(ws).await.unwrap().remove(0);
     assert_eq!(pulled.pre_request_script, saved.pre_request_script);
     assert_eq!(pulled.post_response_script, edited.post_response_script);
-    assert_eq!(pulled.name, "Renamed on B");
+    assert!(!pulled.name.contains("canary"));
+    assert!(pulled.name.starts_with("GET https://"));
     assert!(sender.pushes.lock().unwrap().is_empty());
 }

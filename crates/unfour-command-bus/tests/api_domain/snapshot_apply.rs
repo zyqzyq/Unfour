@@ -111,14 +111,10 @@ async fn snapshot_external_apply_round_trip_preserves_tree_without_secrets_or_ec
         )
         .await
         .unwrap();
-    let request = source
-        .save_api_request(request_input(
-            &workspace_id,
-            &collection.id,
-            Some(child.id.clone()),
-        ))
-        .await
-        .unwrap();
+    let mut input = request_input(&workspace_id, &collection.id, Some(child.id.clone()));
+    let script = "// Note: save the response token\r\nif (pm.response.code === 200) {\r\n  pm.environment.set('token', pm.response.json().access_token);\r\n}";
+    input.post_response_script = Some(script.into());
+    let request = source.save_api_request(input).await.unwrap();
 
     let collection_snapshot = api_collection_snapshot(&source, &workspace_id, &collection.id).await;
     let parent_snapshot = api_folder_snapshot(&source, &workspace_id, &parent.id).await;
@@ -186,10 +182,23 @@ async fn snapshot_external_apply_round_trip_preserves_tree_without_secrets_or_ec
     assert_eq!(target_collection, source_collection);
     assert_eq!(target_parent, source_parent);
     assert_eq!(target_child, source_child);
-    // Shape-aware auth redaction is asymmetric on a first sync: the producer
-    // marks its local secret material with `<redacted>` while the receiver
-    // has no local material to restore and stores empty strings. Compare the
-    // auth payload structurally and everything else byte-for-byte.
+    // A fresh device gets complete source and empty credential slots.
+    // Verify the sender's markers before building the expected receiver view.
+    assert_eq!(target_request.post_response_script.as_deref(), Some(script));
+    assert_eq!(source_request.headers[0].value, "<redacted>");
+    assert_eq!(source_request.query[0].value, "<redacted>");
+    assert_eq!(
+        source_request.url,
+        "https://api.example.test/users?access_token=%3Credacted%3E&page=1"
+    );
+    assert_eq!(
+        source_request.body.as_deref(),
+        Some(r#"{"name":"Ada","token":"<redacted>"}"#)
+    );
+    source_request.headers[0].value.clear();
+    source_request.query[0].value.clear();
+    source_request.url = "https://api.example.test/users?access_token=&page=1".into();
+    source_request.body = Some(r#"{"name":"Ada","token":""}"#.into());
     let source_auth: serde_json::Value = serde_json::from_str(&source_request.auth_json).unwrap();
     let target_auth: serde_json::Value = serde_json::from_str(&target_request.auth_json).unwrap();
     assert_eq!(source_auth["type"], "bearer");

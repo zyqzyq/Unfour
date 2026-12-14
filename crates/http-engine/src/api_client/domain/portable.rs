@@ -49,6 +49,11 @@ pub(super) fn portable_name(name: &str, method: &str, raw: &str, safe: &str, aut
                 .split_once("://")
                 .is_some_and(|(scheme, _)| !scheme.contains(char::is_whitespace));
         if is_method && looks_like_url {
+            if name.chars().count() == 120 {
+                if let Some(scheme) = truncated_userinfo_scheme(url) {
+                    return format!("{verb} {scheme}://{REDACTED_VALUE}");
+                }
+            }
             let projected = snapshot_request_url(url, auth);
             if projected != url {
                 return format!("{verb} {projected}").chars().take(120).collect();
@@ -61,6 +66,28 @@ pub(super) fn portable_name(name: &str, method: &str, raw: &str, safe: &str, aut
         return name.replace(raw, safe).chars().take(120).collect();
     }
     name.to_owned()
+}
+
+/// A capped METHOD + URL (also when duplicated) can end inside user:password
+/// before the '@' required by normal URL projection. Exclude complete host
+/// ports and colons belonging to a path, query, fragment or IPv6 literal.
+fn truncated_userinfo_scheme(url: &str) -> Option<&str> {
+    let (scheme, authority) = url.trim_end_matches(" Copy").split_once("://")?;
+    if scheme.contains(['/', '?', '#'])
+        || authority.starts_with('[')
+        || authority.contains(['@', '/', '?', '#'])
+    {
+        return None;
+    }
+    let (_, tail) = authority.split_once(':')?;
+    if tail.is_empty()
+        || (tail.len() <= 5
+            && tail.bytes().all(|b| b.is_ascii_digit())
+            && tail.parse::<u16>().is_ok())
+    {
+        return None;
+    }
+    Some(scheme)
 }
 
 /// Only fields needed by an untrusted saved-request reader. No auth object,
