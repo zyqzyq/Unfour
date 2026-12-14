@@ -3,7 +3,7 @@
 
 use unfour_core::domain::{DomainEntityKey, ExternalApiFolderApply, ExternalApiRequestApply};
 
-use super::SyncService;
+use super::{external_apply::merge_external_pages, SyncService};
 use crate::conflict_scope;
 use crate::entity_registry::local_delete_is_already_equivalent_on;
 use crate::remote_compatibility::{remote_change_disposition, RemoteEntityDisposition};
@@ -186,7 +186,12 @@ impl SyncService {
         if review.entity_type == SyncEntityType::Workspace && review.operation == "delete" {
             return Ok(());
         }
-        self.sync_workspace_for(account, workspace_id).await
+        // The choice is committed. An oversized group stays queued and
+        // visible on the binding, without leaving a stale conflict in the UI.
+        match self.sync_workspace_for(account, workspace_id).await {
+            Err(SyncError::DeleteGroupTooLarge) => Ok(()),
+            result => result,
+        }
     }
 
     pub async fn use_remote(
@@ -232,10 +237,36 @@ impl SyncService {
         for scoped_conflict in &scoped_conflicts {
             ensure_conflict_is_supported(scoped_conflict)?;
         }
+        let mut restored = Vec::new();
+        if change.operation == SyncOperation::Upsert {
+            let children = SyncRepository::take_deleted_children_on(
+                &mut tx,
+                &binding,
+                review.entity_type,
+                &review.entity_id,
+            )
+            .await?;
+            if !children.is_empty() {
+                let mut pages = vec![external];
+                for child in children {
+                    let change = child.as_change(binding.last_pulled_cursor)?;
+                    ensure_remote_change_is_supported(&change)?;
+                    pages.push(parse_remote_change(workspace_id, &change)?);
+                    restored.push((SyncEntityType::parse(&child.entity_type)?, child.entity_id));
+                }
+                external = merge_external_pages(pages);
+            }
+        }
         conflict_scope::abandon_intents_on(&mut tx, &binding, &conflict).await?;
         let cleanup = self
             .apply_external_page_on(&mut tx, "pro.sync.conflict.use_remote", external)
             .await?;
+        if restored
+            .iter()
+            .any(|(kind, id)| !cleanup.materialized((*kind).into(), id))
+        {
+            return Err(SyncError::SafeReplaceUnavailable);
+        }
         for scoped_conflict in &scoped_conflicts {
             let entity_type = crate::SyncEntityType::parse(&scoped_conflict.entity_type)?;
             if !cleanup.materialized(entity_type.into(), &scoped_conflict.entity_id) {

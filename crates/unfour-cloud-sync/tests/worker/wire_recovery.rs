@@ -7,6 +7,8 @@ use unfour_core::models::{SshTaskSaveInput, SshTaskStepInput};
 
 #[path = "wire_recovery/delete_batches.rs"]
 mod delete_batches;
+#[path = "wire_recovery/large_deletes.rs"]
+mod large_deletes;
 
 #[tokio::test]
 async fn workspace_cascade_keeps_unchanged_environment_and_its_variables() {

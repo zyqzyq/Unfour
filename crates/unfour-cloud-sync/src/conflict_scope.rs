@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use sqlx::SqliteConnection;
 
@@ -47,40 +47,18 @@ impl<'a> DeleteSet<'a> {
         if let Some(workspace) = self.workspace {
             return Ok(workspace);
         }
-        self.branch(entity, &HashSet::new()).map(|(root, _)| root)
+        self.root_and_depth(entity).map(|(root, _)| root)
     }
 
-    /// If a subtree cannot fit in a single Protocol 5 transaction, defer
-    /// its root and group the largest complete child branches that fit.
-    pub(crate) fn oversized(&self, limit: usize) -> Result<HashSet<Entity<'a>>, SyncError> {
-        let mut sizes = HashMap::<Entity, usize>::new();
-        for &entity in self.parents.keys() {
-            let mut current = Some(entity);
-            for _ in 0..self.parents.len() {
-                let Some(node) = current else {
-                    break;
-                };
-                *sizes.entry(node).or_default() += 1;
-                current = self.parent(node);
-            }
-            if current.is_some() {
-                return Err(SyncError::InvalidData);
-            }
-        }
-        Ok(sizes
-            .into_iter()
-            .filter_map(|(key, n)| (n > limit).then_some(key))
-            .collect())
-    }
-
-    pub(crate) fn branch(
+    /// A peer may finish pulling after any Push. Never promote the children
+    /// of an oversized root to independently sendable branches.
+    pub(crate) fn root_and_depth(
         &self,
         mut entity: Entity<'a>,
-        oversized: &HashSet<Entity<'a>>,
     ) -> Result<(Entity<'a>, usize), SyncError> {
         // Bound the walk even if a corrupt folder graph contains a cycle.
         for depth in 0..=self.parents.len() {
-            let Some(parent) = self.parent(entity).filter(|p| !oversized.contains(p)) else {
+            let Some(parent) = self.parent(entity) else {
                 return Ok((entity, depth));
             };
             entity = parent;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CloudSyncStatus, SyncBinding } from "./syncTypes";
-import { getCloudSyncViewState, syncErrorMessageKey } from "./syncViewModel";
+import { canRetryWorkspace, getCloudSyncViewState, syncErrorMessageKey } from "./syncViewModel";
 
 const binding: SyncBinding = {
   accountId: "account",
@@ -22,6 +22,16 @@ const binding: SyncBinding = {
 function status(overrides: Partial<CloudSyncStatus> = {}, bindingOverrides: Partial<SyncBinding> = {}): CloudSyncStatus {
   return { binding: { ...binding, ...bindingOverrides }, pendingCount: 0, uncertainCount: 0, inFlightCount: 0, deadCount: 0, deadLetters: [], conflictCount: 0, running: false, ...overrides };
 }
+
+describe("canRetryWorkspace", () => {
+  it("keeps connectivity and account recovery available even with blocked changes", () => {
+    const blocked = status({ conflictCount: 1, deadCount: 1 });
+    for (const state of ["offline", "auth_required", "capability_required"] as const) {
+      expect(canRetryWorkspace(state, blocked)).toBe(true);
+    }
+    expect(canRetryWorkspace("attention", blocked)).toBe(false);
+  });
+});
 
 describe("getCloudSyncViewState", () => {
   it("keeps pause and error states ahead of ongoing synchronization", () => {
@@ -103,6 +113,7 @@ describe("getCloudSyncViewState", () => {
       ["cloud_sync_workspace_name_conflict", "cloudSync.errors.workspaceNameConflict"],
       ["cloud_sync_cloud_workspace_not_empty", "cloudSync.errors.cloudWorkspaceNotEmpty"],
       ["cloud_sync_dead_letter_blocked", "cloudSync.errors.deadLetterBlocked"],
+      ["cloud_sync_delete_group_too_large", "cloudSync.errors.deleteGroupTooLarge"],
       ["cloud_sync_workspace_owned_by_another_account", "cloudSync.errors.ownership"],
       ["cloud_sync_workspace_ownership_ambiguous", "cloudSync.errors.ownership"],
       ["cloud_sync_workspace_ownership_invariant", "cloudSync.errors.ownership"],

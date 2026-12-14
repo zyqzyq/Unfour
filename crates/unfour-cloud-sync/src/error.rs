@@ -46,6 +46,8 @@ pub enum SyncError {
     CloudWorkspaceNotEmpty,
     #[error("cloud sync is blocked by a dead-letter operation")]
     DeadLetterBlocked,
+    #[error("the complete deletion exceeds the size of one Cloud Sync push")]
+    DeleteGroupTooLarge,
     #[error("cloud sync rejected a permanent request error")]
     Permanent,
     #[error("the local workspace is owned by another cloud sync account")]
@@ -82,6 +84,7 @@ impl SyncError {
             Self::SafeReplaceUnavailable => "cloud_sync_safe_replace_unavailable",
             Self::CloudWorkspaceNotEmpty => "cloud_sync_cloud_workspace_not_empty",
             Self::DeadLetterBlocked => "cloud_sync_dead_letter_blocked",
+            Self::DeleteGroupTooLarge => "cloud_sync_delete_group_too_large",
             Self::Permanent => "cloud_sync_permanent_failure",
             Self::WorkspaceOwnedByAnotherAccount => "cloud_sync_workspace_owned_by_another_account",
             Self::WorkspaceOwnershipAmbiguous => "cloud_sync_workspace_ownership_ambiguous",

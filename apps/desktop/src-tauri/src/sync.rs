@@ -229,6 +229,9 @@ impl From<SyncError> for SyncCommandError {
                 SyncError::DeadLetterBlocked => {
                     "Cloud Sync is blocked by a permanently failed operation."
                 }
+                SyncError::DeleteGroupTooLarge => {
+                    "The deletion exceeds one Cloud Sync request. The entire group remains queued."
+                }
                 SyncError::Permanent => "Cloud Sync rejected a permanent request error.",
                 SyncError::WorkspaceOwnedByAnotherAccount => {
                     "This local workspace is already owned by another Cloud Sync account."

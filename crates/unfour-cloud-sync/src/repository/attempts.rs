@@ -439,13 +439,24 @@ impl SyncRepository {
         next_attempt_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<(), SyncError> {
+        self.finish_due_retries(account_id, workspace_id, Some(next_attempt_at), now)
+            .await
+    }
+
+    pub(crate) async fn finish_due_retries(
+        &self,
+        account_id: &str,
+        workspace_id: &str,
+        next_attempt_at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> Result<(), SyncError> {
         sqlx::query(
             r#"UPDATE cloud_sync_outbox SET next_attempt_at = ?1, updated_at = ?2
                WHERE account_id = ?3 AND local_workspace_id = ?4
                  AND status IN ('pending', 'uncertain')
                  AND next_attempt_at IS NOT NULL AND next_attempt_at <= ?2"#,
         )
-        .bind(next_attempt_at.to_rfc3339())
+        .bind(next_attempt_at.map(|at| at.to_rfc3339()))
         .bind(now.to_rfc3339())
         .bind(account_id)
         .bind(workspace_id)

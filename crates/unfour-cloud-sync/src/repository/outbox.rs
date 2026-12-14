@@ -3,12 +3,12 @@
 
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::SyncRepository;
 use crate::canonical::{canonical_intent_on, canonical_snapshot_intent, CanonicalIntent};
 use crate::conflict_scope::DeleteSet;
-use crate::{Clock, IdGenerator, OutboxEntry, SyncEntityType, SyncError};
+use crate::{Clock, IdGenerator, OutboxEntry, PushRequest, SyncEntityType, SyncError};
 use unfour_core::domain::{DomainMutation, DomainSnapshot};
 
 const NORMAL_BATCH: i64 = 50;
@@ -238,14 +238,20 @@ impl SyncRepository {
         cloud_workspace_id: &str,
         now: DateTime<Utc>,
     ) -> Result<Vec<OutboxEntry>, SyncError> {
-        self.select_batch(
-            account_id,
-            cloud_workspace_id,
-            now,
-            NORMAL_BATCH,
-            MAX_DELETE_BATCH,
-        )
-        .await
+        let (entries, oversized) = self
+            .select_batch(
+                account_id,
+                cloud_workspace_id,
+                now,
+                NORMAL_BATCH,
+                MAX_DELETE_BATCH,
+            )
+            .await?;
+        // Drain independent work before surfacing the recoverable limit.
+        if entries.is_empty() && oversized {
+            return Err(SyncError::DeleteGroupTooLarge);
+        }
+        Ok(entries)
     }
 
     pub async fn due_outbox(
@@ -260,9 +266,10 @@ impl SyncRepository {
             cloud_workspace_id,
             now,
             limit,
-            limit.max(0) as usize,
+            (limit.max(0) as usize).min(MAX_DELETE_BATCH),
         )
         .await
+        .map(|(entries, _)| entries)
     }
 
     async fn select_batch(
@@ -272,23 +279,24 @@ impl SyncRepository {
         now: DateTime<Utc>,
         limit: i64,
         delete_limit: usize,
-    ) -> Result<Vec<OutboxEntry>, SyncError> {
+    ) -> Result<(Vec<OutboxEntry>, bool), SyncError> {
         let mut tx = self.pool.begin().await?;
+        let mut oversized = false;
         // Preserve ordinary mixed batches (including standalone step
         // deletions). Only aggregate tombstones require an indivisible batch.
         let mut entries =
             Self::eligible_on(&mut tx, account_id, cloud_workspace_id, now, None, limit).await?;
         if entries.iter().any(|row| row.operation == "delete") {
-            let groups =
-                Self::delete_groups_on(&mut tx, account_id, cloud_workspace_id, delete_limit)
-                    .await?;
+            let groups = Self::delete_groups_on(&mut tx, account_id, cloud_workspace_id).await?;
             entries.retain(|row| {
                 row.operation != "delete"
                     || groups
                         .get(&row.operation_id)
                         .is_some_and(|members| members.len() == 1)
             });
-            if entries.is_empty() {
+            if entries.iter().all(|entry| entry.operation == "delete") {
+                // A set of independent tombstones may also exceed the byte
+                // budget. Pack whole groups before entering the atomic path.
                 let due = Self::eligible_on(
                     &mut tx,
                     account_id,
@@ -298,7 +306,7 @@ impl SyncRepository {
                     -1,
                 )
                 .await?;
-                entries = select_deletes(due, groups, limit as usize);
+                (entries, oversized) = select_deletes(due, groups, limit as usize, delete_limit)?;
                 // Deferred members of one tree must not starve independent
                 // upserts ordered beyond the first normal batch.
                 if entries.is_empty() {
@@ -315,7 +323,7 @@ impl SyncRepository {
             }
         }
         tx.commit().await?;
-        Ok(entries)
+        Ok((entries, oversized))
     }
 
     async fn eligible_on(
@@ -336,11 +344,20 @@ impl SyncRepository {
                )
                , blocked_parents(entity_type, entity_id, local_workspace_id) AS (
                  SELECT entity_type, entity_id, local_workspace_id
-                 FROM cloud_sync_outbox
+                 FROM cloud_sync_outbox AS head
                  WHERE account_id = ?1 AND cloud_workspace_id = ?2
                    AND (status = 'dead' OR (
-                     operation = 'upsert' AND base_version = 0
+                     operation = 'upsert'
                      AND (status = 'in_flight' OR next_attempt_at > ?3)
+                     -- Keep Local restores a deleted parent at its tombstone
+                     -- version. Children must wait just as for a new parent.
+                     AND (base_version = 0 OR EXISTS (
+                       SELECT 1 FROM cloud_sync_remote_entity AS remote
+                       WHERE remote.account_id = head.account_id
+                         AND remote.cloud_workspace_id = head.cloud_workspace_id
+                         AND remote.entity_type = head.entity_type AND remote.entity_id = head.entity_id
+                         AND remote.server_version = head.base_version AND remote.operation = 'delete'
+                     ))
                    ))
                  -- A new object reusing a live unique key must wait until
                  -- its predecessor's deletion (possibly a tree) is confirmed.
@@ -570,11 +587,10 @@ impl SyncRepository {
 
     /// Include deferred and leased heads. Looking at due rows alone could
     /// expose half a deletion while another member is waiting for a retry.
-    async fn delete_groups_on(
+    pub(super) async fn delete_groups_on(
         connection: &mut SqliteConnection,
         account: &str,
         cloud: &str,
-        limit: usize,
     ) -> Result<DeleteGroups, SyncError> {
         let heads: Vec<(String, String, Option<String>, String)> = sqlx::query_as(
             "SELECT entity_type, entity_id, parent_entity_id, operation_id
@@ -593,12 +609,8 @@ impl SyncRepository {
             ids.insert((kind, id.as_str()), op);
         }
         let mut groups = DeleteGroups::new();
-        let oversized = deletes.oversized(limit)?;
         for (&entity, op) in &ids {
-            if oversized.contains(&entity) {
-                continue;
-            }
-            let (root, depth) = deletes.branch(entity, &oversized)?;
+            let (root, depth) = deletes.root_and_depth(entity)?;
             groups
                 .entry(ids[&root].clone())
                 .or_default()
@@ -609,28 +621,49 @@ impl SyncRepository {
 }
 
 /// Preserve the existing children-first order inside the selected batch.
-/// A larger complete branch gets a dedicated request. Never omit a child
+/// A larger complete tree gets a dedicated request. Never omit a child
 /// to fit a root; each explicit tombstone carries its own base version.
 fn select_deletes(
     due: Vec<OutboxEntry>,
     mut groups: DeleteGroups,
     limit: usize,
-) -> Vec<OutboxEntry> {
+    delete_limit: usize,
+) -> Result<(Vec<OutboxEntry>, bool), SyncError> {
     let available = due
         .iter()
-        .map(|entry| &entry.operation_id)
-        .collect::<HashSet<_>>();
+        .map(|entry| (&entry.operation_id, entry))
+        .collect::<HashMap<_, _>>();
+    let mut oversized = groups.values().any(|group| group.len() > MAX_DELETE_BATCH);
+    let mut bytes = 0;
     let mut selected = HashMap::new();
-    for entry in &due {
+    'groups: for entry in &due {
         let Some(group) = groups.remove(&entry.operation_id) else {
             continue;
         };
-        if !group.iter().all(|(id, _)| available.contains(id)) {
+        if group.len() > delete_limit {
             continue;
         }
-        if !selected.is_empty() && selected.len() + group.len() > limit {
+        let mut group_bytes = 0;
+        for (id, _) in &group {
+            let Some(member) = available.get(id) else {
+                continue 'groups;
+            };
+            let size = serde_json::to_vec(&member.wire_operation()?)
+                .map_err(|_| SyncError::InvalidData)?
+                .len();
+            group_bytes += size;
+            if size > PushRequest::NORMAL_MAX_BYTES || group_bytes > PushRequest::DELETE_MAX_BYTES {
+                oversized = true;
+                continue 'groups;
+            }
+        }
+        if !selected.is_empty()
+            && (selected.len() + group.len() > limit
+                || bytes + group_bytes > PushRequest::DELETE_MAX_BYTES)
+        {
             break;
         }
+        bytes += group_bytes;
         selected.extend(group);
         if selected.len() >= limit {
             break;
@@ -642,5 +675,5 @@ fn select_deletes(
         .collect();
     // A pending API move may leave the local folder at a different depth.
     batch.sort_by_key(|entry| std::cmp::Reverse(selected[&entry.operation_id]));
-    batch
+    Ok((batch, oversized))
 }

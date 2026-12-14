@@ -91,9 +91,12 @@ results. Once transport has started, normal uncertain-result and idempotent
 retry rules apply. The worker never holds a SQLite transaction during network
 I/O.
 
-A new parent with no known server version can be in flight or waiting to
-retry. Its descendants wait for the parent in that case, while independent
-changes can still upload. A Changes echo that consumes an initial outbox head
+A parent creation or a Keep Local restoration can be in flight or waiting to
+retry. Its descendants wait for the parent in that case, even when the base
+version identifies a confirmed cloud tombstone. Independent changes can
+still upload. After a scheduled pass drains eligible work, elapsed timers
+on blocked members are cleared. They remain due when the parent retries.
+A Changes echo that consumes an initial outbox head
 credits progress once even if the Push response was lost. Older incomplete
 progress can be repaired after reconciliation verifies an empty queue, no
 conflicts and enough confirmed entity states.
@@ -105,11 +108,21 @@ child-first order. A tree of 51 to 200 tombstones gets one dedicated
 Protocol 5 request. Every explicit child retains its own base-version and
 parent check. The server permits 200 operations and a 1 MiB request.
 
-Larger trees send complete child branches first and leave their parent
-pending. Readers can observe these intermediate states between transactions.
-An atomic delete checking more than 200 versions would require server
-support. An older sender that already committed standalone child operations
-cannot signal a future parent deletion through the existing wire format.
+The sender groups all delete heads by their full root before testing limits.
+If the tree exceeds 200 operations including the root, or exceeds the request
+byte budget, the entire tree stays in the outbox with its original operation
+IDs and base versions. Other eligible trees and independent changes continue.
+Once that work drains, the workspace reports `cloud_sync_delete_group_too_large`.
+Retry and restart recompute the groups. A temporarily unavailable member also
+holds its whole tree until all members can be sent together.
+
+To complete an intended deletion, use a device that still has the data to
+delete and sync individual children first. On the original device review
+and accept only those cloud deletions, then retry once the remaining group
+fits. Retrying alone cannot raise the limit. Keep the queued intent if no
+other copy is available. A receiver can finish pulling at any Push boundary.
+Protocol 5 cannot link deletions already committed by an older sender to a
+future parent deletion or recover children already lost in that interval.
 
 Reusing a variable key or environment name waits for the previous
 identity's deletion. When a saved API object moves out of a folder, the
@@ -127,6 +140,13 @@ clock before applying a choice. A mismatch returns
 `cloud_sync_conflict_changed` and the UI reloads for a fresh decision.
 The clock covers all workspace domains because a parent decision can affect
 descendants. An unrelated local edit may also require a fresh review.
+
+When a local tree deletion conflicts with a cloud rename, Keep Local retains
+the deletion and its size limit. Use Cloud restores the parent and its queued
+descendants in one transaction. Each child needs a supported cloud upsert at
+the exact queued base version and parent, with no unresolved child conflict.
+If a child cannot be verified or applied, the conflict and queue remain intact.
+A single-entity dead-letter repair cannot detach part of the tree.
 
 Protocol 5 writes child tombstones before their root. A server cascade reuses
 the root operation ID, while explicit child deletions have distinct IDs.

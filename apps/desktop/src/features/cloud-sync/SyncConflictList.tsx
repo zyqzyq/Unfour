@@ -98,10 +98,11 @@ function WorkspaceConflictList({ onResolved, workspaceId }: { onResolved(): void
     } catch (error) {
       if (!active.current || currentRequest !== requestId.current) return;
       const code = syncErrorCode(error);
-      if (code === "cloud_sync_conflict_changed") {
+      // Keep Local can commit before its follow-up sync fails.
+      if (choice === "local" || code === "cloud_sync_conflict_changed" || code === "cloud_sync_conflict") {
         setItems([]);
         setLoading(true);
-        if (await load(code)) onResolved();
+        if (await load(code === "cloud_sync_conflict" ? null : code)) onResolved();
       } else {
         setErrorCode(code);
       }

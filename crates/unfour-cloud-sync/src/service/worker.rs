@@ -107,14 +107,22 @@ impl SyncService {
                         continue;
                     }
                     if let Some((account_id, workspace_id, _, _)) = scheduled {
-                        if self.sync_workspace_scheduled(&workspace_id).await.is_err() {
-                            let now = self.dependencies.clock.now();
-                            let _ = self.repository.defer_due_retries(
-                                &account_id,
-                                &workspace_id,
-                                now + SCHEDULER_ERROR_COOLDOWN,
-                                now,
-                            ).await;
+                        let started = self.dependencies.clock.now();
+                        match self.sync_workspace_scheduled(&workspace_id).await {
+                            Ok(()) | Err(SyncError::DeleteGroupTooLarge) => {
+                                // A due member may be waiting for a later parent
+                                // or a smaller tree. Consume only elapsed timers.
+                                // NULL keeps it ready when the dependency clears.
+                                let _ = self.repository.finish_due_retries(
+                                    &account_id, &workspace_id, None, started,
+                                ).await;
+                            }
+                            Err(_) => {
+                                let now = self.dependencies.clock.now();
+                                let _ = self.repository.defer_due_retries(
+                                    &account_id, &workspace_id, now + SCHEDULER_ERROR_COOLDOWN, now,
+                                ).await;
+                            }
                         }
                     }
                 }
@@ -479,12 +487,19 @@ impl SyncService {
         }
         let mut pushed = false;
         let mut confirmed_api_parents = HashSet::new();
-        while self
-            .push_one_batch(account, &mut binding, &mut confirmed_api_parents)
-            .await?
-        {
-            pushed = true;
-        }
+        // Finish the normal echo pull for independent writes even when a
+        // deletion is waiting for the group to fit a single transaction.
+        let oversized_delete = loop {
+            match self
+                .push_one_batch(account, &mut binding, &mut confirmed_api_parents)
+                .await
+            {
+                Ok(true) => pushed = true,
+                Ok(false) => break false,
+                Err(SyncError::DeleteGroupTooLarge) => break true,
+                Err(error) => return Err(error),
+            }
+        };
         binding = self
             .repository
             .binding(&account.account_id, workspace_id)
@@ -549,6 +564,9 @@ impl SyncService {
         }
         if status.conflict_count > 0 {
             return Err(SyncError::Conflict);
+        }
+        if oversized_delete {
+            return Err(SyncError::DeleteGroupTooLarge);
         }
         let can_activate = binding.initial_confirmed >= binding.initial_total
             && status.pending_count == 0

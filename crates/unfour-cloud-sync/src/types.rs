@@ -231,6 +231,12 @@ pub struct PushRequest {
     pub operations: Vec<PushOperation>,
 }
 
+impl PushRequest {
+    pub(crate) const NORMAL_MAX_BYTES: usize = 512 * 1024;
+    // Reserve the wrapper and separators inside the Protocol 5 body limit.
+    pub(crate) const DELETE_MAX_BYTES: usize = 1024 * 1024 - 1024;
+}
+
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 pub enum PushResultStatus {
     #[serde(rename = "applied")]
@@ -406,6 +412,33 @@ pub struct OutboxEntry {
     pub status: String,
     pub attempt_count: i64,
     pub last_error: Option<String>,
+}
+
+impl OutboxEntry {
+    // A deferred delete may still need its local deletion timestamp checked
+    // before dispatch. The timestamp is absent from the wire representation.
+    pub(crate) fn wire_operation(&self) -> Result<PushOperation, SyncError> {
+        let operation = SyncOperation::parse(&self.operation)?;
+        let payload = self
+            .canonical_payload_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| SyncError::InvalidData)?;
+        if (operation == SyncOperation::Upsert) != payload.is_some() {
+            return Err(SyncError::InvalidData);
+        }
+        Ok(PushOperation {
+            operation_id: self.operation_id.clone(),
+            entity_type: SyncEntityType::parse(&self.entity_type)?,
+            entity_id: self.entity_id.clone(),
+            parent_entity_id: self.parent_entity_id.clone(),
+            operation,
+            base_version: self.base_version,
+            payload_schema_version: self.payload_schema_version,
+            payload,
+        })
+    }
 }
 
 #[derive(Debug, Clone, sqlx::FromRow, Serialize)]

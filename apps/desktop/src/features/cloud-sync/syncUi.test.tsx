@@ -496,3 +496,129 @@ describe("Cloud Sync UI", () => {
     await waitFor(() => expect(mocks.useRemote).toHaveBeenCalledWith("workspace", review));
   });
 });
+
+describe("Cloud Sync deletion recovery", () => {
+  it("shows a single recovery message for a deferred delete on reopen and retry", async () => {
+    const code = "cloud_sync_delete_group_too_large";
+    const context = baseContext();
+    context.retryWorkspace.mockRejectedValueOnce(code);
+    mocks.context = {
+      ...context, detailTarget: workspace,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, pendingCount: 201,
+        binding: { syncEnabled: true, state: "error", lastError: code },
+      }]]),
+    };
+    const { rerender } = render(<WorkspaceSyncDialog />);
+    expect(screen.getByText("Needs attention")).toBeTruthy();
+    expect(screen.getByText("cloudSync.errors.deleteGroupTooLarge")).toBeTruthy();
+    expect(screen.queryByText("cloudSync.detail.attentionDescription")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("Retry")); });
+    expect(context.retryWorkspace).toHaveBeenCalledWith(workspace.id);
+    expect(screen.getByText("cloudSync.errors.deleteGroupTooLarge")).toBeTruthy();
+    expect(screen.queryByText("cloudSync.detail.attentionDescription")).toBeNull();
+    expect(screen.queryByText("Use cloud version")).toBeNull();
+    expect(context.refreshNow).toHaveBeenCalledOnce();
+
+    mocks.context = {
+      ...mocks.context,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, binding: { syncEnabled: true, state: "active", lastError: null },
+      }]]),
+    };
+    rerender(<WorkspaceSyncDialog />);
+    expect(screen.getByText("Synced")).toBeTruthy();
+    expect(screen.queryByText("cloudSync.errors.deleteGroupTooLarge")).toBeNull();
+  });
+
+  it("allows the remaining tree to retry after accepting a cloud deletion", async () => {
+    const context = baseContext();
+    context.retryWorkspace.mockRejectedValueOnce("cloud_sync_conflict");
+    const review = { entityType: "workspaceEnvironmentVariable", entityId: "leaf", operation: "delete" };
+    mocks.listConflicts.mockResolvedValueOnce([{ ...review, review }]);
+    mocks.context = {
+      ...context, detailTarget: workspace,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, pendingCount: 201,
+        binding: { syncEnabled: true, state: "error", lastError: "cloud_sync_delete_group_too_large" },
+      }]]),
+    };
+    const { rerender } = render(<WorkspaceSyncDialog />);
+    await act(async () => { fireEvent.click(screen.getByText("Retry")); });
+    expect(context.refreshNow).toHaveBeenCalledOnce();
+    mocks.context = {
+      ...mocks.context,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, pendingCount: 201, conflictCount: 1,
+        binding: { syncEnabled: true, state: "conflict", lastError: "cloud_sync_conflict" },
+      }]]),
+    };
+    rerender(<WorkspaceSyncDialog />);
+    expect(screen.queryByText("Retry")).toBeNull();
+    fireEvent.click(await screen.findByText("cloudSync.conflict.acceptCloudDeletion"));
+    await waitFor(() => expect(context.refreshNow).toHaveBeenCalledTimes(2));
+    expect(mocks.useRemote).toHaveBeenCalledWith(workspace.id, review);
+    const pending = {
+      ...emptyStatus, pendingCount: 200,
+      binding: { syncEnabled: true, state: "reconciling", lastError: null },
+    };
+    for (const status of [{ ...pending, running: true }, { ...pending, deadCount: 1 }, { ...pending, pendingCount: 0 }]) {
+      mocks.context = { ...mocks.context, statuses: new Map([[workspace.id, status]]) };
+      rerender(<WorkspaceSyncDialog />);
+      expect(screen.queryByText("Retry")).toBeNull();
+    }
+    mocks.context = { ...mocks.context, statuses: new Map([[workspace.id, pending]]) };
+    rerender(<WorkspaceSyncDialog />);
+    expect(screen.queryByText("cloudSync.errors.conflict")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("Retry")); });
+    expect(context.retryWorkspace).toHaveBeenNthCalledWith(2, workspace.id);
+  });
+
+  it("reloads remaining conflicts when Keep Local commits but the next sync still reports a conflict", async () => {
+    const resolved = { entityType: "workspaceEnvironment", entityId: "env", operation: "delete" };
+    const other = { entityType: "apiCollection", entityId: "collection", operation: "delete" };
+    mocks.listConflicts
+      .mockResolvedValueOnce([{ ...resolved, review: resolved }, { ...other, review: other }])
+      .mockResolvedValue([{ ...other, review: other }]);
+    mocks.keepLocal.mockRejectedValueOnce("cloud_sync_conflict");
+    const onResolved = vi.fn();
+    render(<SyncConflictList onResolved={onResolved} workspaceId={workspace.id} />);
+    fireEvent.click((await screen.findAllByText("Use this device"))[0]);
+    await waitFor(() => expect(onResolved).toHaveBeenCalledOnce());
+    expect(mocks.keepLocal).toHaveBeenCalledWith(workspace.id, resolved);
+    expect(screen.queryByText("env")).toBeNull();
+    expect(screen.getByText("collection")).toBeTruthy();
+  });
+
+  it("drops the resolved tree and offers retry if Keep Local commits before a failed Push", async () => {
+    const context = baseContext();
+    const root = { entityType: "workspaceEnvironment", entityId: "env", operation: "delete" };
+    mocks.listConflicts.mockResolvedValueOnce([{ ...root, review: root }]);
+    mocks.keepLocal.mockRejectedValueOnce("cloud_sync_transport_failed");
+    mocks.context = {
+      ...context, detailTarget: workspace,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, conflictCount: 200,
+        binding: { syncEnabled: true, state: "conflict", lastError: "cloud_sync_conflict" },
+      }]]),
+    };
+    const { rerender } = render(<WorkspaceSyncDialog />);
+    fireEvent.click(await screen.findByText("Use this device"));
+    await waitFor(() => expect(context.refreshNow).toHaveBeenCalledOnce());
+    expect(mocks.listConflicts).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("env")).toBeNull();
+    expect(screen.getByText("cloudSync.errors.network")).toBeTruthy();
+    mocks.context = {
+      ...mocks.context,
+      statuses: new Map([[workspace.id, {
+        ...emptyStatus, pendingCount: 150, uncertainCount: 50,
+        binding: { syncEnabled: true, state: "error", lastError: "cloud_sync_transport_failed" },
+      }]]),
+    };
+    rerender(<WorkspaceSyncDialog />);
+    expect(screen.getByText("cloudSync.detail.offlineDescription")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText("Retry")); });
+    expect(context.retryWorkspace).toHaveBeenCalledWith(workspace.id);
+    expect(mocks.keepLocal).toHaveBeenCalledOnce();
+  });
+});

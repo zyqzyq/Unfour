@@ -15,7 +15,7 @@ import {
 } from "@unfour/ui";
 import { getSyncDiagnostics, syncErrorCode } from "./syncApi";
 import type { DeadLetter, SyncDiagnostics } from "./syncTypes";
-import { getCloudSyncViewState, syncErrorMessageKey, viewStateTone } from "./syncViewModel";
+import { canRetryWorkspace, DELETE_GROUP_TOO_LARGE, getCloudSyncViewState, syncErrorMessageKey, viewStateTone } from "./syncViewModel";
 import { SyncConflictList } from "./SyncConflictList";
 import { useCloudSync } from "./useCloudSync";
 
@@ -42,13 +42,26 @@ function WorkspaceSyncDialogContent() {
   const status = detailTarget ? statuses.get(detailTarget.id) : undefined;
   const workspaceError = detailTarget ? workspaceErrors.get(detailTarget.id) : undefined;
   const state = workspaceError ? "attention" : status ? getCloudSyncViewState(status, globalEnabled) : "local_only";
+  const deferredDelete = state === "attention" && status?.binding?.lastError === DELETE_GROUP_TOO_LARGE;
+  const displayedError = errorCode ?? workspaceError ?? (deferredDelete ? DELETE_GROUP_TOO_LARGE : null);
   const pending = status ? status.pendingCount + status.uncertainCount + status.inFlightCount + status.deadCount : 0;
   const workspacePaused = status?.binding && (!status.binding.syncEnabled || status.binding.state === "paused");
 
   const run = async (operation: () => Promise<void>) => {
     setBusy(true);
     setErrorCode(null);
-    try { await operation(); setDiagnostics(null); } catch (error) { setErrorCode(syncErrorCode(error)); } finally { setBusy(false); }
+    setDiagnostics(null);
+    try {
+      await operation();
+    } catch (error) {
+      const code = syncErrorCode(error);
+      // The worker persists these outcomes. Read the current warning or
+      // conflicts so a later recovery also clears the message in this dialog.
+      if (code === DELETE_GROUP_TOO_LARGE || code === "cloud_sync_conflict") await refreshNow();
+      else setErrorCode(code);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const loadDiagnostics = async () => {
@@ -63,7 +76,7 @@ function WorkspaceSyncDialogContent() {
       <DialogHeader><DialogTitle>{t("cloudSync.title")}</DialogTitle>{!busy && <DialogXClose label={t("cloudSync.close")} />}</DialogHeader>
       <DialogBody className="flex flex-col gap-3">
         <h3 className="text-sm font-semibold">{detailTarget?.name}</h3>
-        {(errorCode ?? workspaceError) && <ErrorState className="min-h-0 items-start justify-start text-left">{t(syncErrorMessageKey((errorCode ?? workspaceError)!))}</ErrorState>}
+        {displayedError && <ErrorState className="min-h-0 items-start justify-start text-left">{t(syncErrorMessageKey(displayedError))}</ErrorState>}
         <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] p-3 text-xs">
           <dt className="text-[var(--u-color-text-muted)]">{t("cloudSync.detail.status")}</dt><dd><StatusBadge tone={viewStateTone(state)}>{state === "offline" ? t("cloudSync.detail.waitingConnection") : t(`cloudSync.status.${state}`)}</StatusBadge></dd>
           <dt className="text-[var(--u-color-text-muted)]">{t("cloudSync.detail.lastSynced")}</dt><dd>{formatRelativeTime(status?.binding?.lastSuccessAt ?? null, t)}</dd>
@@ -75,7 +88,8 @@ function WorkspaceSyncDialogContent() {
         {state === "offline" && <p className="text-xs text-[var(--u-color-text-muted)]">{t("cloudSync.detail.offlineDescription")}</p>}
         {state === "auth_required" && <p className="text-xs text-[var(--u-color-danger)]">{t("cloudSync.detail.authRequiredDescription")}</p>}
         {state === "capability_required" && <p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.detail.capabilityRequiredDescription")}</p>}
-        {state === "attention" && <><p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.detail.attentionDescription")}</p>{status && status.conflictCount > 0 && detailTarget && <SyncConflictList onResolved={() => void refreshNow()} workspaceId={detailTarget.id} />}</>}
+        {state === "attention" && displayedError !== DELETE_GROUP_TOO_LARGE && <p className="text-xs text-[var(--u-color-warning)]">{t("cloudSync.detail.attentionDescription")}</p>}
+        {state === "attention" && status && status.conflictCount > 0 && detailTarget && <SyncConflictList onResolved={() => void refreshNow()} workspaceId={detailTarget.id} />}
         {status && status.deadLetters.length > 0 && detailTarget && <section aria-label={t("cloudSync.deadLetter.title")} className="flex flex-col gap-2">
           <div>
             <h4 className="text-xs font-semibold">{t("cloudSync.deadLetter.title")}</h4>
@@ -120,7 +134,7 @@ function WorkspaceSyncDialogContent() {
         </details>
       </DialogBody>
       <DialogFooter>
-        {(["offline", "auth_required", "capability_required"].includes(state) || (state === "attention" && (status?.deadCount ?? 0) === 0 && (status?.conflictCount ?? 0) === 0)) && detailTarget && <Button disabled={busy} onClick={() => void run(() => retryWorkspace(detailTarget.id))} size="sm" type="button">{t("cloudSync.retry")}</Button>}
+        {canRetryWorkspace(state, status) && detailTarget && <Button disabled={busy} onClick={() => void run(() => retryWorkspace(detailTarget.id))} size="sm" type="button">{t("cloudSync.retry")}</Button>}
         {status?.binding && globalEnabled === false && <Button disabled={busy} onClick={() => void run(() => setServiceEnabled(true))} size="sm" type="button" variant="outline">{t("cloudSync.resumeGlobal")}</Button>}
         {status?.binding && detailTarget && <Button disabled={busy} onClick={() => void run(() => workspacePaused ? enableWorkspace(detailTarget.id) : pauseWorkspace(detailTarget.id))} size="sm" type="button" variant="outline">{workspacePaused ? t("cloudSync.resume") : t("cloudSync.pause")}</Button>}
         <Button disabled={busy} onClick={closeDetailDialog} size="sm" type="button" variant="ghost">{t("cloudSync.close")}</Button>

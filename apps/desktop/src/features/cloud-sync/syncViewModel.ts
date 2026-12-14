@@ -37,6 +37,7 @@ const REQUEST_REJECTED_ERRORS = new Set([
 ]);
 
 const TOO_LARGE_ERRORS = new Set(["request_too_large", "payload_too_large"]);
+export const DELETE_GROUP_TOO_LARGE = "cloud_sync_delete_group_too_large";
 
 const OWNERSHIP_ERRORS = new Set([
   "cloud_sync_workspace_owned_by_another_account",
@@ -86,6 +87,17 @@ function syncInProgress(status: CloudSyncStatus, binding: NonNullable<CloudSyncS
     || status.pendingCount + status.uncertainCount + status.inFlightCount > 0;
 }
 
+export function canRetryWorkspace(state: CloudSyncViewState, status?: CloudSyncStatus): boolean {
+  if (["offline", "auth_required", "capability_required"].includes(state)) return true;
+  if (status?.deadCount || status?.conflictCount) return false;
+  if (state === "syncing") {
+    // Accepting the last cloud deletion leaves the remaining tree queued
+    // for reconciliation, with no worker running until the next tick.
+    return status?.binding?.state === "reconciling" && status.pendingCount > 0 && !status.running;
+  }
+  return state === "attention";
+}
+
 export function viewStateTone(state: CloudSyncViewState): "neutral" | "success" | "warning" | "danger" {
   if (state === "synced") return "success";
   if (state === "attention") return "danger";
@@ -107,6 +119,7 @@ export function syncErrorMessageKey(code: string): string {
   if (INVALID_DATA_ERRORS.has(code)) return "cloudSync.errors.invalidData";
   if (REQUEST_REJECTED_ERRORS.has(code)) return "cloudSync.errors.requestRejected";
   if (TOO_LARGE_ERRORS.has(code)) return "cloudSync.errors.tooLarge";
+  if (code === DELETE_GROUP_TOO_LARGE) return "cloudSync.errors.deleteGroupTooLarge";
   if (code === "operation_id_reuse") return "cloudSync.errors.operationIdReuse";
   if (code === "secret_value_not_allowed") return "cloudSync.errors.secretRejected";
   if (code === "cloud_sync_context_unavailable") return "cloudSync.errors.context";

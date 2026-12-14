@@ -12,11 +12,6 @@ use crate::{
     PROTOCOL_VERSION,
 };
 
-const PUSH_BATCH_MAX_BYTES: usize = 512 * 1024;
-// Extended delete batches have no payloads. Reserve the request wrapper
-// and separators inside the server's 1 MiB Protocol 5 body limit.
-const DELETE_BATCH_MAX_BYTES: usize = 1024 * 1024 - 1024;
-
 impl SyncService {
     pub(super) async fn push_one_batch(
         &self,
@@ -83,7 +78,10 @@ impl SyncService {
                 };
                 entry = materialized;
             }
-            let operation = build_push_operation(&entry)?;
+            let operation = entry.wire_operation()?;
+            if (operation.operation == SyncOperation::Delete) != entry.deleted_at.is_some() {
+                return Err(SyncError::InvalidData);
+            }
             // Old immutable retries may predate the shared variable boundary.
             // Park them for existing repair instead of changing an operation's
             // payload under its id or transmitting a credential.
@@ -102,7 +100,7 @@ impl SyncService {
             let operation_bytes = serde_json::to_vec(&operation)
                 .map_err(|_| SyncError::InvalidData)?
                 .len();
-            if operation_bytes > PUSH_BATCH_MAX_BYTES {
+            if operation_bytes > PushRequest::NORMAL_MAX_BYTES {
                 // A single operation that can never fit in one push request
                 // previously failed the whole round with an opaque error and
                 // retried forever. Park it as a standard dead letter instead:
@@ -119,12 +117,12 @@ impl SyncService {
                 parked_entries = true;
                 break;
             }
-            if atomic_deletes && bytes + operation_bytes > DELETE_BATCH_MAX_BYTES {
-                return Err(SyncError::InvalidData);
+            if atomic_deletes && bytes + operation_bytes > PushRequest::DELETE_MAX_BYTES {
+                return Err(SyncError::DeleteGroupTooLarge);
             }
             if !atomic_deletes
                 && !operations.is_empty()
-                && bytes + operation_bytes > PUSH_BATCH_MAX_BYTES
+                && bytes + operation_bytes > PushRequest::NORMAL_MAX_BYTES
             {
                 break;
             }
@@ -434,31 +432,6 @@ fn validate_push_response(
         return Err("push_missing_operation_result");
     }
     Ok(())
-}
-
-fn build_push_operation(entry: &OutboxEntry) -> Result<PushOperation, SyncError> {
-    let operation = SyncOperation::parse(&entry.operation)?;
-    let payload = entry
-        .canonical_payload_json
-        .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|_| SyncError::InvalidData)?;
-    if (operation == SyncOperation::Upsert) != payload.is_some()
-        || (operation == SyncOperation::Delete) != entry.deleted_at.is_some()
-    {
-        return Err(SyncError::InvalidData);
-    }
-    Ok(PushOperation {
-        operation_id: entry.operation_id.clone(),
-        entity_type: SyncEntityType::parse(&entry.entity_type)?,
-        entity_id: entry.entity_id.clone(),
-        parent_entity_id: entry.parent_entity_id.clone(),
-        operation,
-        base_version: entry.base_version,
-        payload_schema_version: entry.payload_schema_version,
-        payload,
-    })
 }
 
 fn variable_payload_is_safe(operation: &PushOperation) -> bool {

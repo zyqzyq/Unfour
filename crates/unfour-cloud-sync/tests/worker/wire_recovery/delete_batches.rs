@@ -290,11 +290,7 @@ async fn reused_variable_keys_and_environment_names_wait_for_their_deletes() {
 
 #[tokio::test]
 async fn large_environment_delete_reconciles_only_after_the_root_echo() {
-    large_delete(199).await;
-    large_delete(200).await;
-}
-
-async fn large_delete(count: usize) {
+    let count = 199;
     let db = database().await;
     let (wire, service, bus) = boot(db.clone()).await;
     let ws = bus
@@ -325,29 +321,18 @@ async fn large_delete(count: usize) {
     bus.workspace_environment_delete(ws.clone(), env.clone())
         .await
         .unwrap();
-    wire.fail_on_push_number
-        .store(if count == 199 { 1 } else { 2 }, Ordering::SeqCst);
+    wire.fail_on_push_number.store(1, Ordering::SeqCst);
     assert_eq!(service.sync_workspace(&ws).await, Err(SyncError::Transport));
-    let (first, second) = {
+    let mut cascade = {
         let mut batches = wire.pushes.lock().unwrap();
-        if count == 199 {
-            assert_eq!(batches.len(), 1);
-            (Vec::new(), batches.remove(0).operations)
-        } else {
-            assert_eq!(batches.len(), 2);
-            (batches.remove(0).operations, batches.remove(0).operations)
-        }
+        assert_eq!(batches.len(), 1);
+        batches.pop().unwrap().operations
     };
-    assert_eq!(
-        (first.len(), second.len()),
-        if count == 199 { (0, 200) } else { (50, 151) }
-    );
-    let root = second.last().unwrap();
+    assert_eq!(cascade.len(), 200);
+    let root = cascade.last().unwrap();
     assert_eq!(root.entity_id, env);
     assert_eq!(root.operation, SyncOperation::Delete);
     let op_id = root.operation_id.clone();
-    let mut cascade = first;
-    cascade.extend(second);
     assert_eq!(
         cascade
             .iter()
@@ -365,6 +350,51 @@ async fn large_delete(count: usize) {
     extra.operation_id.clone_from(&op_id);
     extra.entity_id = "unknown-to-sender".into();
     cascade.insert(count, extra);
+    // A reader that already knows the extra child must be able to keep all
+    // 200 variables, even though the root arrives on the second Changes page.
+    let peer_db = database().await;
+    let (receiver, target, peer) = boot(peer_db.clone()).await;
+    let mut snapshot = initial;
+    let mut concurrent = snapshot.last().unwrap().clone();
+    assert_eq!(
+        concurrent.entity_type,
+        SyncEntityType::WorkspaceEnvironmentVariable
+    );
+    concurrent.entity_id = "unknown-to-sender".into();
+    concurrent.payload.as_mut().unwrap()["key"] = serde_json::json!("EXTRA");
+    snapshot.push(concurrent);
+    download(&receiver, &ws, &snapshot);
+    target
+        .download_workspace("cloud-1", DownloadDecision::DownloadToNewWorkspace)
+        .await
+        .unwrap();
+    peer.workspace_environment_update_metadata(ws.clone(), env.clone(), "Renamed".into(), 0)
+        .await
+        .unwrap();
+    relay(&receiver, snapshot.len() as i64, cascade.clone());
+    assert_eq!(target.sync_workspace(&ws).await, Err(SyncError::Conflict));
+    assert_eq!(target.status(&ws).await.unwrap().conflict_count, 201);
+    target
+        .keep_local(&ws, SyncEntityType::WorkspaceEnvironment, &env)
+        .await
+        .unwrap();
+    let restored = drain(&receiver);
+    assert_eq!(restored.len(), 201);
+    assert_eq!(restored[0].payload.as_ref().unwrap()["name"], "Renamed");
+    assert!(restored[1..]
+        .iter()
+        .all(|op| op.payload.as_ref().unwrap()["value"] == "original"));
+    assert_eq!(
+        restored
+            .iter()
+            .map(|op| &op.entity_id)
+            .collect::<HashSet<_>>(),
+        cascade
+            .iter()
+            .map(|op| &op.entity_id)
+            .collect::<HashSet<_>>()
+    );
+
     relay(&wire, cursor, cascade);
     wire.fail_changes_on_call.store(
         wire.changes_calls.load(Ordering::SeqCst) + 2,
@@ -497,7 +527,9 @@ async fn nested_api_deletes_wait_for_their_root_and_leave_other_groups_ready() {
         .await
         .unwrap();
     service.enable(&ws).await.unwrap();
-    drain(&wire);
+    let initial = drain(&wire);
+    relay(&wire, 0, initial.clone());
+    service.sync_workspace(&ws).await.unwrap();
     bus.api_collection_delete(ws.clone(), collection.clone())
         .await
         .unwrap();
@@ -519,6 +551,18 @@ async fn nested_api_deletes_wait_for_their_root_and_leave_other_groups_ready() {
     assert_eq!(drain(&wire).len(), 4);
     let failed = service.status(&ws).await.unwrap();
     assert_eq!((failed.dead_count, failed.pending_count), (1, 3));
+    // A single-entity repair would resurrect just the collection and
+    // release all three child deletes. Leave it available for a group retry.
+    download(&wire, &ws, &initial);
+    assert_eq!(
+        service
+            .use_remote_dead_letter(&ws, &failed.dead_letters[0].operation_id)
+            .await,
+        Err(SyncError::SafeReplaceUnavailable)
+    );
+    let unchanged = service.status(&ws).await.unwrap();
+    assert_eq!((unchanged.dead_count, unchanged.pending_count), (1, 3));
+    assert!(wire.pushes.lock().unwrap().is_empty());
     let unrelated = bus
         .workspace_variable_create(ws.clone(), variable(None, "NEXT", "ready", false))
         .await

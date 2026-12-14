@@ -108,6 +108,13 @@ impl SyncService {
                 &current_entry,
             )
             .await?;
+        } else if current_entry.operation == "delete"
+            && !crate::SyncRepository::delete_children_on(&mut tx, &binding, operation_id)
+                .await?
+                .is_empty()
+        {
+            // A single-entity repair cannot restore the rest of the tree.
+            return Err(SyncError::SafeReplaceUnavailable);
         }
         let cleanup = self
             .apply_external_page_on(&mut tx, "pro.sync.dead_letter.use_remote", external)

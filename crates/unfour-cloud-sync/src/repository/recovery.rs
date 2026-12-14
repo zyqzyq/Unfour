@@ -6,7 +6,7 @@ use super::SyncRepository;
 use crate::canonical::canonical_snapshot_intent;
 use crate::{
     sync_entity_descriptor, Clock, DeadLetterView, IdGenerator, OutboxEntry, RecoveryPolicy,
-    SnapshotItem, SyncBinding, SyncEntityType, SyncError,
+    RemoteEntityRecord, SnapshotItem, SyncBinding, SyncEntityType, SyncError,
 };
 
 impl SyncRepository {
@@ -379,6 +379,91 @@ impl SyncRepository {
         Self::refresh_binding_after_dead_letter_on(&mut tx, binding, now).await?;
         tx.commit().await?;
         Ok(new_operation_id)
+    }
+
+    /// A remote upsert must never detach a member from a queued deletion.
+    /// Use the same confirmed parent graph as Push, including deferred heads.
+    pub(crate) async fn delete_children_on(
+        connection: &mut SqliteConnection,
+        binding: &SyncBinding,
+        operation_id: &str,
+    ) -> Result<Vec<String>, SyncError> {
+        let mut groups =
+            Self::delete_groups_on(connection, &binding.account_id, &binding.cloud_workspace_id)
+                .await?;
+        // A non-root can only be restored together with its parent.
+        let group = groups
+            .remove(operation_id)
+            .ok_or(SyncError::SafeReplaceUnavailable)?;
+        Ok(group
+            .into_iter()
+            .filter_map(|(id, depth)| (depth > 0).then_some(id))
+            .collect())
+    }
+
+    /// Accepting a cloud rename cancels the local tree deletion. The parent
+    /// conflict alone has no child payloads. Recover every confirmed child
+    /// from its exact retained version, or leave the decision untouched.
+    /// The caller applies and checks all records in this same transaction.
+    pub(crate) async fn take_deleted_children_on(
+        connection: &mut SqliteConnection,
+        binding: &SyncBinding,
+        kind: SyncEntityType,
+        id: &str,
+    ) -> Result<Vec<RemoteEntityRecord>, SyncError> {
+        let head: Option<(String, String)> = sqlx::query_as(
+            "SELECT operation_id, status FROM cloud_sync_outbox
+             WHERE account_id = ? AND cloud_workspace_id = ? AND local_workspace_id = ?
+               AND entity_type = ? AND entity_id = ? AND operation = 'delete'",
+        )
+        .bind(&binding.account_id)
+        .bind(&binding.cloud_workspace_id)
+        .bind(&binding.local_workspace_id)
+        .bind(kind.as_str())
+        .bind(id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((op, status)) = head else {
+            return Ok(Vec::new());
+        };
+        let children = Self::delete_children_on(connection, binding, &op).await?;
+        if children.is_empty() {
+            return Ok(Vec::new());
+        }
+        if status != "pending" || kind == SyncEntityType::Workspace {
+            return Err(SyncError::SafeReplaceUnavailable);
+        }
+        let ids = serde_json::to_string(&children).map_err(|_| SyncError::InvalidData)?;
+        let records = sqlx::query_as::<_, RemoteEntityRecord>(
+            "SELECT remote.* FROM cloud_sync_outbox AS child
+             JOIN cloud_sync_remote_entity AS remote
+               ON remote.account_id = child.account_id AND remote.cloud_workspace_id = child.cloud_workspace_id
+              AND remote.entity_type = child.entity_type AND remote.entity_id = child.entity_id
+              AND remote.parent_entity_id IS child.parent_entity_id AND remote.server_version = child.base_version
+             JOIN cloud_sync_entity_state AS state
+               ON state.account_id = child.account_id AND state.cloud_workspace_id = child.cloud_workspace_id
+              AND state.entity_type = child.entity_type AND state.entity_id = child.entity_id
+              AND state.server_version = child.base_version AND state.sync_status = 'synced'
+             WHERE child.account_id = ? AND child.cloud_workspace_id = ? AND child.local_workspace_id = ?
+               AND child.operation_id IN (SELECT value FROM json_each(?))
+               AND child.status = 'pending' AND remote.operation = 'upsert'
+               AND remote.compatibility_state = 'supported'",
+        ).bind(&binding.account_id).bind(&binding.cloud_workspace_id)
+         .bind(&binding.local_workspace_id).bind(&ids).fetch_all(&mut *connection).await?;
+        if records.len() != children.len() {
+            return Err(SyncError::SafeReplaceUnavailable);
+        }
+        sqlx::query(
+            "DELETE FROM cloud_sync_outbox WHERE account_id = ? AND cloud_workspace_id = ?
+             AND local_workspace_id = ? AND operation_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(&binding.account_id)
+        .bind(&binding.cloud_workspace_id)
+        .bind(&binding.local_workspace_id)
+        .bind(ids)
+        .execute(&mut *connection)
+        .await?;
+        Ok(records)
     }
 
     /// `use_remote` with an absent remote means "delete the local entity".

@@ -171,6 +171,7 @@ const en = {
     operationIdReuse: "The cloud rejected a reused operation identity. Retry the current local state to create a new operation.",
     secretRejected: "This change contains a value that Cloud Sync treats as secret. Remove it from synced data and retry.",
     tooLarge: "This change is too large for Cloud Sync. Reduce its size, then retry the current local state.",
+    deleteGroupTooLarge: "This deletion exceeds the request size limit or the 200-item limit (including the parent). The entire group stays queued here. Other changes can still sync. To proceed, delete and sync some child items on another device that still has them. On this device, select Retry, then “Accept cloud deletion” only for those items. Select Retry again.",
     generic: "Cloud Sync could not complete the request. Try again.",
   },
 };
