@@ -17,8 +17,17 @@ From the repository root:
 pnpm exec vitest run packages/api-client/src packages/workspace-local/src
 cargo test --locked -p unfour-http-engine --lib
 cargo test --locked -p unfour-command-bus --lib workspace_bundle
+cargo test --locked -p unfour-mcp -p unfour-core -p unfour-ssh-engine --lib outbound_safety
 cargo test --locked -p unfour-cloud-sync
 ```
+
+The [exchange tests](../../../crates/unfour-command-bus/src/workspace_bundle/outbound_tests.rs)
+compare plain sharing, encrypted restore and external apply with the saved local
+request. The [MCP regression](../../../crates/unfour-mcp/src/command_bus_adapter_tests/saved_request_safety.rs)
+checks both tool result channels before and after an edit. The
+[outbox tests](../../../crates/unfour-cloud-sync/tests/outbox/variable_secrets.rs)
+cover variables captured in the transaction and API payloads derived from
+domain snapshots.
 
 The [two-client worker regression](../../../crates/unfour-cloud-sync/tests/worker/wire_recovery/large_deletes.rs)
 uses separate SQLite clients and a mock transport. Before the fix, replaying

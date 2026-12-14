@@ -1,67 +1,76 @@
 # Security Model
 
-Unfour handles credentials, HTTP tokens, remote command execution, and database
-access. The default posture is local-first, least privilege, explicit
-confirmation for high-risk operations, and redaction before persistence or AI
-exposure.
+This document defines sensitive-data policy for Unfour. Module guides describe
+formats and behavior. The [root instructions](../../AGENTS.md) and local
+instructions point here for the policy.
 
 ## Sensitive Data
 
-Do not store these in SQLite plaintext:
+Keep the source available to authorized local users and execution. Derive a
+separate representation for each destination. Encryption protects stored bytes
+with a key. Masking controls local visibility. Redaction removes values from a
+copy. Authorization determines who can perform an action on a resource.
+Revealing a field never changes its classification, saved value or permissions.
 
-- SSH passwords.
-- SSH private-key passphrases.
-- Database passwords.
-- API tokens.
-- Proxy credentials.
+### Current boundaries
 
-Persist only credential references. Raw secret reads belong behind
-`crates/secret-store` and should happen only where required for execution.
+| Destination | Behavior |
+| --- | --- |
+| Desktop editors and execution | Preserve actual values. Sensitive inputs support reveal. Hover and Alt+↓ show resolved API variable values and sources, including Secret values, before scripts run. Saved connection reveal verifies the live binding. |
+| API and Flow history | Use redacted snapshots. The current desktop executed-request snapshot is also redacted. Desktop HTTP response data and execution retain their real values. Never replay diagnostic placeholders as credentials. |
+| SSH | Exclude PTY input from live and persisted session logs and exports. Redact output. Interactive command recall is separate and uses echo checks and conservative command filtering. |
+| Activity, logs, errors and diagnostics | Prefer metadata such as method, status, driver, duration, IDs and stable error codes. Exclude raw payloads, connection secrets and known runtime secrets. |
+| MCP | Use scoped permissions and safe copies in both result channels. No generic credential reveal. Authorized business results such as SQL rows can still contain confidential data. See [MCP tools](../mcp/tools.md#sensitive-data-masking). |
+| Cloud Sync and ordinary sharing | Omit credentials, Secret values and local handles. Preserve valid references without resolving them. Review scripts, SQL and free text. See [sync invariants](cloud-sync-invariants.md) and [bundle fields](workspace-bundle.md#secrets-and-device-settings). |
+| Encrypted backup | Capture only [supported fields](workspace-bundle.md#encrypted-envelope-and-local-credentials) when selected. Restore to the original storage class. Import defaults to MCP disabled and honors the local user's explicit choice. |
+| Database table export | Preserve selected business data. Apply workspace, destination, scope and confirmation controls. Protect the resulting file. |
 
-The [storage model](data-storage.md) documents an open gap for workspace and
-environment variables and sensitive API fields persisted in SQLite. A masked UI
-value or a redacted MCP response gives no assurance about the stored bytes.
+### Accepted local storage tradeoff
 
-SSH command history is not a credential store. It persists only interactive
-lines that were echoed by the remote PTY, then applies conservative marker
-redaction. Password-prompt input is not stored in SQLite.
+SSH, database and Redis connection passwords and SSH key passphrases use the
+OS credential store through SecretStore. Persist references in SQLite. Keep
+private-key contents, proxy credentials and account session secrets out of SQLite.
+
+Saved API fields (including auth, headers, URL and query) and workspace or
+environment variables (including Secret) retain their current SQLite storage.
+Local SQL history also retains statements and can include literals. Someone
+with database or backup access may read plaintext. Disabling or soft deletion
+does not erase it. UI masking and encrypted file export do not change that
+risk. This accepted scope does not authorize new plaintext credential stores.
+See [data storage](data-storage.md#credential-boundary) for lifecycle details.
+
+This policy applies to new writes and projections. Existing history, log
+files and exports can retain earlier values. Remote echo and command output
+can still contain sensitive text. Review logs before sharing them.
 
 ## Redaction
 
-Logs, history, activity details, and MCP results must redact or mask sensitive
-data.
+Use explicit Secret metadata, the field's role (including custom API Key
+targets) and known runtime provenance before falling back to a field name.
+A false flag cannot override an authentication field or credential handle.
+[Core](../../crates/unfour-core/src/redaction.rs) owns shared name classification.
+Ordinary metric names such as `max_tokens`, `token_count`, `password_length`
+and `secret_enabled` are exempt from name inference only. The frontend mirrors
+the presentation rules. Rust performs outbound checks.
 
-The shared redaction policy includes HTTP-style keys and common credential
-field names:
+Always protect `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`,
+`X-API-Key` and `X-Auth-Token` in diagnostic and shared copies. Sanitize URL
+query parameters and connection strings before writing structured logs.
+Keep authentication, host trust and workspace scoping in the command path.
 
-- `authorization`
-- `cookie`
-- `proxy-authorization`
-- `x-api-key`
-- `x-auth-token`
-- `password`
-- `passwd`
-- `token`
-- `access_token`
-- `refresh_token`
-- `secret`
-- `private_key`
-- `api_key`
-- `license_key`
+Domain services project typed structures before truncation or serialization.
+Protect URL passwords and sensitive query values, headers, JSON, forms and
+multipart text including disabled rows. Preserve order, types, enabled state,
+empty values and validated templates. Restore omitted local values by identity
+and occurrence. Never use a diagnostic mask as a credential.
+Free-text scanning catches recognizable assignments and private-key blocks.
+It cannot classify every literal or infer the origin of arbitrary script output.
 
-JSON request body redaction applies recursively to sensitive keys before data is
-persisted. The actual HTTP request payload sent to a server is not modified by
-persistence redaction.
+### Follow-up work
 
-Diagnostics also redact sensitive URL query parameters and semicolon-style
-connection-string secrets before writing structured log fields. Diagnostic logs
-must record metadata needed for troubleshooting, such as method, host, status,
-driver, duration, command id, request id, and stable error code, without raw
-payloads or reusable secrets.
-
-MCP results have an additional LLM-facing masking layer. Masking details are
-in [MCP tools](../mcp/tools.md). Environment permissions, confirmation, and
-non-goals are in the [MCP overview](../mcp/overview.md).
+A separate in-memory view of the current raw request, more granular MCP
+outbound destination controls and a possible local encryption migration require
+independent decisions. None is a current guarantee or prerequisite for this policy.
 
 ## Command-Bus Safety
 
@@ -89,14 +98,11 @@ policy distinguishes local reads, local writes, destructive changes, and
 actions that reach external systems. See the
 [MCP overview](../mcp/overview.md#safety-posture).
 
-These actions require explicit confirmation and redacted activity records:
-
-- Writing to production databases.
-- Running destructive SSH commands.
-- Exporting workspaces with sensitive metadata.
-- Sending secrets to third-party services.
-- Writing local workspace state, saved requests, connection metadata,
-  credentials, or files.
+Apply the existing capability and risk checks for production database writes,
+destructive SSH operations, exports and external calls. Record redacted
+activity for high-value operations. Ordinary desktop saves and sends use their
+existing user actions. Read-only access can still return data or make HTTP
+requests. See the [MCP policy](../mcp/overview.md#safety-posture).
 
 Database mutation SQL must continue to use backend safety classification and
 confirmation metadata. Frontend confirmation UI is additive; it must not replace

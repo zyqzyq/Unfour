@@ -525,16 +525,13 @@ policy. Run summaries omit local log paths, and log reads are capped.
 MCP results are consumed by an LLM client, so sensitive values must not leave
 the local machine in usable form.
 
-Sensitive fields include:
+Apply the [shared security model](../architecture/security-model.md#redaction).
+Saved request lists and write summaries use safe URLs and names. Detail reads
+also project configured API Key targets, JSON, raw and structured forms, and
+multipart text before truncation. Text and structured results use the same
+safe data. A redaction marker has no recoverable diagnostic shape.
 
-```text
-password passwd pwd token access_token refresh_token api_key apikey secret
-client_secret authorization cookie set-cookie proxy-authorization x-api-key
-x-auth-token private_key connection_string database_url credential_ref
-```
-
-Sensitive values are replaced with partial-mask descriptors that expose useful
-diagnostic shape while hiding the secret. Examples:
+Some fields use partial-mask descriptors for troubleshooting.
 
 ```text
 [mask kind=jwt scheme=Bearer len=872 fp=a1b2c3]

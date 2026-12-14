@@ -37,11 +37,11 @@ disclosure.
 
 ## Security Design Notes
 
-- SSH and database connection credentials use references to the OS credential
+- SSH, database and Redis connection credentials use references to the OS credential
   store. Workspace and environment variables, including those marked Secret,
-  and literal values in saved API Auth, Headers and Query fields can remain in
+  and literal values in saved API Auth, URL, Headers, Query and Body fields can remain in
   plaintext in local SQLite. Masking and export redaction do not encrypt them.
-  See [local storage boundaries](docs/architecture/data-storage.md#workspace-environments).
+  See the [security model](docs/architecture/security-model.md#accepted-local-storage-tradeoff).
 - Earlier Flow runs could leave private inputs in local API history through
   custom headers and echoed responses. An upgrade does not erase existing
   records or backups. Treat those files as sensitive and rotate exposed tokens.

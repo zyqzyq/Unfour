@@ -41,10 +41,11 @@ and Rust.
   Tauri composition, and domain crates own their capabilities.
 - Every persisted business record carries `workspace_id`, except truly global
   app configuration.
-- Persist credential references, never plaintext passwords, private keys,
-  passphrases, or tokens in SQLite. Redact `authorization`, `cookie`,
-  `proxy-authorization`, `x-api-key`, and `x-auth-token` in logs, history,
-  local activity details, and MCP results.
+- Follow the [security model](docs/architecture/security-model.md) for
+  sensitive data, including accepted storage tradeoffs. Keep connection
+  credentials in SecretStore. Preserve authorized local viewing and execution.
+  Redact sharing and diagnostic copies without altering source records.
+  Do not introduce new plaintext credential storage.
 - Cloud-bound local mutations retain durable outbox intent in the business
   transaction regardless of login, active account, entitlement, pause, offline,
   or worker state. Each local workspace has at most one durable Cloud Sync

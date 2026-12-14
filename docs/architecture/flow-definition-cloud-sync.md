@@ -129,10 +129,8 @@ error; it never redacts, strips fields, truncates, or rewrites executable values
    `Bearer ${/inputs/name}`. Arbitrary literal prefixes/suffixes in a sensitive
    value are rejected; supply the fully assembled value at runtime instead.
    The same applies to numeric/boolean/null/container literals in such fields.
-   The shared field rule lowercases and removes underscores, hyphens and spaces,
-   then matches `authorization`, `cookie`, `password`, `passwd`, `secret`,
-   `token`, `apikey`, `privatekey`, `passphrase`, `credential`, or `licensekey`.
-   This classifies field names; it is **not a general secret detector**.
+   Use the [shared name classifier](security-model.md#redaction) for field names.
+   Explicit secret flags still apply to ordinary settings such as `max_tokens`.
 4. Inspect nested objects/arrays and actual API `{key,value,enabled}` rows,
    including disabled rows, `headersPatch`, `queryPatch` and repeated query
    occurrences. A sensitive `key` (or named `name`/`value` pair) protects `value`.

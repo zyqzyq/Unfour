@@ -7,4 +7,5 @@ frontend packages and Tauri UI concerns out of this crate.
 - Keep workspace scoping, credential references, redaction, activity-log
   safety, and `AppError` handling consistent across adapters.
 - Define and enforce confirmation and capability policy before exposing a
-  dangerous command. Adapters must never bypass policy or expose raw secrets.
+  dangerous command. Keep trusted desktop reads separate from MCP and
+  diagnostic projections per the [security model](../../docs/architecture/security-model.md).

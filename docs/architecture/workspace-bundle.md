@@ -150,16 +150,15 @@ as requiring credentials. Retained paths begin as unchecked, with an optional
 read-only check and per-path editing/prefix replacement before import.
 
 Sharing keeps secret variable metadata with empty values. Bundle sanitization,
-domain snapshots and Cloud Sync use one variable rule: an explicit Secret flag,
-a recognized sensitive key (including password/passphrase/token/API-key names),
-or a local credential handle makes the value sensitive. A false Secret flag
-cannot make those values shareable. Cloud Sync omits their values using its
+domain snapshots and Cloud Sync use the [shared classification policy](security-model.md#redaction).
+Cloud Sync omits secret values using its
 existing protocol. Unsafe immutable retries from an older client are parked as
 dead letters; the existing current-local repair creates a fresh operation with
 a safe payload, preserving the original operation's identity and payload.
-Sensitive API fields
-reuse domain redaction; explicit variable templates in auth/headers/query are
-restored through validated local supplements. Request settings retain only the
+Sensitive API fields use the HTTP domain projection. Pure variable references
+such as `{{key}}` and `Bearer {{key}}` remain references. Existing validated
+template supplements for auth, headers and query remain supported.
+Request settings retain only the
 supported timeout field. Multipart file bindings are currently runtime-only and
 must be selected again. Files, including private keys, are never embedded. Retained
 paths cover SSH private-key files, SQLite files, and SSH upload/download steps.
@@ -197,7 +196,10 @@ not a byte-for-byte database image. Source connection credential handles never
 become target handles. Import allocates fresh workspace-scoped Keychain references
 only for SSH/database passwords and SSH key passphrases. API sensitive fields and
 Workspace/environment Secret values restore to their original SQLite slots.
-Secret flags, variable templates and enabled state keep their existing semantics.
+Explicit Secret flags stay set. Values inferred to be credentials continue to
+import as Secret. Ordinary metrics keep their values and types, including
+numbers and booleans in JSON bodies. Repeated parameters retain order and
+enabled state. Raw URL-encoded forms keep their unresolved variable references.
 Auth JSON resolves string leaves before serialization and auth materialization,
 so quotes/backslashes cannot change authentication structure and Basic auth is
 encoded only after variable resolution. Resolution and diagnostic/history

@@ -92,6 +92,14 @@ A history entry omits auth, script state and original variable bindings.
 Reusing it requires review. A saved-template rerun resolves the current saved
 definition and selected environment. Execution rejects redaction placeholders.
 
+The [security model](security-model.md) distinguishes local editing and
+execution from diagnostic and portable copies. Project saved request URLs,
+including legacy URL-derived names, before truncating a list preview.
+For redacted rows, match headers case-insensitively and query/form names
+case-sensitively. Consume every occurrence in order, including disabled rows
+and references. Multipart text uses its stable part ID. Redacted external
+values can recover a matching local value. A new device needs its own secrets.
+
 Collection and environment exchange have separate preview and commit steps.
 Preview uses the same decoder as import. Commit validates again, allocates IDs
 and resolves copy-name conflicts inside the business transaction. Collection

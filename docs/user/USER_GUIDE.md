@@ -492,6 +492,14 @@ UI layout changes are not treated as activity events. Use credential references
 for SSH and database secrets where available; do not place long-lived secrets in
 workspace environment variables or saved request bodies.
 
+On your desktop, hover over a request variable or press Alt+↓ inside it to see
+its real value and source before scripts run. This includes Secret variables.
+Avoid opening these previews while sharing your screen. Saved API values and
+workspace and environment variables can be read from the local SQLite file.
+Protect that file and any copies. An encrypted export protects the exported file.
+Review scripts, SQL and free text before sharing a workspace or collection.
+See the [security model](../architecture/security-model.md) for details.
+
 ## Documentation Split
 
 | Question | Document |

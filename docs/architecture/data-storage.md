@@ -319,8 +319,8 @@ SQLite storage. Secret flags and hidden inputs control presentation and outbound
 redaction; they do not encrypt local SQLite fields. Encrypted backups protect
 export, transfer and restore without changing this storage model.
 
-Credential-like values entered as ordinary variables remain a known storage
-gap against the repository credential-reference rule. Disabling or soft-deleting
+This is an [accepted local storage tradeoff](security-model.md#accepted-local-storage-tradeoff).
+Disabling or soft-deleting
 a variable leaves its value in the row. The [storage audit](../archive/testing/2026-11-15-environment-secret-storage-audit.md)
 documents the existing legacy rows and migration considerations. Use the
 [API and workspace baseline](../testing/integration/api-and-workspace.md)
@@ -340,7 +340,7 @@ existing history and backups and rotate any affected credentials.
 
 ## Credential Boundary
 
-SSH/database connection passwords and SSH private-key passphrases live in OS
+SSH, database and Redis connection passwords and SSH private-key passphrases live in OS
 Keychain; their SQLite records contain only `credential_ref`. Do not write these
 connection credentials into SQLite, activity details, history or Cloud Sync.
 

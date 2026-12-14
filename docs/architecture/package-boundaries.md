@@ -130,7 +130,7 @@ reuse `packages/ui` primitives where possible.
 | `crates/unfour-core` | Shared Rust models, error/result types, redaction helpers, reserved AI/sync contracts. | Tauri adapter logic, UI behavior. |
 | `crates/unfour-paths` | Storage-profile-aware runtime path resolution shared by desktop and MCP processes. | Feature execution, UI behavior. |
 | `crates/unfour-diag` | Structured diagnostics, file logging, log retention, correlation IDs, and diagnostic bundle export. | Feature business execution, raw secret persistence. |
-| `crates/local-storage` | SQLite migrations, local database access, and local activity logging. | Raw secret storage. |
+| `crates/local-storage` | SQLite migrations, local database access, and local activity logging. | Acting as a credential store. See the [accepted storage scope](security-model.md#accepted-local-storage-tradeoff). |
 | `crates/secret-store` | Credential reference management backed by OS keychain or test memory store. | SQLite plaintext secret persistence. |
 | `crates/unfour-account` | Account sign-in, desktop-session credential storage, entitlement refresh, and validated billing-session URLs. | Tauri UI behavior, SQLite plaintext session storage. |
 | `crates/unfour-telemetry` | Desktop anonymous active-installation telemetry, account-independent installation identity, UTC daily gating, local telemetry preferences, and best-effort transport. | Account identity, workspace or feature analytics, Tauri UI behavior, Cloud Sync. |

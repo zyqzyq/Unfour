@@ -205,7 +205,12 @@ untracked definitions and tombstones so older-client edits/deletions cannot be
 silently overwritten; other entities retain replay-before-repair order. Snapshot
 materialization must use the same redaction boundary as ordinary outbox
 capture. Secret values, credentials, private-key material, and other device
-local fields must not enter canonical payloads.
+local fields must not enter canonical payloads. Follow the
+[security model](security-model.md#redaction) for field classification.
+API snapshots preserve unresolved references. Pull matches repeated header,
+query and form fields by occurrence and multipart text by stable part ID.
+A redacted script that exactly matches the projection of local source keeps
+that source. Never splice local literals into changed remote code.
 
 Repair is allowed only when the supplied binding exactly matches the resolved
 workspace owner. A historical non-owner binding is skipped, while an
