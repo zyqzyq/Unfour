@@ -1,10 +1,9 @@
 # SSH Terminal Scope
 
-Own connection forms/tree, sessions, terminal panes, split/search/clipboard/log
-UI, host-key trust UI, SFTP, SSH task UI, and terminal-local state.
+Own connection forms and trees, sessions, terminal panes, split, search,
+clipboard, logs, host-key trust UI, SFTP, and SSH task UI.
 
-- Use `@unfour/command-client` for backend actions. Selected connection state
-  may use `@unfour/workspace-core` as the documented transitional boundary.
-- Keep API request, Database SQL, and app-shell behavior out.
-- Preserve terminal log redaction and host-key trust/mismatch handling.
-  Session events and command keys are protocol identifiers, not display copy.
+- Connection selection may use `@unfour/workspace-core`. Keep terminal
+  and session UI state local to this feature and scoped to its workspace.
+- Preserve terminal log redaction, host-key trust prompts, and rejection of
+  mismatched keys. Verification stays in the [SSH backend](../../docs/architecture/ssh-transport-boundary.md).

@@ -1,10 +1,10 @@
 # Database Scope
 
-Own connection settings/tree, schema browser, SQL editor/execution UI, query
-results, table preview, and database-local query history/view state.
+Own connection settings and trees, schema browsing, SQL editing and execution
+UI, results, table previews, query history, and the [Redis workbench](../../docs/architecture/redis-workbench.md).
 
-- Use `@unfour/command-client` for backend actions. Selected connection state
-  may use `@unfour/workspace-core` as the documented transitional boundary.
-- Keep API request, SSH session, and app-shell behavior out.
-- Preserve backend SQL safety classification, confirmation/capability handling,
-  and stable safety codes. UI execution must not bypass high-risk SQL gates.
+- Connection selection may use `@unfour/workspace-core`. Keep editor, result,
+  and view state local to Database.
+- Preserve backend SQL safety classification and stable safety codes.
+  UI execution must never bypass capability or confirmation checks for
+  high-risk SQL or Redis writes.

@@ -1,8 +1,7 @@
 # Package Boundaries
 
-This architecture reference defines intended ownership, dependency direction,
-and forbidden cross-package behavior. It is a stable boundary document, not a
-progress log.
+These boundaries govern ownership and dependency direction. A change can
+span modules when each part stays with its owner.
 
 ## packages/app-shell
 
@@ -29,7 +28,7 @@ feature behavior belongs in the owning package or crate.
 
 ## packages/flow and crates/flow-engine
 
-`packages/flow` owns Flow definitions, the vertical Step Editor, invocation
+`packages/flow` owns Flow definitions, the canvas and step editors, invocation
 inputs, and the run inspector. It consumes shared command-client/UI contracts
 and must not import API, SSH, or Database frontend packages.
 
@@ -70,11 +69,11 @@ feature-neutral.
 - Re-export shared workspace types from `packages/command-client`.
 - Avoid local workspace lifecycle, cloud, or sync implementation details.
 
-### Transitional Dependency
+### Feature access
 
-Feature packages may currently read selected connection/request IDs from
-`packages/workspace-core`. New dependencies on additional shared workspace
-state require review.
+Feature packages may use `packages/workspace-core` for selected connection
+and request IDs. Before sharing more state, check which modules need it and
+how it follows workspace switches. Keep feature-local state with its owner.
 
 ## packages/workspace-local
 
@@ -107,11 +106,9 @@ cloud-primary workspace provider. `workspace-sync` is the recommended
 long-term package name because local SQLite remains the runtime source of truth
 and cloud support reconciles local workspace data periodically.
 
-Feature packages must not depend on `packages/workspace-local` or any future
-`packages/workspace-sync`. API Client, Database, and SSH Terminal should depend
-only on `packages/workspace-core`, `packages/command-client`, and
-`packages/ui` for shared frontend contracts. The desktop composition root wires
-the account-gated sync overlay without moving feature logic into app-shell.
+The desktop composition root wires the account-gated sync overlay. Feature
+packages consume shared workspace contracts and stay independent of local
+lifecycle and sync implementations.
 
 ## Feature Packages
 
@@ -120,11 +117,11 @@ the account-gated sync overlay without moving feature logic into app-shell.
 | `packages/api-client` | API Client UI: request drafts, request tabs, Send behavior, request-script editors/results, response display, history, saved requests, and collections. Workspace environment data and resolution are consumed through shared workspace contracts. | Database logic, SSH logic, global shell behavior, workspace variable management, persistence, or resolution. |
 | `packages/workspace-environments` | Workspace-level variables and environments management UI, editor state, navigation guards, and frontend CRUD hooks. | API request execution, feature navigation, variable resolution, or app-shell orchestration. |
 | `packages/ssh-terminal` | SSH Terminal UI: connections, sessions, terminal panes, split/search/clipboard/log UI, host-key trust UI, SFTP, task automation, and terminal-local state. | API request logic, SQL/database logic, global shell behavior. |
-| `packages/database` | Database UI: connection tree, schema tree, SQL editor, query results, table inspector, database-local state. | API request logic, SSH session logic, global shell behavior. |
+| `packages/database` | Connection and schema trees, SQL editor, query results, table inspector, [Redis workbench](redis-workbench.md), and database-local state. | API request logic, SSH session logic, global shell behavior. |
 | `packages/command-client` | Typed Tauri command wrappers, shared frontend command types, and browser-dev mocks. | React components, feature business logic, feature state. |
 
-Feature packages should call backend behavior through `packages/command-client`
-and should reuse `packages/ui` primitives where possible.
+Feature packages call the backend through `packages/command-client` and
+reuse `packages/ui` primitives where possible.
 
 ## Rust Boundaries
 
@@ -141,6 +138,7 @@ and should reuse `packages/ui` primitives where possible.
 | `crates/unfour-cloud-sync` | Local-first reconciliation, transport, sync repository/runtime, and transactional outbox hook. | Tauri UI behavior, replacing local SQLite as runtime source of truth. |
 | `crates/http-engine` | API request execution after workspace-variable resolution, bounded request-script runtime, saved requests, history, and redaction persistence. | Workspace variable persistence/resolution, UI state, database query execution, SSH sessions. |
 | `crates/database-engine` | Database connection CRUD, schema browsing, query execution, browse-table behavior, SQL safety classification. | API request execution, SSH sessions. |
+| `crates/redis-engine` | Redis connection metadata, protocol, key inspection, browsing, and typed mutations. | SQL execution, SSH session management, UI state. |
 | `crates/ssh-engine` | SSH connection/session service, terminal events, host-key handling, reconnect, log export. | API request execution, SQL execution. |
 | `crates/workspace-engine` | Workspace CRUD, active workspace state, workspace variables/environments, shared variable resolution, and layout persistence. | Feature-specific execution. |
 | `crates/unfour-command-bus` | Reusable Rust command entry point for Tauri and MCP adapters. A later adapter must use this same entry point. | UI components, duplicated domain logic. |
@@ -152,58 +150,26 @@ in `crates/unfour-app`.
 
 ## Dependency Direction
 
-Allowed frontend direction:
-
-```text
-apps/desktop
-  -> packages/app-shell
-  -> feature packages (api-client, database, ssh-terminal, workspace-environments)
-  -> packages/workspace-core, packages/command-client, packages/ui
-
-packages/workspace-local
-  -> packages/workspace-core, packages/command-client, packages/ui
-```
-
-Feature packages may depend on:
-
-- `packages/ui`
-- `packages/command-client`
-- `packages/workspace-core` as a documented transitional dependency
-
-Forbidden:
-
-- Feature package -> `packages/app-shell`
-- `packages/ui` -> feature package
-- `packages/command-client` -> feature package
-- Feature package -> another feature package
-- Feature package -> `packages/workspace-local`
-- Feature package -> future `packages/workspace-sync`
-- Tauri command adapter -> duplicated domain logic
-- MCP tool handler -> duplicated domain logic
+- `apps/desktop` mounts `packages/app-shell`. The shell composes feature
+  packages and the Workspace bundle UI from `packages/workspace-local`.
+- Feature packages (API Client, Database, SSH Terminal, Flow, and Workspace
+  Environments) and `packages/workspace-local` use only `packages/ui`,
+  `packages/command-client`, and `packages/workspace-core` for shared frontend
+  contracts.
+- Features must not depend on each other, `packages/app-shell`,
+  `packages/workspace-local`, or a future `packages/workspace-sync`.
+  Shared packages must not import features.
 
 ## Command-Bus Rule
 
-Manual UI actions and MCP tools must use the same Rust
-command bus path. A later adapter must use that path too:
+UI, MCP, and future adapters share the Rust execution path.
 
 ```text
 adapter -> CommandBus -> service -> driver
 ```
 
-Tauri commands and MCP tools are adapters. They must not become parallel
-implementations of API, SSH, Database, Workspace, credential, or activity
-behavior.
+Keep domain logic in services and engines. Adapters must not reimplement it.
 
-## Stable Exceptions To Revisit
-
-- `packages/app-shell/src/DesktopApp.tsx` is broad because it is the frontend
-  desktop workbench composition root. It must remain a composition layer and
-  must not absorb feature business logic.
-- `packages/ui` contains stateless shell layout helpers. Keep them
-  feature-neutral.
-- Feature packages use `packages/workspace-core` for selected resource state.
-  Re-evaluate this after workspace ownership stabilizes.
-
-There is no current frontend `packages/command-bus` package and no current
-`extension-contracts` workspace member. Do not create either without an
-explicit task and boundary review.
+Keep the command bus in Rust. A frontend command bus or a separate
+`extension-contracts` member would change this architecture. Only introduce
+either when explicitly in scope and review the resulting dependencies.

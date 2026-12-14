@@ -12,8 +12,8 @@ available across modules.
 - Can re-export workspace types from `@unfour/command-client`.
 - Should not own API request internals, Database SQL state, SSH terminal
   session state, or local persistence implementations.
-- Feature package imports are a documented transitional boundary and should not
-  expand without review.
+- For feature access to shared state, see the
+  [workspace-core boundary](../../docs/architecture/package-boundaries.md#packagesworkspace-core).
 
 ## Key Files
 
@@ -27,15 +27,10 @@ available across modules.
 - Hydrates and snapshots layout state.
 - Opens workspace tabs and toggles sidebar collapse.
 - Re-exports workspace variable/environment contracts and the shared resolver
-  command wrapper for future API, SSH, Database, and Tasks consumers.
-
-## Known Gaps
-
-- Release readiness belongs in `docs/release/*` and `docs/testing/*`.
-- Selected resource state may need ownership review after the module split
-  stabilizes.
+  command wrapper.
 
 ## Test / Verify
 
-- `pnpm test -- packages/workspace-core/src/workspace-store.test.ts`
-- `pnpm run build`
+Use the [verification guide](../../docs/agents/EXECUTION_PROTOCOL.md#choose-verification-by-impact)
+to select checks. One example for store behavior is
+`pnpm exec vitest run packages/workspace-core/src/workspace-store.test.ts`.
