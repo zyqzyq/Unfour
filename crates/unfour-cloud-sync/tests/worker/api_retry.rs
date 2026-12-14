@@ -70,6 +70,35 @@ async fn review_regression_unsafe_frozen_api_payload_never_leaves_and_repair_use
         ),
         ("body", json!(r#"{"client_secret":"legacy-canary"}"#)),
         (
+            "settingsJson",
+            json!(r#"{"timeoutMs":"legacy-canary","timeoutMs":null}"#),
+        ),
+        (
+            "body",
+            json!(r#"{"password":"legacy-canary","password":"<redacted>"}"#),
+        ),
+        (
+            "body",
+            json!(r#"{"rows":[{"token":"legacy-canary","to\u006ben":"{{safe}}"}]}"#),
+        ),
+        (
+            "body",
+            json!(r#"{"item":{"secret":"legacy-canary"},"item":{"public":1}}"#),
+        ),
+        (
+            "authJson",
+            json!(
+                r#"{"type":"basic","nested":[{"password":"legacy-canary","password":"<redacted>"}]}"#
+            ),
+        ),
+        (
+            "name",
+            json!(format!("GET https://user:legacy-canary{}", "x".repeat(120))
+                .chars()
+                .take(120)
+                .collect::<String>()),
+        ),
+        (
             "authJson",
             json!(r#"{"type":"bearer","token":"legacy-canary"}"#),
         ),
@@ -116,7 +145,9 @@ async fn review_regression_safe_legacy_api_retry_keeps_exact_operation_and_paylo
         payload["postResponseScript"] = json!(POST);
         payload["preRequestScript"] = json!("const token = pm.environment.get('token');");
         payload["authJson"] = json!(r#"{ "type": "bearer", "token": "{{access_token}}" }"#);
-        payload["body"] = json!(r#"{ "max_tokens": 200, "token": "{{token}}" }"#);
+        payload["body"] = json!(
+            r#"{ "token": "<redacted>", "max_tokens": 200, "items": [{"b": 1, "a": 2}, {"b": 3}] }"#
+        );
         payload["name"] = json!("GET named by user");
     })
     .await;
@@ -127,4 +158,26 @@ async fn review_regression_safe_legacy_api_retry_keeps_exact_operation_and_paylo
     let op = &pushes[0].operations[0];
     assert_eq!(op.operation_id, id);
     assert_eq!(op.payload, Some(serde_json::from_str(&frozen).unwrap()));
+}
+
+#[tokio::test]
+async fn review_regression_frozen_envelope_rejects_duplicate_members_before_push() {
+    let (db, transport, ws, id, frozen) = retry_fixture(|_| {}).await;
+    let ambiguous = frozen.replacen('{', r#"{"n\u0061me":"legacy-canary","#, 1);
+    sqlx::query("UPDATE cloud_sync_outbox SET canonical_payload_json=? WHERE operation_id=?")
+        .bind(&ambiguous)
+        .bind(&id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let (service, _, _) = SyncRuntime::build(db, transport.clone());
+    assert!(matches!(
+        service.sync_workspace(&ws).await,
+        Err(SyncError::DeadLetterBlocked)
+    ));
+    assert!(transport.pushes.lock().unwrap().is_empty());
+    assert_eq!(
+        service.status(&ws).await.unwrap().dead_letters[0].error_code,
+        "sensitive_api_request_payload"
+    );
 }

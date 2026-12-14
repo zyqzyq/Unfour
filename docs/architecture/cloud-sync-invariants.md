@@ -215,11 +215,18 @@ present. A new device leaves the slot empty. Never combine an incoming
 fragment with local credentials.
 
 Before sending an already materialized API upsert, check a copy of the frozen
-payload against the HTTP domain projection. A safe retry keeps the original
-operation ID and payload, including older optional fields and JSON formatting.
+payload against the HTTP domain projection. Inspect the stored JSON and
+embedded JSON in `authJson`, `body` and `settingsJson` for duplicate decoded
+member names in each object, including objects inside arrays. A later member
+can hide an earlier secret from a parsed map. Reject ambiguous retries even
+when the projected string is unchanged. Whitespace and key order alone are
+safe. A safe retry keeps the original operation ID and payload, including
+older optional fields and JSON formatting.
 An unsafe payload is parked as `sensitive_api_request_payload` before transport.
 The existing current-local repair reads a fresh snapshot and assigns a new
-operation ID. Never change payload bytes under an existing operation ID.
+operation ID. Fresh JSON body snapshots with duplicate keys serialize the
+projected last-member values so shadowed bytes cannot reappear on repair.
+Never change payload bytes under an existing operation ID.
 
 Repair is allowed only when the supplied binding exactly matches the resolved
 workspace owner. A historical non-owner binding is skipped, while an

@@ -3,7 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use reqwest::Url;
 use serde_json::Value;
 use unfour_core::models::KeyValue;
-use unfour_core::redaction::{is_sensitive_key, REDACTED_VALUE};
+use unfour_core::redaction::{has_duplicate_json_members, is_sensitive_key, REDACTED_VALUE};
 use unfour_core::{AppError, AppResult};
 
 use super::super::helpers::is_sensitive_http_field;
@@ -365,7 +365,12 @@ fn restore_form_body(external: String, current: Option<&str>) -> String {
 fn project_json(text: &str, current: Option<&str>, snapshot: bool) -> Option<String> {
     let mut value = serde_json::from_str::<Value>(text).ok()?;
     let current = current.and_then(|v| serde_json::from_str::<Value>(v).ok());
-    if project_fields(&mut value, current.as_ref(), snapshot) {
+    // A shadowed member can contain a secret even when the visible value
+    // needs no masking. Fresh snapshots (including repairs) must emit only
+    // the projected object in this case, never the ambiguous source bytes.
+    if project_fields(&mut value, current.as_ref(), snapshot)
+        || (snapshot && has_duplicate_json_members(text))
+    {
         serde_json::to_string(&value).ok()
     } else {
         Some(text.into())

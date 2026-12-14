@@ -120,3 +120,51 @@ fn outbound_safety_legacy_name_is_projected_before_truncation() {
     assert!(!portable_name(&name, "GET", &raw, &safe, "{}").contains("sentinel"));
     assert_eq!(portable_name("GET", "GET", &raw, &safe, "{}"), "GET");
 }
+
+#[test]
+fn review_regression_truncated_authority_keeps_user_titles_and_host_ports() {
+    let url = "https://example.invalid/new";
+    let project = |s: &str| portable_name(s, "GET", url, url, "{}");
+    for suffix in ["", " Copy"] {
+        let stem: String = format!(
+            "GET https://user:sentinel{}@example.invalid",
+            "x".repeat(120)
+        )
+        .chars()
+        .take(120 - suffix.len())
+        .collect();
+        let safe = project(&format!("{stem}{suffix}"));
+        assert!(!safe.contains("sentinel"));
+        assert_eq!(project(&safe), safe);
+    }
+    let numeric = format!(
+        "GET https://user:{}",
+        "0".repeat(120 - "GET https://user:".len())
+    );
+    assert!(!project(&numeric).contains("000000"));
+    for title in [
+        "GET https://localhost:8080",
+        "GET https://user:notes",
+        "GET release: credentials",
+        "GET https://[::1]:4443",
+    ] {
+        assert_eq!(project(title), title);
+    }
+    for suffix in [":8080", "/orders:pending", "?status=job:pending"] {
+        let title = format!(
+            "GET https://{}{suffix}",
+            "a".repeat(120 - "GET https://".len() - suffix.len())
+        );
+        assert_eq!(project(&title), title);
+    }
+}
+
+#[test]
+fn review_regression_fresh_snapshot_drops_shadowed_values_before_repair() {
+    let text = r#"{"a":[{"secret":"sentinel","s\u0065cret":"{{allowed}}"}],"b":1}"#;
+    let projected = snapshot_body(Some(text), "json").unwrap();
+    assert!(!projected.contains("sentinel"));
+    assert_eq!(json(&projected), json(text));
+    let unique = r#"{ "b": 1, "a": [{ "b": 2 }] }"#;
+    assert_eq!(snapshot_body(Some(unique), "json").as_deref(), Some(unique));
+}

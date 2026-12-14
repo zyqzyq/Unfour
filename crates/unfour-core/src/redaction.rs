@@ -1,6 +1,8 @@
 mod definition;
+mod json_members;
 mod known_values;
 pub use definition::{is_variable_template, scrub_definition_text};
+pub use json_members::has_duplicate_json_members;
 pub use known_values::scrub_secret_values;
 
 /// Conservative fallback for structured names. A schema, an explicit Secret

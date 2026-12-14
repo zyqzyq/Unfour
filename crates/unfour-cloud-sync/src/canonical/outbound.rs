@@ -3,6 +3,7 @@ use unfour_core::domain::{
     DomainEntityKey, DomainEntityType, DomainSnapshot, ExternalApiCollectionUpsert,
     SnapshotVariableValue,
 };
+use unfour_core::redaction::has_duplicate_json_members;
 
 use super::{
     ApiCollectionPayload, ApiFolderPayload, ApiRequestPayload, CanonicalIntent,
@@ -183,6 +184,21 @@ pub(crate) fn api_retry_is_safe(entry: &crate::OutboxEntry, payload: &Value) -> 
     let Some(original) = payload.as_object() else {
         return false;
     };
+    // Value keeps only the last member. Check the original envelope and
+    // embedded documents even when the projection leaves a string unchanged.
+    if entry
+        .canonical_payload_json
+        .as_deref()
+        .is_none_or(has_duplicate_json_members)
+        || ["authJson", "body", "settingsJson"].iter().any(|key| {
+            original
+                .get(*key)
+                .and_then(Value::as_str)
+                .is_some_and(has_duplicate_json_members)
+        })
+    {
+        return false;
+    }
     let mut fields = original.clone();
     fields.insert("id".into(), Value::from(entry.entity_id.as_str()));
     fields.insert(
