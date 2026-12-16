@@ -4,6 +4,10 @@ async function insertOnHoveredBranch(page: Page, outlet: "True" | "False") {
   const name = `Insert node · Condition ${outlet} → End`;
   const edge = page.locator(".react-flow__edge").filter({ has: page.locator(`button[aria-label="${name}"]`) });
   const trigger = edge.locator("button");
+  // Fit view is queued. Wait for both ends of the graph before sampling screen coordinates.
+  for (const endpoint of ["Start", "End"]) {
+    await expect(page.getByRole("group", { name: endpoint, exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await expect(trigger).toHaveCSS("opacity", "0");
   // Move along the actual Bézier curve from the outlet to its button.
   const points = await edge.locator("path.react-flow__edge-path").evaluate((element) => {
