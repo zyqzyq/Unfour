@@ -108,6 +108,46 @@ async fn native_and_postman_round_trip_hierarchy_scripts_auth_disabled_values() 
 }
 
 #[tokio::test]
+async fn collection_exports_preserve_dynamic_slices_and_omit_wrapped_credentials() {
+    let service = service().await;
+    let mut file = native();
+    let source = "// keep formatting\r\npm.environment.set('token', pm.response.headers.get('Authorization').slice(7));\r\n";
+    let request = &mut file["collection"]["requests"][0];
+    request["preRequestScript"] = json!("pm.variables.set('token', String(987654321).slice(1));");
+    request["postResponseScript"] = json!(source);
+    let imported = service
+        .import_collection_openapi("workspace-a".into(), file.to_string())
+        .await
+        .unwrap();
+    let id = imported.collection.unwrap().id;
+    for format in [
+        ApiCollectionExportFormat::Unfour,
+        ApiCollectionExportFormat::Postman,
+    ] {
+        let exported = service
+            .export_collection_exchange("workspace-a".into(), id.clone(), format)
+            .await
+            .unwrap();
+        assert!(!exported.content.contains("987654321"));
+        assert!(!exported.content.contains("<redacted>"));
+        let copy = service
+            .import_collection_openapi("workspace-b".into(), exported.content)
+            .await
+            .unwrap();
+        let copy_id = copy.collection.unwrap().id;
+        let request = service
+            .list_saved_requests("workspace-b".into())
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|r| r.collection_id == copy_id)
+            .unwrap();
+        assert_eq!(request.pre_request_script, None);
+        assert_eq!(request.post_response_script.as_deref(), Some(source));
+    }
+}
+
+#[tokio::test]
 async fn review_regression_collection_import_ignores_a_legacy_masked_program() {
     let service = service().await;
     let mut file = native();

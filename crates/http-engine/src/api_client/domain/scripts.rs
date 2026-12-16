@@ -78,22 +78,22 @@ fn contains_secret(source: &str) -> bool {
         }
         let binding = sensitive_value(node, source);
         let header = node.kind() == "object" && credential_row(node, source);
-        let selector = match node.kind() {
-            "subscript_expression" => node.child_by_field_name("index"),
-            "ternary_expression" => node.child_by_field_name("condition"),
+        let selectors = match node.kind() {
+            "subscript_expression" => [node.child_by_field_name("index"), None],
+            "ternary_expression" => [node.child_by_field_name("condition"), None],
             "binary_expression"
                 if node
                     .child_by_field_name("operator")
                     .is_some_and(|op| op.kind() == "&&") =>
             {
-                node.child_by_field_name("left")
+                [node.child_by_field_name("left"), None]
             }
-            "pair" => node.child_by_field_name("key"),
-            "arguments" if method(node, source) == Some("get") => children(node).next(),
-            _ => None,
+            "pair" => [node.child_by_field_name("key"), None],
+            "arguments" if sensitive => metadata_arguments(node, source),
+            _ => [None; 2],
         };
         for child in node.named_children(&mut node.walk()) {
-            let carries_value = sensitive && Some(child) != selector && !child.is_extra();
+            let carries_value = sensitive && !child.is_extra() && !selectors.contains(&Some(child));
             let header_value = header
                 && child.kind() == "pair"
                 && child
@@ -150,9 +150,38 @@ fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
         .filter(|n| !n.is_extra())
 }
 
-fn method<'s>(args: Node<'_>, source: &'s str) -> Option<&'s str> {
-    let function = args.parent()?.child_by_field_name("function")?;
-    Some(key(function, source))
+fn callee(args: Node<'_>) -> Option<Node<'_>> {
+    args.parent()?.child_by_field_name("function")
+}
+
+// Only exclude known selector/configuration slots. The receiver and value
+// arguments (including fallbacks and inputs to wrappers) remain sensitive.
+fn metadata_arguments<'tree>(args: Node<'tree>, source: &str) -> [Option<Node<'tree>>; 2] {
+    let Some(function) = callee(args) else {
+        return [None; 2];
+    };
+    // Comments don't count as arguments. A spread makes positions uncertain.
+    let mut params = children(args).take_while(|arg| arg.kind() != "spread_element");
+    let first = params.next();
+    let second = params.next();
+    let member = match function.kind() {
+        "member_expression" => true,
+        "subscript_expression" => function
+            .child_by_field_name("index")
+            .is_some_and(|i| i.kind() == "string"),
+        _ => false,
+    };
+    match (member, key(function, source)) {
+        (_, "get") => [first, None],
+        (_, "parseInt") if member || function.kind() == "identifier" => [None, second],
+        (true, "slice" | "substring" | "substr" | "split") => [first, second],
+        (
+            true,
+            "at" | "charAt" | "charCodeAt" | "codePointAt" | "toString" | "toFixed" | "toPrecision"
+            | "toExponential" | "padStart" | "padEnd",
+        ) => [first, None],
+        _ => [None; 2],
+    }
 }
 
 fn sensitive_value<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>> {
@@ -164,7 +193,7 @@ fn sensitive_value<'tree>(node: Node<'tree>, source: &str) -> Option<Node<'tree>
         "pair" => ("key", "value"),
         "arguments"
             if matches!(
-                method(node, source),
+                callee(node).map(|function| key(function, source)),
                 Some("set" | "add" | "append" | "upsert")
             ) =>
         {
@@ -225,6 +254,15 @@ mod tests {
             "pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pm.variables.get('token') });",
             "const authorization = 'Bearer ' + pm.response.json().token;",
             "pm.environment.set('token', pm.response.headers.get('X-Auth-Token'));",
+            "pm.environment.set('token', pm.response.headers.get('Authorization').slice(7));",
+            "const token = pm.response.headers.get('Authorization')?.substring(/* start */ 7, 39);",
+            "const token = data.token['slice'](0, -1).trim();",
+            "const token = data.token.substr(7, 32);",
+            "const token = pm.response.headers.get('Authorization').split(' ', 2).at(-1);",
+            "const token = parseInt(pm.response.json().token, /* radix */ 10).toString(16);",
+            "const token = Number.parseInt(data.token, 16);",
+            "const token = data.token.padStart(16);",
+            "pm.request.headers.upsert({key: 'Authorization', value: data.token.slice(7)});",
         ] {
             let mut projected = Some(source.to_owned());
             project(&mut projected);
@@ -242,6 +280,22 @@ mod tests {
             "pm.environment.set ('token', 'sentinel');",
             "if (data.token) { pm.environment.set('token', 'sentinel'); }",
             "const token = 123456;",
+            "pm.environment.set('token', 7);",
+            "const token = String(123456).slice(1);",
+            "const token = 'Bearer sentinel'.substring(7);",
+            "const token = parseInt('123456', 10);",
+            "const token = parseInt(...[], 123456);",
+            "const token = data.token.padStart(16, 'sentinel');",
+            "const token = data.token.padStart(...[16, 'sentinel']);",
+            "const token = normalize(123456);",
+            "const token = slice(123456);",
+            "const token = helpers[slice](123456);",
+            "const token = normalize(data.token, 123456);",
+            "const token = data.token.slice(7) || 123456;",
+            "const token = data.token.slice(7) + 123456;",
+            "const token = pm.variables.get('key', 123456);",
+            "const token = data.token.slice((pm.environment.set('password', 'sentinel'), 7));",
+            "const token = data.token.slice(/* password=sentinel */ 7);",
             "if (ok && data.token) { pm.environment.set(/* key */ 'token', 'sentinel'); }",
             "const token = normalize('sentinel'); // do not send",
             "pm.response.code === 200 && pm.variables.set('token', 'sentinel');",

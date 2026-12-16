@@ -378,8 +378,17 @@ async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
     input.auth_json =
         Some(r#"{"type":"api-key","key":"code","addTo":"query","value":"auth-canary"}"#.into());
     input.pre_request_script = Some("const token = 'first-canary';\nuseFirst(token);".into());
-    input.post_response_script =
-        Some("// login; keep this comment\r\nif (pm.response.code === 200 && pm.response.json().access_token) {\r\n  pm.environment.set('token', pm.response.json().access_token);\r\n}".into());
+    input.post_response_script = Some(
+        concat!(
+            "// login; keep this comment\r\n",
+            "if (pm.response.code === 200 && pm.response.json().access_token) {\r\n",
+            "  pm.environment.set('token', pm.response.json().access_token);\r\n",
+            "} else if (pm.response.headers.get('Authorization')) {\r\n",
+            "  pm.environment.set('token', pm.response.headers.get('Authorization').slice(7));\r\n",
+            "}"
+        )
+        .into(),
+    );
     let saved = bus.save_api_request(input.clone()).await.unwrap();
     sync.enable(&ws).await.unwrap();
     let initial: Vec<_> = sender
@@ -412,9 +421,16 @@ async fn review_regression_scripts_and_legacy_query_names_across_two_devices() {
     assert!(!copy.name.contains("canary"));
 
     // B now has its own private program and a new public response handler.
-    input.pre_request_script = Some("const token = 'second-canary';\nuseSecond(token);".into());
-    input.post_response_script =
-        Some("const data = pm.response.json();\n/* rotate; use the response */\ndata && data.next_token && pm.environment.set('token', String(data.next_token).trim());".into());
+    input.pre_request_script =
+        Some("const token = 'Bearer second-canary'.slice(7);\nuseSecond(token);".into());
+    input.post_response_script = Some(
+        concat!(
+            "const data = pm.response.json();\n/* rotate; use the response */\n",
+            "data && data.next_token && pm.environment.set('token', ",
+            "String(data.next_token).trim().substring(7));"
+        )
+        .into(),
+    );
     input.name = Some(
         format!(
             "GET https://alice:password-canary{}@old.test",
