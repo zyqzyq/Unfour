@@ -4,7 +4,7 @@ import {
 } from "react";
 import { Input, useI18n } from "@unfour/ui";
 import { variableTokens } from "../model/variable-tokens";
-import { VariableInputMirror } from "./VariableInputMirror";
+import { VariableInputMirror, type VariableMirror } from "./VariableInputMirror";
 import { VariablePreviewCard } from "./VariablePreviewCard";
 import { VariablePreviewContext } from "./variable-preview-context";
 
@@ -24,7 +24,7 @@ export function VariableInput({
   const { t } = useI18n();
   const localRef = useRef<HTMLInputElement>(null);
   const input = inputRef ?? localRef;
-  const clip = useRef<HTMLSpanElement>(null);
+  const mirror = useRef<VariableMirror | null>(null);
   const composing = useRef(false);
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [candidate, setHit] = useState<Hit | null>(null);
@@ -57,6 +57,7 @@ export function VariableInput({
     if (!hit) return;
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     const scroll = (event: Event) => {
+      if (event.target === input.current) return; // The mirror handles input scrolling.
       if (!(event.target instanceof Element && event.target.closest('[role="tooltip"]'))) close();
     };
     window.addEventListener("keydown", escape);
@@ -71,13 +72,15 @@ export function VariableInput({
       window.removeEventListener("blur", close);
       document.removeEventListener("visibilitychange", close);
     };
-  }, [hit, close]);
+  }, [hit, close, input]);
 
   function locate(x?: number, y?: number) {
-    const node = input.current, viewport = clip.current;
-    if (!node || !viewport || composing.current ||
+    const node = input.current, current = mirror.current;
+    if (!node || !current || composing.current ||
         (document.activeElement === node && node.selectionStart !== node.selectionEnd)) return close();
-    if (hit && x !== undefined && y !== undefined && x >= hit.anchor.left && x < hit.anchor.right &&
+    const { viewport, syncScroll } = current;
+    const moved = syncScroll();
+    if (!moved && hit && x !== undefined && y !== undefined && x >= hit.anchor.left && x < hit.anchor.right &&
         y >= hit.anchor.top && y <= hit.anchor.bottom + 3) {
       stay();
       return;
@@ -94,7 +97,7 @@ export function VariableInput({
         : x >= left && x < right && y !== undefined && y >= rect.top && y <= rect.bottom + 3;
       if (matches) {
         stay();
-        if (hit?.token !== token || (x === undefined && !hit.keyboard)) {
+        if (moved || hit?.token !== token || (x === undefined && !hit.keyboard)) {
           setHit({ token, scope, anchor: new DOMRect(left, rect.top, right - left, rect.height), keyboard: x === undefined });
         }
         return;
@@ -113,7 +116,6 @@ export function VariableInput({
       }}
       onPointerLeave={() => { if (open) leave(); else if (hit) close(); }}
       onPointerDown={close} onBlur={close}
-      onScroll={close}
       onCompositionStart={() => { composing.current = true; close(); }}
       onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(event) => {
@@ -124,7 +126,7 @@ export function VariableInput({
         } else close();
       }}
     />
-    {marked && <VariableInputMirror input={input} clip={clip} value={value} tokens={tokens}
+    {marked && <VariableInputMirror input={input} mirrorRef={mirror} value={value} tokens={tokens}
       password={password} close={close} />}
     {open && <VariablePreviewCard key={hit.token.start} anchor={hit.anchor} beforeScript={context.beforeScript}
       close={close} id={tipId} onEnter={stay} onLeave={leave}

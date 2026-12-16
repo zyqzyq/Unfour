@@ -6,6 +6,35 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
+### v0.18.0 · Standard candidate
+
+- **API Client.** Hover over a variable or press Alt+↓ to see its value,
+  source and overrides before scripts run. The local preview reveals Secret
+  values too. You can save a request while offline, and opening history no
+  longer loads every current-format request body to build the list.
+- **Sharing and privacy.** History, exports, MCP and Cloud Sync better protect
+  credentials in URLs, custom auth fields, repeated parameters and scripts.
+  Dynamic scripts and variable references survive exchange. Local editors
+  explain which saved values can remain unencrypted in SQLite.
+- **Database and Redis.** Inspect the SQL used to browse a table. Edits keep
+  the exact table and row identity, even for padded names and large SQLite
+  keys. If the connection target changes, copy the draft SQL for review.
+  Redis shows whether this device allows writes on the selected connection.
+- **Flow.** Follow runs with consistent status badges, local times and elapsed
+  time. A run keeps its starting variables across probes and preserves a
+  confirmed result when optional history or log access stalls.
+- **SSH.** Search and use the menu in the intended split pane. Session logs
+  and exports exclude terminal input. Transfers check for incomplete files
+  before replacement and report uncertain outcomes so you can check before
+  retrying.
+- **Cloud Sync.** Pausing stops pending sends. Conflict choices apply to
+  the version you reviewed. Large folder and environment deletions stay
+  together across retries, with recovery guidance when a group exceeds
+  the service limit.
+
+[Candidate release notes](docs/release/v0.18.0-release-notes.md) ·
+[Preparation and RC checks](docs/testing/releases/v0.18.0.md)
+
 ## [0.17.0] - 2026-12-04
 
 Standard stable release.

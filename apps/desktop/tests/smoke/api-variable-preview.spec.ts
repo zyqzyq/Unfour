@@ -294,6 +294,30 @@ test("URL previews follow the pointer or keyboard caret and preserve native edit
   expect(await marks.innerHTML()).not.toMatch(/inline-(?:user|pw|key)-fixture/);
 });
 
+test("URL hover uses the new scroll position before the browser delivers scroll", async ({ page }) => {
+  const url = await openFixture(page);
+  const tip = page.getByRole("tooltip");
+  await url.fill("{{ORDER_ID}}/" + "segment/".repeat(90));
+  await url.press("Home");
+  await expect.poll(() => url.evaluate(node => node.scrollLeft)).toBe(0);
+  const point = await pointAt(url, "ORDER_ID");
+  await url.evaluate(async (node, { x, y }) => {
+    // Establish a scrolled viewport, then reproduce Home and pointer movement
+    // in the same frame, before the second scroll event can run.
+    await new Promise<void>(resolve => {
+      node.addEventListener("scroll", () => resolve(), { once: true });
+      node.scrollLeft = node.scrollWidth;
+    });
+    node.scrollLeft = 0;
+    node.dispatchEvent(new PointerEvent("pointermove", {
+      bubbles: true, pointerType: "mouse", clientX: x, clientY: y,
+    }));
+  }, point);
+  await expect(tip).toContainText("42");
+  await url.evaluate(node => { node.scrollLeft = node.scrollWidth; });
+  await expect(tip).toHaveCount(0);
+});
+
 test("Query and Headers preview raw and encoded references and reveal the selected Authorization token", async ({ page }) => {
   const consoleLines: string[] = [];
   page.on("console", message => consoleLines.push(message.text()));

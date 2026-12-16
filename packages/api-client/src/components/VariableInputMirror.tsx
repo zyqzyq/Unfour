@@ -1,14 +1,17 @@
 import { Fragment, useLayoutEffect, useRef, type RefObject } from "react";
 import type { VariableToken } from "../model/variable-tokens";
 
-export function VariableInputMirror({ input, clip, tokens, value, password, close }: {
+export type VariableMirror = { viewport: HTMLSpanElement; syncScroll: () => boolean };
+
+export function VariableInputMirror({ input, mirrorRef, tokens, value, password, close }: {
   input: RefObject<HTMLInputElement | null>;
-  clip: RefObject<HTMLSpanElement | null>;
+  mirrorRef: RefObject<VariableMirror | null>;
   tokens: VariableToken[];
   value: string;
   password: boolean;
   close: () => void;
 }) {
+  const clip = useRef<HTMLSpanElement>(null);
   const track = useRef<HTMLSpanElement>(null);
   // The input owns editing, selection and scrolling. The clipped, inert mirror
   // supplies inline boxes for the same glyph runs without intercepting events.
@@ -16,21 +19,32 @@ export function VariableInputMirror({ input, clip, tokens, value, password, clos
     const node = input.current, viewport = clip.current, line = track.current;
     if (!node || !viewport || !line) return;
     let previousWidth = node.clientWidth;
+    let scrollLeft: number | undefined;
+    const syncScroll = () => {
+      if (scrollLeft === node.scrollLeft) return false;
+      scrollLeft = node.scrollLeft;
+      line.style.transform = `translateX(${-scrollLeft}px)`;
+      return true;
+    };
     const sync = () => {
       if (node.clientWidth !== previousWidth) close();
       previousWidth = node.clientWidth;
+      syncScroll();
       alignMirror(node, viewport, line);
     };
-    const scroll = () => { line.style.transform = `translateX(${-node.scrollLeft}px)`; };
+    // A pointer event can already have measured the new position in this frame.
+    const scroll = () => { if (syncScroll()) close(); };
     sync();
+    mirrorRef.current = { viewport, syncScroll };
     node.addEventListener("scroll", scroll);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync);
     observer?.observe(node);
     return () => {
+      mirrorRef.current = null;
       observer?.disconnect();
       node.removeEventListener("scroll", scroll);
     };
-  }, [input, clip, value, password, close]);
+  }, [input, mirrorRef, value, password, close]);
 
   const mirrorText = (text: string) => password ? "•".repeat(Array.from(text).length) : text;
   function literal(start: number, end: number) {
@@ -60,7 +74,6 @@ function alignMirror(node: HTMLInputElement, viewport: HTMLElement, line: HTMLEl
   viewport.style.font = style.font;
   viewport.style.letterSpacing = style.letterSpacing;
   viewport.style.direction = style.direction;
-  line.style.transform = `translateX(${-node.scrollLeft}px)`;
   // Raw gaps can contain URL credentials or inline secrets, even before the
   // field name has been resolved. Keep only their measured widths in the DOM.
   const gaps = line.querySelectorAll<HTMLElement>("[data-literal-start]");

@@ -1,5 +1,16 @@
 # Release verification
 
+## v0.18.0 Standard candidate
+
+**In preparation on 2026-12-16.** [CI #412](https://github.com/zyqzyq/Unfour/actions/runs/49703404440)
+passed all seven jobs on `3ecbbbb0`, the source before the version bump.
+The preparation commit needs its own CI result after push. Signed RC testing,
+the release decision and publication are pending.
+[Local checks and outstanding acceptance](releases/v0.18.0.md) ·
+[Candidate release notes](../release/v0.18.0-release-notes.md)
+
+## Latest published Standard release
+
 **v0.17.0 Standard stable was published on 2026-12-04 at 13:52:32 UTC.** Tag `v0.17.0` resolves to `74262b2db4cf77d2e9aee400736382904aa5b6b6`. The recorded CI (7/7), RC (6/6) and formal Release (7/7) succeeded on that commit for Windows x64, macOS arm64/x64 and Linux x64. On December 5, the checksum list agreed with all ten payload/signature digests, and the two public Stable manifests matched their GitHub assets. [Full v0.17.0 record](releases/v0.17.0.md) · [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0)
 
 ## Independent acceptance for v0.17.0
