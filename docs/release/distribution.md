@@ -214,6 +214,20 @@ no native artifacts for packaging, uses a separate Rust cache key, and the
 actual build recompiles the release MCP sidecar via Tauri's `beforeBuildCommand`.
 Identity and publication jobs do not compile release binaries either.
 
+The Linux build uses Tauri CLI 2.12.6 with the
+[upstream launcher permission fix](https://github.com/tauri-apps/tauri/issues/16155).
+Before staging the signed image, `squashfs-tools` extracts `AppRun`,
+`AppRun.wrapped`, `usr/bin/unfour` and `usr/bin/unfour-mcp` for a
+[read and execute permission check](../../scripts/check-appimage-permissions.sh).
+The build rejects modes such as `0770` that prevent users outside the owning
+group from launching the application. It leaves the signed bytes unchanged.
+
+The RC workflow downloads that same artifact into separate Ubuntu 22.04 and
+24.04 jobs without signing secrets. Each job launches it as a non-root user
+in a network namespace with a fresh profile and session bus. Xvfb and xdotool
+check that the Unfour window appears and stays visible. Desktop integration,
+module behavior and updater acceptance still require the manual cases below.
+
 Ubuntu's Jammy package indexes list amd64 builds of
 [`libwebkit2gtk-4.1-dev`](https://packages.ubuntu.com/jammy/libwebkit2gtk-4.1-dev),
 [`libsoup-3.0-dev`](https://packages.ubuntu.com/jammy-updates/libsoup-3.0-dev), and

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const readWorkflow = (name) =>
   readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8").replaceAll(
@@ -133,6 +137,51 @@ test("Linux release native artifacts stay isolated from verify and older runner 
     buildJob.includes("key: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && format('{0}-{1}', matrix.target, matrix.platform) || matrix.target }}"),
     "Linux GLIBC compatibility baseline: Rust cache keys must isolate the Linux runner version from old native artifacts while retaining other platform keys",
   );
+});
+
+test("Linux staging checks the signed AppImage before copying it", () => {
+  const build = readJob(readWorkflow("reusable-standard-build.yml"), "build");
+  const stage = build.split("\n      - ").find((step) => step.startsWith("name: Stage canonical Linux assets\n"));
+  assert.match(stage, /--appimage-offset[\s\S]*unsquashfs .*"\$\{images\[0\]\}"/);
+  const extract = stage.indexOf("unsquashfs ");
+  const check = stage.indexOf("bash scripts/check-appimage-permissions.sh");
+  assert.ok(extract < check && check < stage.indexOf('cp "${images[0]}"'));
+});
+
+test("AppImage launchers must work for users outside the package owner group", {
+  skip: process.platform !== "linux",
+}, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "unfour-appimage-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "usr/bin"), { recursive: true });
+  const check = () => spawnSync("bash", [
+    fileURLToPath(new URL("./check-appimage-permissions.sh", import.meta.url)), dir,
+  ], { encoding: "utf8" });
+  const files = ["AppRun", "AppRun.wrapped", "usr/bin/unfour", "usr/bin/unfour-mcp"];
+  for (const name of files) {
+    writeFileSync(join(dir, name), "fixture");
+    chmodSync(join(dir, name), 0o755);
+  }
+  const allowed = check();
+  assert.equal(allowed.status, 0, allowed.stderr);
+  for (const name of files) {
+    chmodSync(join(dir, name), 0o770);
+    const result = check();
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(name), result.stderr);
+    chmodSync(join(dir, name), 0o755);
+  }
+  rmSync(join(dir, "AppRun.wrapped"));
+  assert.equal(check().status, 1);
+});
+
+test("RC starts the staged Linux artifact offline in a job without signing secrets", () => {
+  const smoke = readJob(readWorkflow("release-candidate.yml"), "linux-smoke");
+  assert.match(smoke, /needs: .*standard-build/);
+  assert.match(smoke, /actions\/download-artifact@.*\n\s+with:\s+name: release-candidate-x86_64-unknown-linux-gnu/);
+  assert.doesNotMatch(smoke, /environment: production|secrets[.:]/);
+  assert.match(smoke, /unshare --net/);
+  assert.match(smoke, /xdotool search .*--onlyvisible/);
 });
 
 test("shared staging enforces the four canonical signed platform outputs", () => {

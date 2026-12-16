@@ -45,3 +45,45 @@ jobs:
       build_commit: ${{ needs.identity.outputs.commit }}
       artifact_prefix: release-candidate
     secrets: inherit
+
+  linux-smoke:
+    name: Launch Linux candidate offline (${{ matrix.platform }})
+    needs: [identity, standard-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: ubuntu-22.04, fuse: libfuse2 }
+          - { platform: ubuntu-24.04, fuse: libfuse2t64 }
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-candidate-x86_64-unknown-linux-gnu
+      - name: Install desktop runtime and headless display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fuse3 ${{ matrix.fuse }} libwebkit2gtk-4.1-0 libayatana-appindicator3-1 dbus-x11 xvfb xauth xdotool
+      - name: Require a visible window as a non-root user without network
+        shell: bash
+        env:
+          VERSION: ${{ needs.identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="$PWD/Unfour_${VERSION}_linux_x64.AppImage"
+          sha256sum "$image"
+          chmod 0755 "$image"
+          # Only namespace creation needs root. Use a fresh profile and session bus.
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
+            env -i PATH=/usr/bin:/bin HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)" \
+            USER="$(id -un)" LANG=C.UTF-8 dbus-run-session -- xvfb-run -a bash -eu -c '
+              test "$(id -u)" -ne 0
+              "$1" &
+              pid=$!
+              trap "kill $pid 2>/dev/null || true" EXIT
+              timeout 60s xdotool search --sync --onlyvisible --name "^Unfour$"
+              sleep 3
+              kill -0 "$pid"
+              xdotool search --onlyvisible --name "^Unfour$"
+            ' bash "$image"

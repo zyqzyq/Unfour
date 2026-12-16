@@ -31,6 +31,8 @@ This file is the user-facing change history for Unfour, following
   the version you reviewed. Large folder and environment deletions stay
   together across retries, with recovery guidance when a group exceeds
   the service limit.
+- **Linux.** Fixed a permission error that could prevent the x64 AppImage
+  from opening for users outside the launcher's owning group.
 
 [Candidate release notes](docs/release/v0.18.0-release-notes.md) ·
 [Preparation and RC checks](docs/testing/releases/v0.18.0.md)
