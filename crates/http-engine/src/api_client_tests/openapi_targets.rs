@@ -4,6 +4,37 @@ use serde_json::json;
 use unfour_core::models::OpenApiTargetSource as Source;
 
 #[tokio::test]
+async fn static_openapi_preview_uses_the_normalized_transport_path() {
+    let service = service().await;
+    let document = json!({
+        "openapi":"3.1.0", "info":{"title":"Paths"},
+        "servers":[{"url":"https://api.example.test/v1/"}],
+        "paths":{
+            "/../admin":{"get":{}},
+            "/unused":{"post":{"x-unfour-original-url":
+                "https://user:SECRET@api.example.test/v2/%2e%2e/debug?q=SECRET"}}
+        }
+    })
+    .to_string();
+    let preview = service
+        .preview_collection_import("workspace-a".into(), &document)
+        .await
+        .unwrap();
+    assert_eq!(preview.targets.len(), 2);
+    for target in preview.targets {
+        assert_eq!(target.origin.as_deref(), Some("https://api.example.test"));
+        assert_eq!(
+            target.path,
+            if target.method == "GET" {
+                "/admin"
+            } else {
+                "/debug"
+            }
+        );
+    }
+}
+
+#[tokio::test]
 async fn openapi_preview_and_saved_urls_use_the_same_most_specific_server() {
     let service = service().await;
     let document = r#"

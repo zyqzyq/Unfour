@@ -72,13 +72,12 @@ export function useApiRequestTabs(workspaceId: string) {
     }
   }
 
-  function sendErrorMessage(workspace: string, code: string | null, raw: string, failure: unknown, hasResponse = false) {
+  function sendErrorMessage(code: string | null, raw: string, failure: unknown, hasResponse = false) {
     let message = localizeReplayError(raw, t);
     if (code === "API_RESPONSE_TOO_LARGE") message = t("api.response.tooLarge");
     if (code === "API_CANCELLED") message = t("api.response.cancelledDescription");
     if (code?.startsWith("SSH_TUNNEL_") || isTerminalApiError(code)) {
       message = t(`network.errors.${code}`, t("api.route.failed"));
-      refreshRouteContext(workspace);
     }
     if (!hasResponse && shouldAppendOutcomeWarning(code, failure)) {
       message = `${message} ${t("feedback.apiOutcomeUncertain")}`.trim();
@@ -96,7 +95,7 @@ export function useApiRequestTabs(workspaceId: string) {
     onSuccess: (execution, variables) => {
       const workspaceId = variables.input.workspaceId;
       if (execution.httpError || execution.httpErrorCode) {
-        execution = { ...execution, httpError: sendErrorMessage(workspaceId, execution.httpErrorCode, execution.httpError ?? "", execution, Boolean(execution.response)) };
+        execution = { ...execution, httpError: sendErrorMessage(execution.httpErrorCode, execution.httpError ?? "", execution, Boolean(execution.response)) };
       }
       if (execution.postResponse.error?.code === "API_POST_RESPONSE_FINALIZATION_FAILED") {
         execution = { ...execution, postResponse: { ...execution.postResponse, error: { ...execution.postResponse.error, message: t("feedback.apiPostResponseFailed") } } };
@@ -121,24 +120,32 @@ export function useApiRequestTabs(workspaceId: string) {
       // alone would reuse that promise and leave the new request out of view.
       const history = { queryKey: ["api-history", workspaceId] };
       void queryClient.cancelQueries(history).then(() => queryClient.invalidateQueries(history));
-      if (variables.temporaryHandle) void queryClient.invalidateQueries({ queryKey: ["api-live-sessions", workspaceId] });
     },
     onError: (error, variables) => {
       const workspaceId = variables.input.workspaceId;
       const store = useApiRequestTabStore.getState();
       const current = store.byWorkspace[workspaceId]?.tabs.find((tab) => tab.executionId === variables.executionId);
       const code = errorCode(error);
-      const staleVariables = code === "ROW_CONFLICT" && variables.routing.expectedVariables;
-      if (staleVariables) {
+      const staleVariables = code === "ROW_CONFLICT";
+      if (staleVariables && variables.routing.expectedVariables) {
         void queryClient.invalidateQueries({ queryKey: ["workspace-variables", workspaceId] });
-        void queryClient.invalidateQueries({ queryKey: ["workspace-environments", workspaceId] });
       }
       if (current?.source === "history" && (staleVariables || code === "SSH_TUNNEL_ROUTE_CHANGED")) {
         store.updateTabDraft(workspaceId, current.id, { historyReviewConfirmed: false });
       }
-      const message = staleVariables ? t("api.history.variablesChanged") : sendErrorMessage(workspaceId, code, formatError(error), error);
+      const message = staleVariables ? t("api.history.variablesChanged") : sendErrorMessage(code, formatError(error), error);
       if (current) store.failTabSend(workspaceId, current.id, message, code);
-      if (variables.temporaryHandle) void queryClient.invalidateQueries({ queryKey: ["api-live-sessions", workspaceId] });
+    },
+    onSettled: (execution, error, { input, routing, temporaryHandle }) => {
+      const { workspaceId } = input;
+      const code = execution?.httpErrorCode ?? errorCode(error);
+      if (code?.startsWith("SSH_TUNNEL_") || isTerminalApiError(code)) {
+        refreshRouteContext(workspaceId);
+      } else if (code === "ROW_CONFLICT" || (routing.expectedEnvironmentId && (input.preRequestScript || input.postResponseScript))) {
+        // Pre-request writes may already be committed when HTTP fails or is cancelled.
+        void queryClient.invalidateQueries({ queryKey: ["workspace-environments", workspaceId] });
+      }
+      if (temporaryHandle) void queryClient.invalidateQueries({ queryKey: ["api-live-sessions", workspaceId] });
     },
   });
 

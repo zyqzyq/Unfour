@@ -21,6 +21,11 @@ pub(super) fn history_rows(raw: &str) -> Option<Vec<KeyValue>> {
     if let Ok(rows) = serde_json::from_str(raw) {
         return Some(rows);
     }
+    // A Value map silently keeps only the last field. Never turn a duplicate
+    // key or enabled flag into a usable, potentially unredacted parameter.
+    if unfour_core::redaction::has_duplicate_json_members(raw) {
+        return None;
+    }
     let rows = serde_json::from_str::<Vec<serde_json::Value>>(raw).ok()?;
     Some(
         rows.iter()

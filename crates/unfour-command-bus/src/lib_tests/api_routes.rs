@@ -48,6 +48,8 @@ async fn reviewed_history_requires_the_same_variables_before_scripts_and_http() 
     );
     let mut input = api_script_test_input(ws.clone(), "{{BASE}}/{{PATH}}".into());
     input.pre_request_script = Some(r#"pm.environment.set("PATH", "reviewed")"#.into());
+    input.post_response_script =
+        Some(r#"pm.environment.set("RESULT", pm.environment.get("PATH"))"#.into());
     for (id, workspace_delta, env_delta) in [
         ("workspace", 1, 0),
         ("environment", 0, 1),
@@ -66,6 +68,17 @@ async fn reviewed_history_requires_the_same_variables_before_scripts_and_http() 
                 .recv_timeout(std::time::Duration::from_secs(2))
                 .unwrap();
             assert!(request.starts_with("GET /echo/reviewed? "));
+            let snapshot = bus
+                .workspace
+                .variable_snapshot(&ws, Some(&env.id))
+                .await
+                .unwrap();
+            assert!(snapshot
+                .environment
+                .unwrap()
+                .variables
+                .iter()
+                .any(|variable| variable.key == "RESULT" && variable.value == "reviewed"));
         } else {
             let error = result.unwrap_err();
             assert_eq!(error.code(), "ROW_CONFLICT");
@@ -78,6 +91,75 @@ async fn reviewed_history_requires_the_same_variables_before_scripts_and_http() 
                 .unwrap();
             assert_eq!(current.environment.unwrap().variables, scoped);
         }
+    }
+}
+
+#[tokio::test]
+async fn post_script_does_not_overwrite_edits_made_while_http_was_in_flight() {
+    for reviewed in [true, false] {
+        let bus = test_bus().await;
+        let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+        let env = bus
+            .workspace_environment_create(ws.clone(), "Dev".into())
+            .await
+            .unwrap();
+        bus.workspace_environment_set_active(ws.clone(), Some(env.id.clone()))
+            .await
+            .unwrap();
+        let preview: ApiRoutingInput = serde_json::from_value(serde_json::json!({
+            "expectedEnvironmentId": env.id, "expectedEffective": {"mode": "direct"},
+            "expectedVariables": { "workspace": {}, "environment": {} }
+        }))
+        .unwrap();
+        // Simulate another writer between the request and its response script.
+        sqlx::query(
+            "CREATE TRIGGER edit_during_http AFTER INSERT ON api_history BEGIN
+                UPDATE workspace_environment_variables
+                SET value='concurrent-secret', revision=revision+1
+                WHERE workspace_id=NEW.workspace_id AND key='token';
+            END;",
+        )
+        .execute(bus.db.pool())
+        .await
+        .unwrap();
+        let (url, _request) = spawn_api_test_server();
+        let mut input = api_script_test_input(ws.clone(), url);
+        input.pre_request_script = Some(r#"pm.environment.set("token", "before-send")"#.into());
+        input.post_response_script = Some(
+            r#"pm.test("saw pre-script", () => {
+                pm.expect(pm.environment.get("token")).to.equal("before-send");
+            });
+            pm.environment.set("token", "post-response");"#
+                .into(),
+        );
+        let result = bus
+            .send_api_request_routed(
+                "post-script",
+                input,
+                None,
+                None,
+                reviewed.then_some(&preview),
+            )
+            .await
+            .unwrap();
+        let current = bus
+            .workspace
+            .variable_snapshot(&ws, Some(&env.id))
+            .await
+            .unwrap();
+        assert_eq!(
+            current.environment.unwrap().variables[0].value,
+            "concurrent-secret"
+        );
+        assert_eq!(result.response.as_ref().unwrap().status, 200);
+        assert!(result.post_response.tests[0].passed);
+        assert_eq!(
+            result.post_response.error.as_ref().unwrap().code,
+            "API_POST_RESPONSE_FINALIZATION_FAILED"
+        );
+        assert!(!serde_json::to_string(&result)
+            .unwrap()
+            .contains("concurrent-secret"));
     }
 }
 

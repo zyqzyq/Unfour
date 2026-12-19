@@ -38,6 +38,63 @@ async fn seed(service: &ApiClientService, count: i64) {
 }
 
 #[tokio::test]
+async fn ambiguous_history_fields_cannot_expose_credentials_or_reactivate_parameters() {
+    let service = service().await;
+    sqlx::query(
+        r#"INSERT INTO api_history (
+            id, workspace_id, name, method, url, created_at, updated_at, redaction_version,
+            request_headers_json, request_query_json, request_body_kind, request_body
+        ) VALUES ('shadowed', 'workspace-a', 'Report header-canary', 'POST',
+            'https://example.test/lookup', 'now', 'now', 0,
+            '[{"key":"Authorization","\u006bey":"X-Note","value":"Bearer header-canary","enabled":true}]',
+            '[]','none',NULL),
+            ('flags','workspace-a','Report','POST','https://example.test/lookup','now','now',0,
+            '[]','[{"key":"q","value":"disabled","enabled":false,"enabled":true}]','none',NULL),
+            ('body','workspace-a','Report body-canary','POST','https://example.test/','now','now',0,
+            '[]','[]','json','{"password":"body-canary","password":""}')"#,
+    )
+    .execute(service.db.pool())
+    .await
+    .unwrap();
+    for repaired in [false, true] {
+        if repaired {
+            service.redact_legacy_history().await.unwrap();
+        }
+        for id in ["shadowed", "flags", "body"] {
+            let detail = service
+                .history_detail("workspace-a".into(), id.into())
+                .await
+                .unwrap();
+            assert!(!serde_json::to_string(&detail).unwrap().contains("canary"));
+            assert!(!detail.request_query_json.contains(r#""enabled":true"#));
+        }
+        assert!(page(&service, search("canary")).await.items.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn ambiguous_response_fields_are_hidden_without_discarding_the_request() {
+    let service = service().await;
+    sqlx::query(
+        r#"INSERT INTO api_history (
+            id, workspace_id, method, url, created_at, updated_at,
+            response_headers_json, response_body_preview
+        ) VALUES ('body', 'workspace-a', 'POST', 'https://example.test/', 'now', 'now',
+            '[{"key":"Set-Cookie","key":"X-Note","value":"response-canary","enabled":true}]',
+            '{"token":"preview-canary","token":"<redacted>"}')"#,
+    )
+    .execute(service.db.pool())
+    .await
+    .unwrap();
+    let detail = service
+        .history_detail("workspace-a".into(), "body".into())
+        .await
+        .unwrap();
+    assert_eq!(detail.url, "https://example.test/");
+    assert!(!serde_json::to_string(&detail).unwrap().contains("canary"));
+}
+
+#[tokio::test]
 async fn history_page_cursor_requires_an_extra_match_and_breaks_timestamp_ties() {
     let service = service().await;
     let empty = page(&service, Default::default()).await;

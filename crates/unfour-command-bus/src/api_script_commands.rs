@@ -142,30 +142,27 @@ impl CommandBus {
         } else {
             None
         };
-        // Pin the exact values checked before scripts, even if another window
-        // updates the workspace while the script runs.
-        let mut reviewed = match preview.and_then(|p| p.expected_variables.as_ref()) {
-            Some(expected) => Some(
+        // Both scripts and HTTP use a single snapshot plus this execution's
+        // committed writes, even if another window edits the same environment.
+        let mut snapshot = match preview.and_then(|p| p.expected_variables.as_ref()) {
+            Some(expected) => {
                 self.reviewed_api_variables(
                     &input.workspace_id,
                     environment_id.as_deref(),
                     expected,
                 )
-                .await?,
-            ),
-            None => None,
-        };
-        let pre_environment = match &reviewed {
-            Some(snapshot) => snapshot.environment.clone(),
+                .await?
+            }
             None => {
-                self.script_environment(&input.workspace_id, environment_id.as_deref())
+                self.workspace
+                    .variable_snapshot(&input.workspace_id, environment_id.as_deref())
                     .await?
             }
         };
         let pre_input = script_input(
             ScriptPhase::PreRequest,
             &input,
-            pre_environment.as_ref(),
+            snapshot.environment.as_ref(),
             input
                 .temporary_variables
                 .iter()
@@ -210,19 +207,29 @@ impl CommandBus {
                 "Multipart body mutation from pre-request scripts is not supported yet.".into(),
             ));
         }
+        let mut derived_secrets = Vec::new();
         if pre.environment_changed {
             let committed = self
                 .commit_script_environment(
                     &input.workspace_id,
-                    pre_environment.as_ref(),
+                    snapshot.environment.as_ref(),
                     &pre.environment,
-                    reviewed.is_some(),
                 )
                 .await?;
-            if let Some(env) = reviewed
-                .as_mut()
-                .and_then(|snapshot| snapshot.environment.as_mut())
-            {
+            if let Some(env) = &mut snapshot.environment {
+                // A script may derive a signature into an innocently named
+                // variable without directly changing the request template.
+                derived_secrets.extend(
+                    pre.environment
+                        .iter()
+                        .filter(|variable| {
+                            variable.enabled
+                                && !env.variables.iter().any(|before| {
+                                    before.key == variable.key && before.value == variable.value
+                                })
+                        })
+                        .map(|variable| variable.value.clone()),
+                );
                 env.variables = committed;
             }
         }
@@ -243,39 +250,16 @@ impl CommandBus {
             .iter()
             .map(key_value_from_script_variable)
             .collect();
-        let (resolved_request, mut secrets) = match reviewed {
-            Some(snapshot) => self.resolve_api_request_with_resolver(
-                request.clone(),
-                &snapshot.resolver_with_overrides(true, &request.temporary_variables),
-            )?,
-            None => {
-                self.resolve_api_request_input_for_environment(
-                    request.clone(),
-                    environment_id.as_deref(),
-                )
-                .await?
-            }
-        };
+        let (resolved_request, mut secrets) = self.resolve_api_request_with_resolver(
+            request.clone(),
+            &snapshot.resolver_with_overrides(true, &request.temporary_variables),
+        )?;
+        secrets.extend(derived_secrets);
         secrets.extend(unfour_http_engine::script_mutation_secret_values(
             &input,
             &request,
             &resolved_request,
         ));
-        // A script may derive a signature into an innocently named environment
-        // variable without directly mutating the request template.
-        secrets.extend(
-            pre.environment
-                .iter()
-                .filter(|variable| {
-                    variable.enabled
-                        && !pre_environment.as_ref().is_some_and(|environment| {
-                            environment.variables.iter().any(|before| {
-                                before.key == variable.key && before.value == variable.value
-                            })
-                        })
-                })
-                .map(|variable| variable.value.clone()),
-        );
         let http_result = if let Some(operation) = terminal_operation {
             self.send_terminal_curl(
                 resolved_request.clone(),
@@ -314,13 +298,10 @@ impl CommandBus {
         // Post-response preparation/runtime is cancellable independently of the
         // received HTTP result. Persistence below must retain its commit outcome.
         let post_phase = async {
-            let post_environment = self
-                .script_environment(&input.workspace_id, environment_id.as_deref())
-                .await?;
             let mut post_input = script_input(
                 ScriptPhase::PostResponse,
                 &resolved_request,
-                post_environment.as_ref(),
+                snapshot.environment.as_ref(),
                 pre.variables,
                 Some(ScriptResponseContext::new(
                     response.status,
@@ -333,12 +314,11 @@ impl CommandBus {
             // Carry pre-request mutation provenance across the phase boundary,
             // including innocently named environment values and resolved Auth.
             post_input.redactions.extend(secrets);
-            let post = run_script(
+            run_script(
                 input.post_response_script.clone().unwrap_or_default(),
                 post_input,
             )
-            .await?;
-            Ok::<_, AppError>((post_environment, post))
+            .await
         };
         let post_outcome = if cancellation.is_cancelled() {
             drop(post_phase);
@@ -353,7 +333,7 @@ impl CommandBus {
             }
         };
         let post = match post_outcome {
-            Some(Ok((post_environment, mut post))) => {
+            Some(Ok(mut post)) => {
                 // Once persistence starts, wait through its acknowledgement and
                 // cleanup; dropping it can hide already-persisted changes.
                 if post.execution.status == ScriptExecutionStatus::Success
@@ -364,9 +344,8 @@ impl CommandBus {
                     } else if self
                         .commit_script_environment(
                             &input.workspace_id,
-                            post_environment.as_ref(),
+                            snapshot.environment.as_ref(),
                             &post.environment,
-                            false,
                         )
                         .await
                         .is_err()
@@ -421,32 +400,11 @@ impl CommandBus {
         })
     }
 
-    async fn script_environment(
-        &self,
-        workspace_id: &str,
-        environment_id: Option<&str>,
-    ) -> AppResult<Option<WorkspaceEnvironment>> {
-        let environments = self
-            .workspace
-            .list_environments(workspace_id.to_string())
-            .await?;
-        let selected = match environment_id {
-            Some(environment_id) => environments
-                .into_iter()
-                .find(|environment| environment.id == environment_id)
-                .map(Some)
-                .ok_or_else(|| AppError::NotFound("workspace environment".to_string())),
-            None => Ok(None),
-        }?;
-        Ok(selected)
-    }
-
     async fn commit_script_environment(
         &self,
         workspace_id: &str,
         active_environment: Option<&WorkspaceEnvironment>,
         output: &[ScriptVariable],
-        reviewed: bool,
     ) -> AppResult<Vec<WorkspaceEnvironmentVariable>> {
         let environment = active_environment.ok_or_else(|| {
             AppError::Validation("no active workspace environment is selected".to_string())
@@ -456,13 +414,6 @@ impl CommandBus {
             .iter()
             .map(|variable| (variable.key.as_str(), variable))
             .collect::<HashMap<_, _>>();
-        let persisted = self
-            .workspace
-            .list_environments(workspace_id.into())
-            .await?
-            .into_iter()
-            .find(|e| e.id == environment.id)
-            .ok_or_else(|| AppError::NotFound("workspace environment".into()))?;
         let variables = output
             .iter()
             .enumerate()
@@ -471,14 +422,7 @@ impl CommandBus {
                 WorkspaceVariableInput {
                     id: current.map(|item| item.id.clone()),
                     key: variable.key.clone(),
-                    value: persisted
-                        .variables
-                        .iter()
-                        .find(|v| {
-                            current.is_some_and(|c| c.id == v.id && c.value == variable.value)
-                        })
-                        .map(|v| v.value.clone())
-                        .unwrap_or_else(|| variable.value.clone()),
+                    value: variable.value.clone(),
                     is_secret: current
                         .map(|item| item.is_secret)
                         .unwrap_or_else(|| is_sensitive_key(&variable.key)),
@@ -488,24 +432,13 @@ impl CommandBus {
                 }
             })
             .collect();
-        if reviewed {
-            // Only the reviewed script may change the pinned inputs. Check the
-            // environment inside the write transaction before committing changes.
-            let saved = self
-                .workspace_environment_update_checked(
-                    workspace_id.into(),
-                    environment.id.clone(),
-                    environment.name.clone(),
-                    variables,
-                    Some(environment.clone()),
-                )
-                .await?;
-            return Ok(saved.variables);
-        }
-        self.workspace_environment_variables_replace(
+        // The script returns a full replacement, so compare its input in the
+        // write transaction even for ordinary (non-history) requests.
+        self.workspace_environment_variables_replace_checked(
             workspace_id.to_string(),
             environment.id.clone(),
             variables,
+            Some(environment.clone()),
         )
         .await
     }

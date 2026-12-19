@@ -30,6 +30,26 @@ function renderDialog(overrides: Partial<Parameters<typeof ApiSaveDialog>[0]> = 
 }
 
 describe("ApiSaveDialog", () => {
+  it("pins the first real destination even when collections arrive after the dialog opens", () => {
+    const first = { workspaceId: "w", createdAt: "", updatedAt: "", description: null, id: "a", name: "First", sortOrder: 0 };
+    const other = { ...first, id: "b", name: "Other" };
+    const onSave = vi.fn();
+    const dialog = (collections: typeof first[]) => (
+      <I18nProvider initialLocale="en">
+        <ApiSaveDialog collections={collections} defaultCollectionId={null} defaultParentFolderId={null}
+          defaultName="Health" folders={[]} savedRequests={[]} onSave={onSave} onCancel={vi.fn()} open saving={false} />
+      </I18nProvider>
+    );
+    const page = render(dialog([]));
+    page.rerender(dialog([first]));
+    expect(screen.getByText("First").closest("[role=treeitem]")).toHaveAttribute("aria-selected", "true");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Auth" } });
+    page.rerender(dialog([other]));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByText(/selected location is unavailable/)).toBeVisible();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("requires a new selection instead of silently substituting another location", () => {
     const { onSave } = renderDialog({
       defaultName: "Health", defaultCollectionId: "removed",

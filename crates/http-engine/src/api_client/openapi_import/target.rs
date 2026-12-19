@@ -59,16 +59,23 @@ pub(super) fn resolve(
     // Read the actual destination, never the next best server. A server path
     // may itself contain placeholders, even when the origin is fully known.
     let (server, path) = helpers::split_url_target(&url);
-    let origin = server
+    let parsed = server
         .filter(|server| !server.contains(['{', '}']))
-        .and_then(|server| reqwest::Url::parse(server).ok())
-        .filter(|url| matches!(url.scheme(), "http" | "https"))
-        .map(|url| url.origin().ascii_serialization());
+        .and_then(|_| reqwest::Url::parse(&url).ok())
+        .filter(|url| matches!(url.scheme(), "http" | "https"));
+    // Use the same dot-segment and escape normalization as Send. A template
+    // must stay visible until resolved, even if a later ".." would hide it.
+    let path = parsed
+        .as_ref()
+        .filter(|_| !path.contains(['{', '}']))
+        .map_or(path, reqwest::Url::path);
     let target = OpenApiImportTarget {
         method: method.to_ascii_uppercase(),
         path: path.to_owned(),
         source,
-        origin,
+        origin: parsed
+            .as_ref()
+            .map(|url| url.origin().ascii_serialization()),
         server_count: servers.len(),
         path_parameters: helpers::url_parameters(path).map(str::to_owned).collect(),
         review_scripts: false,

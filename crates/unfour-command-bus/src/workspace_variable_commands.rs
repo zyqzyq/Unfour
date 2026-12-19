@@ -515,6 +515,22 @@ impl CommandBus {
         environment_id: String,
         variables: Vec<WorkspaceVariableInput>,
     ) -> AppResult<Vec<WorkspaceEnvironmentVariable>> {
+        self.workspace_environment_variables_replace_checked(
+            workspace_id,
+            environment_id,
+            variables,
+            None,
+        )
+        .await
+    }
+
+    pub(super) async fn workspace_environment_variables_replace_checked(
+        &self,
+        workspace_id: String,
+        environment_id: String,
+        variables: Vec<WorkspaceVariableInput>,
+        expected: Option<WorkspaceEnvironment>,
+    ) -> AppResult<Vec<WorkspaceEnvironmentVariable>> {
         let context = CommandContext::local("workspace.environment_variables.replace");
         let executor_context = context.clone();
         let service = self.workspace.clone();
@@ -531,6 +547,16 @@ impl CommandBus {
             }),
             move |connection| {
                 Box::pin(async move {
+                    if let Some(expected) = expected {
+                        service
+                            .assert_environment_expected_on(
+                                connection,
+                                &workspace_id,
+                                &environment_id,
+                                &expected,
+                            )
+                            .await?;
+                    }
                     service
                         .replace_environment_variables_on(
                             connection,

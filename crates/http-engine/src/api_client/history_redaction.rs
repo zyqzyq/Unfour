@@ -1,7 +1,8 @@
 use super::helpers::{history_rows, is_sensitive_http_field};
 use super::*;
 use unfour_core::redaction::{
-    is_sensitive_key, redact_json_body, redact_sensitive_lines, REDACTED_VALUE,
+    has_duplicate_json_members, is_sensitive_key, redact_json_body, redact_sensitive_lines,
+    REDACTED_VALUE,
 };
 
 // v1 covers both old senders and repaired history. Only v2 writers guarantee
@@ -19,6 +20,21 @@ pub(super) struct SafeHistory {
     pub response_body: String,
 }
 
+// When field identity is ambiguous, even a public name or response can
+// contain a copy of an unrecoverable credential. Keep only event metadata.
+fn ambiguous_history() -> SafeHistory {
+    SafeHistory {
+        name: None,
+        method: REDACTED_VALUE.into(),
+        url: REDACTED_VALUE.into(),
+        headers: "[]".into(),
+        query: "[]".into(),
+        body: None,
+        response_headers: "[]".into(),
+        response_body: REDACTED_VALUE.into(),
+    }
+}
+
 pub(super) fn sanitize(
     input: &ApiRequestInput,
     response_headers: &[KeyValue],
@@ -33,6 +49,13 @@ pub(super) fn sanitize_with_secrets(
     response_body: &str,
     variable_secrets: &[String],
 ) -> AppResult<SafeHistory> {
+    if input
+        .body
+        .as_deref()
+        .is_some_and(has_duplicate_json_members)
+    {
+        return Ok(ambiguous_history());
+    }
     let secrets = scrub_secrets(input, variable_secrets)?;
     let scrub = |value: &str| scrub_values(value, &secrets);
     let (name, url) = safe_summary(input, &scrub);
@@ -141,7 +164,7 @@ fn redact_request_body(input: &ApiRequestInput, scrub: &impl Fn(&str) -> String)
     }
     let exported = super::domain::export_body(input.body.as_deref(), &input.body_kind)?;
     let original = input.body.as_deref().unwrap_or("");
-    let source = if json_values_equal(original, &exported) {
+    let source = if original == exported || json_values_equal(original, &exported) {
         original
     } else {
         exported.as_str()
@@ -167,13 +190,12 @@ fn json_values_equal(left: &str, right: &str) -> bool {
 }
 
 fn safe_body(body: &str) -> String {
-    if body.trim_start().starts_with(['{', '['])
-        && serde_json::from_str::<serde_json::Value>(body).is_err()
-    {
-        // Old history previews may be truncated in the middle of a secret.
+    let valid = serde_json::from_str::<serde_json::Value>(body).is_ok();
+    if body.trim_start().starts_with(['{', '[']) && (!valid || has_duplicate_json_members(body)) {
+        // Truncated and shadowed fields can both hide credentials.
         return REDACTED_VALUE.into();
     }
-    if serde_json::from_str::<serde_json::Value>(body).is_ok() {
+    if valid {
         redact_json_body(body).0
     } else {
         redact_sensitive_lines(body).0
@@ -244,7 +266,9 @@ fn safe_detail_with_auth(
     row: &ApiHistoryDetail,
     auth_json: Option<&str>,
 ) -> AppResult<SafeHistory> {
-    let input = history_input(row, auth_json);
+    let Some(input) = history_input(row, auth_json) else {
+        return Ok(ambiguous_history());
+    };
     sanitize(
         &input,
         &history_rows(&row.response_headers_json).unwrap_or_default(),
@@ -252,14 +276,14 @@ fn safe_detail_with_auth(
     )
 }
 
-fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> ApiRequestInput {
-    ApiRequestInput {
+fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> Option<ApiRequestInput> {
+    Some(ApiRequestInput {
         workspace_id: row.workspace_id.clone(),
         name: row.name.clone(),
         method: row.method.clone(),
         url: row.url.clone(),
-        headers: history_rows(&row.request_headers_json).unwrap_or_default(),
-        query: history_rows(&row.request_query_json).unwrap_or_default(),
+        headers: history_rows(&row.request_headers_json)?,
+        query: history_rows(&row.request_query_json)?,
         body: row.request_body.clone(),
         body_kind: row.request_body_kind.clone(),
         auth_json: auth_json.map(str::to_owned),
@@ -271,20 +295,31 @@ fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> ApiRequestI
         script_schema_version: 1,
         multipart_parts: vec![],
         temporary_variables: vec![],
-    }
+    })
 }
 
 pub(super) fn sanitize_summary(row: ApiHistoryDetail) -> AppResult<ApiHistoryItem> {
     // Older rows still need credential extraction from the request, including
     // secrets repeated in the name or URL. Never render or serialize bodies here.
-    let input = history_input(&row, None);
-    let secrets = scrub_secrets(&input, &[])?;
-    let (name, url) = safe_summary(&input, &|value| scrub_values(value, &secrets));
+    let input = history_input(&row, None).filter(|input| {
+        !input
+            .body
+            .as_deref()
+            .is_some_and(has_duplicate_json_members)
+    });
+    let (name, url, method) = if let Some(input) = input {
+        let secrets = scrub_secrets(&input, &[])?;
+        let scrub = |value: &str| scrub_values(value, &secrets);
+        let (name, url) = safe_summary(&input, &scrub);
+        (name, url, scrub(&input.method))
+    } else {
+        (None, REDACTED_VALUE.into(), REDACTED_VALUE.into())
+    };
     Ok(ApiHistoryItem {
         id: row.id,
         workspace_id: row.workspace_id,
         name,
-        method: scrub_values(&row.method, &secrets),
+        method,
         url,
         status: row.status,
         duration_ms: row.duration_ms,

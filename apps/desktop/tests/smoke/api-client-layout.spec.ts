@@ -89,7 +89,7 @@ test("request history folds down and gives its space back to collections", async
     await route.fulfill({ response, body: await response.text() + `
       for (let i = 1; i <= 20; i++) {
         mockStore.history.push({ id: 'h' + i, workspaceId: 'mock-workspace', name: 'Request ' + i,
-          method: 'GET', url: 'https://example.test/' + i, createdAt: '2026-10-01T10:00:00Z',
+          method: 'GET', url: 'https://example.test/' + i, createdAt: new Date(Date.UTC(2026, 9, 1, 10, 0, 21 - i)).toISOString(),
           status: 200, durationMs: 10 });
       }
     ` });
@@ -164,7 +164,9 @@ test("api client keeps a Postman-like vertical workbench layout", async ({
 
   const moduleNav = page.getByRole("navigation", { name: "Modules" });
   await expect(moduleNav).toBeVisible();
-  await moduleNav.getByRole("button", { name: "API" }).click();
+  // API opens by default. Clicking the active module collapses the sidebar
+  // and replaces the idle response with the recent requests shortcut.
+  await expect(moduleNav.getByRole("button", { name: "API Client" })).toHaveAttribute("aria-expanded", "true");
 
   await expect(
     page.getByRole("tablist", { name: "Open API requests" }),

@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  cancelApiRequest, createApiCollection, createApiCollectionFolder, getApiHistoryDetail,
-  listApiCollectionFolders, listApiHistoryPage, listSavedApiRequests, listWorkspaceVariables,
+  cancelApiRequest, createApiCollection, createApiCollectionFolder, getApiHistoryDetail, getApiRoutes,
+  listApiCollectionFolders, listApiHistoryPage, listSavedApiRequests, listWorkspaceEnvironments, listWorkspaceVariables,
   saveApiRequest, sendApiRequest, updateApiRequest,
   type ApiCollectionFolder, type ApiHistoryDetail, type ApiSavedRequest, type RequestExecutionResult,
 } from "@unfour/command-client";
@@ -418,6 +418,29 @@ it("pins only revisions on send, then clears review if the backend observes a ne
   expect(JSON.stringify({ input, routing })).not.toContain("private.test");
   expect(useApiRequestTabStore.getState().byWorkspace["ws-1"].tabs[1].sendError).toMatch(/Variables changed/);
   expect(listWorkspaceVariables).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes the owning environment after a script can commit even when HTTP fails", async () => {
+  const row = { workspaceId: "ws-1", revision: 1, createdAt: "", updatedAt: "", deletedAt: null, sortOrder: 0 };
+  const env = { ...row, id: "env", name: "Dev", isActive: true, variables: [] };
+  const key = ["workspace-environments", "ws-1"];
+  vi.mocked(listWorkspaceEnvironments).mockResolvedValueOnce([env]);
+  vi.mocked(getApiRoutes).mockResolvedValueOnce({ request: { mode: "inherit" }, environment: { mode: "direct" }, effective: { mode: "direct" }, environmentId: env.id });
+  const { review, client } = await openSnapshot();
+  act(() => {
+    useApiRequestTabStore.getState().updateTabDraft("ws-1", "history:h", { preRequestScript: 'pm.environment.set("host", "new")' });
+  });
+  const changed = { ...env, variables: [{ ...row, id: "v", environmentId: env.id, key: "host", value: "new",
+    isEnabled: true, isSecret: false, description: null }] };
+  vi.mocked(listWorkspaceEnvironments).mockResolvedValueOnce([changed]);
+  const phase = { status: "skipped" as const, console: [], tests: [], durationMs: 0, error: null };
+  vi.mocked(sendApiRequest).mockResolvedValueOnce({ response: null, httpError: "network", httpErrorCode: "API_NETWORK",
+    preRequest: { ...phase, status: "success" }, postResponse: phase });
+  fireEvent.click(review);
+  fireEvent.click(screen.getByRole("button", { name: "Send New Request" }));
+  await waitFor(() => expect(sendApiRequest).toHaveBeenCalledOnce());
+  await waitFor(() => expect(client.getQueryData(key)).toEqual([changed]));
+  expect(review).not.toBeChecked();
 });
 
 it("keeps Stop and the response reachable across single and batch close while sending or stopping", async () => {

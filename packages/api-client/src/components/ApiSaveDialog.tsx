@@ -105,6 +105,9 @@ export function ApiSaveDialog({
   const [newCollectionName, setNewCollectionName] = useState(pendingLocation?.createCollectionName ?? "");
   const [error, setError] = useState<string | null>(null);
   const effectiveSelectedId = selectedId ?? items[0]?.id;
+  // The first real list may arrive after mount. Keep its initial selection
+  // stable across refetches, even when that destination disappears.
+  if (!selectedId && groups.length) setSelectedId(effectiveSelectedId);
   const targetMissing = !creatingNew && !targets.has(effectiveSelectedId);
 
   const canSave =
