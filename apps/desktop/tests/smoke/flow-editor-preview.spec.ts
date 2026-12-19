@@ -34,12 +34,17 @@ test("inspect a failed release, restore its draft and insert into its original b
   const branch = page.getByTestId("rf__edge-gate:false");
   const button = branch.locator("button");
   const line = branch.locator(".react-flow__edge-interaction");
-  const point = await line.evaluate((element) => {
-    const path = element as SVGPathElement;
-    const p = path.getPointAtLength(path.getTotalLength() * 0.5).matrixTransform(path.getScreenCTM()!);
-    return { x: p.x, y: p.y };
-  });
-  await page.mouse.move(point.x, point.y);
+  // Fit can move the curve after the click. Follow its current midpoint
+  // until the pointer actually reaches this branch.
+  await expect.poll(async () => {
+    const point = await line.evaluate((element) => {
+      const path = element as SVGPathElement;
+      const p = path.getPointAtLength(path.getTotalLength() * 0.5).matrixTransform(path.getScreenCTM()!);
+      return { x: p.x, y: p.y };
+    });
+    await page.mouse.move(point.x, point.y);
+    return branch.evaluate((element) => element.matches(":hover"));
+  }).toBe(true);
   await expect(button).toHaveCSS("opacity", "1");
   await button.click();
   const item = page.getByRole("menuitem", { name: "等待", exact: true });
