@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -11,6 +12,7 @@ import { Pencil, Save, Send, Square } from "lucide-react";
 import { Button, IconButton, Input, Select, useI18n, usePlatform } from "@unfour/ui";
 import { httpMethods } from "../constants/http-methods";
 import { RequestUrlInput } from "./RequestUrlInput";
+import { historyReplayBlock } from "../model/history-replay";
 import { requestTabTitle, type ApiRequestTab } from "../model/request-tabs";
 
 export function ApiRequestBar({
@@ -41,6 +43,8 @@ export function ApiRequestBar({
   const saveLabel = t(tab.saving ? "api.actions.saving" : "api.actions.save");
   const nameEditorRef = useRef<RequestNameEditorHandle>(null);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const reviewBlock = useMemo(() => tab.source === "history" ? historyReplayBlock(tab) : null, [tab]);
+  const redacted = reviewBlock === "api.history.redactedBlocked";
 
   function handleSave() {
     onSave(nameEditorRef.current?.takePendingName());
@@ -107,7 +111,7 @@ export function ApiRequestBar({
         ) : (
           <Button
             className="h-[38px] px-4"
-            disabled={!routeReady || !tab.draft.url.trim() || (tab.source === "history" && !tab.draft.historyReviewConfirmed)}
+            disabled={!routeReady || !tab.draft.url.trim() || Boolean(reviewBlock)}
             size="sm"
             onClick={onSend}
             type="button"
@@ -120,7 +124,7 @@ export function ApiRequestBar({
           aria-busy={tab.saving}
           aria-keyshortcuts={isMac ? "Meta+S" : "Control+S"}
           className="h-[38px] min-w-20 px-2.5"
-          disabled={tab.saving || Boolean(tab.externalChange)}
+          disabled={tab.saving || Boolean(tab.externalChange) || Boolean(reviewBlock)}
           ref={saveButtonRef}
           size="sm"
           onClick={handleSave}
@@ -133,10 +137,16 @@ export function ApiRequestBar({
         </Button>
       </div>
       {tab.source === "history" && (
-        <div className="text-[12px] text-[var(--u-color-text-muted)]">
+        <div className="space-y-1 rounded-[var(--u-radius-sm)] text-[12px] text-[var(--u-color-text-muted)] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--u-color-focus)]">
           <p>{t("api.history.snapshotNotice")}</p>
+          {redacted && (
+            <p className="text-[var(--u-color-danger-text)]" data-history-review={tab.id} role="status" tabIndex={-1}>
+              {t(reviewBlock)}
+            </p>
+          )}
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={Boolean(tab.draft.historyReviewConfirmed)}
+            <input type="checkbox" checked={Boolean(tab.draft.historyReviewConfirmed)} disabled={redacted}
+              data-history-review={redacted ? undefined : tab.id}
               onChange={(event) => onUpdate({ historyReviewConfirmed: event.target.checked })} />
             {t("api.history.reviewConfirmed")}
           </label>

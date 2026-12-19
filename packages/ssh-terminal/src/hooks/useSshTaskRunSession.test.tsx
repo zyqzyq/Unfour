@@ -156,6 +156,15 @@ async function tick(ms: number) {
 }
 
 describe("task run subscription lifecycle", () => {
+  it("clears the close warning after a confirmed completion even when the channel misses the final event", async () => {
+    const { result, client } = await setup();
+    client.setQueryData(["ssh-tasks", "w1"], [detail.task]);
+    act(() => subscriptions[0].listener(event({ kind: "run", status: "running" })));
+    expect(result.current.getRunningTaskCount()).toBe(1);
+    act(() => result.current.settleSelectedRun({ ...run(), status: "success" }));
+    expect(result.current.getRunningTaskCount()).toBe(0);
+  });
+
   it("batches received events at 16 ms and invalidates only completed runs", async () => {
     const { result, invalidate } = await setup();
     const events = [event(), event({ kind: "step", status: "failed" }),

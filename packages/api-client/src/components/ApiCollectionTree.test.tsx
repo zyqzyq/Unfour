@@ -265,6 +265,37 @@ describe("ApiCollectionTree", () => {
     await waitFor(() => expect(importMock).toHaveBeenCalledWith("ws-1", "collection-content"));
   });
 
+  it("shows the backend-selected OpenAPI destinations and missing parameters before writing", async () => {
+    vi.mocked(previewApiCollectionImport).mockResolvedValue({
+      content: "private-document-content",
+      preview: {
+        format: "openapi", name: "Orders", targetName: "Orders", conflict: false,
+        folderCount: 0, requestCount: 3, scriptCount: 0, variables: [], warnings: [],
+        targets: [
+          { method: "GET", path: "/orders/{id}", source: "path", origin: "https://test.example.test", serverCount: 2, pathParameters: ["id"], reviewScripts: false, reviewAuth: true },
+          { method: "PUT", path: "/orders", source: "operation", origin: null, serverCount: 1, pathParameters: [], reviewScripts: false, reviewAuth: false },
+          { method: "POST", path: "/orders", source: "original", origin: "https://original.example.test", serverCount: 1, pathParameters: [], reviewScripts: true, reviewAuth: false },
+        ],
+      },
+    });
+    renderTree();
+    fireEvent.click(await screen.findByRole("button", { name: "Import collection" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("GET /orders/{id}");
+    expect(dialog).toHaveTextContent("Path server · https://test.example.test");
+    expect(dialog).toHaveTextContent("Using the first of 2 servers");
+    expect(dialog).toHaveTextContent("Fill in id in the URL");
+    expect(dialog).toHaveTextContent("Check the authentication method");
+    expect(dialog).toHaveTextContent("Operation server · Check the server URL");
+    expect(dialog).toHaveTextContent("Unfour original URL · https://original.example.test");
+    expect(dialog).toHaveTextContent("The original URL takes precedence");
+    expect(dialog).toHaveTextContent("Review this request’s scripts");
+    expect(dialog).not.toHaveTextContent("private-document-content");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(importMock).not.toHaveBeenCalled();
+  });
+
   it("exports a collection as OpenAPI YAML from the collection context menu", async () => {
     renderTree();
 

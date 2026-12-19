@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { FlowDefinition, RedisFlowIntent } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { FlowCanvas } from "./FlowCanvas";
@@ -19,12 +19,13 @@ import { getFlowPageValidation } from "./flowPageValidation";
 type FlowPageProps = {
   active?: boolean;
   workspaceId: string; onSidebarContentChange: (node: ReactNode) => void; onDirtyChange?: (dirty: boolean) => void;
+  onSavingChange?: (saving: boolean) => void;
   redisIntent?: RedisFlowIntent | null; onRedisIntentHandled?: () => void;
 };
 export function FlowPage(props: FlowPageProps) {
   return <WorkspaceFlowPage key={props.workspaceId} {...props} />;
 }
-function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange, onDirtyChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
+function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange, onDirtyChange, onSavingChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
   const { t } = useI18n();
   const data = useFlowWorkspaceData(workspaceId);
   const editor = useFlowEditor(workspaceId, data.flows, data.environments);
@@ -36,6 +37,8 @@ function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange,
   // Hidden modules remain mounted, so their leave protection remains active.
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+  useLayoutEffect(() => { onSavingChange?.(editor.saving); }, [editor.saving, onSavingChange]);
+  useLayoutEffect(() => () => onSavingChange?.(false), [onSavingChange]);
   const { resetSelection: resetRuns } = execution;
   // Reset both contexts in the same interaction, before any new Flow is rendered.
   const resetSelection = useCallback((flow: FlowDefinition) => {

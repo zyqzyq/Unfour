@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as commands from "@unfour/command-client";
 import { createTranslator, I18nProvider, type Locale } from "@unfour/ui";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import { SshTasksPage } from "./SshTasksPage";
 
 vi.mock("@unfour/command-client", async (original) => ({
@@ -40,19 +41,89 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const onOpenConnections = vi.fn();
-function Harness() {
+function Harness({ registerLeaveGuard }: { registerLeaveGuard?: RegisterLeaveGuard }) {
   const [sidebar, setSidebar] = useState<ReactNode>(null);
   return <>
     <aside aria-label="Task sidebar">{sidebar}</aside>
-    <SshTasksPage connections={[]} onOpenConnections={onOpenConnections} onShellSidebarChange={setSidebar} workspaceId="workspace" />
+    <SshTasksPage connections={[]} onOpenConnections={onOpenConnections} onShellSidebarChange={setSidebar} registerLeaveGuard={registerLeaveGuard} workspaceId="workspace" />
   </>;
 }
 
-function mount(locale: Locale) {
+function mount(locale: Locale, registerLeaveGuard?: RegisterLeaveGuard) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  render(<QueryClientProvider client={client}><I18nProvider initialLocale={locale}><Harness /></I18nProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><I18nProvider initialLocale={locale}><Harness registerLeaveGuard={registerLeaveGuard} /></I18nProvider></QueryClientProvider>);
   return client;
 }
+
+it("guards each edited task until saved or reverted and reviews the requested tab without saving", async () => {
+  const guards = new Set<Parameters<RegisterLeaveGuard>[0]>();
+  const collect = (reason: "workspace" | "window") => [...guards].flatMap((guard) => guard(reason));
+  mount("en", (guard) => { guards.add(guard); return () => guards.delete(guard); });
+  const t = createTranslator("en");
+  const name = () => screen.getByRole("textbox", { name: t("ssh.tasks.editor.name") });
+  const sidebar = within(screen.getByRole("complementary"));
+  fireEvent.click(await sidebar.findByRole("button", { name: task.name }));
+  await screen.findByDisplayValue(task.name);
+  expect(collect("workspace")).toEqual([]);
+  fireEvent.change(name(), { target: { value: "Edited deploy" } });
+  fireEvent.click(sidebar.getByRole("button", { name: t("ssh.tasks.actions.new") }));
+  expect(collect("window")).toHaveLength(1);
+  fireEvent.change(name(), { target: { value: "New task" } });
+  for (const reason of ["workspace", "window"] as const) {
+    expect(collect(reason)).toMatchObject([
+      { workspaceId: task.workspaceId, id: `task:${task.id}`, label: "SSH · Edited deploy", busy: false },
+      { workspaceId: task.workspaceId, id: "new:1", label: "SSH · New task", busy: false },
+    ]);
+  }
+  act(() => collect("workspace")[0].review!());
+  expect(name()).toHaveValue("Edited deploy");
+  fireEvent.change(name(), { target: { value: task.name } });
+  expect(collect("workspace")).toMatchObject([{ label: "SSH · New task" }]);
+  act(() => collect("window")[0].review!());
+  expect(name()).toHaveValue("New task");
+  expect(commands.saveSshTask).not.toHaveBeenCalled();
+  cleanup();
+  expect(guards.size).toBe(0);
+});
+
+it("keeps a new task guarded during a pending or failed save and releases it after success", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const items = () => register.mock.lastCall![0]("window");
+  mount("en", register);
+  const t = createTranslator("en");
+  const sidebar = within(screen.getByRole("complementary"));
+  await sidebar.findByRole("button", { name: task.name });
+  fireEvent.click(sidebar.getByRole("button", { name: t("ssh.tasks.actions.new") }));
+  const saved = { ...task, id: "new", name: "New task" };
+  const detail = { task: saved, steps: [], localBinding: null, detectedInputs: [] };
+  fireEvent.change(screen.getByRole("textbox", { name: t("ssh.tasks.editor.name") }), { target: { value: saved.name } });
+  let reject!: (error: Error) => void;
+  vi.mocked(commands.saveSshTask).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; })).mockResolvedValue(detail);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(items()).toMatchObject([{ busy: true }]));
+  await act(async () => reject(new Error("Save failed")));
+  await waitFor(() => expect(items()).toMatchObject([{ label: "SSH · New task", busy: false }]));
+  expect(screen.getByDisplayValue(saved.name)).toBeInTheDocument();
+  vi.mocked(commands.getSshTask).mockResolvedValue(detail);
+  vi.mocked(commands.listSshTasks).mockResolvedValue([task, saved]);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(items()).toEqual([]));
+  expect(commands.saveSshTask).toHaveBeenCalledTimes(2);
+});
+
+it("guards a sample with an empty name without copying commands into the leave item", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  vi.mocked(commands.listSshTasks).mockResolvedValue([]);
+  mount("zh-CN", register);
+  const t = createTranslator("zh-CN");
+  const sidebar = within(screen.getByRole("complementary"));
+  fireEvent.click(await sidebar.findByRole("button", { name: t("ssh.tasks.actions.dockerExample") }));
+  const items = () => register.mock.lastCall![0]("workspace");
+  expect(items()).toMatchObject([{ label: `SSH · ${t("ssh.tasks.dockerExample.name")}` }]);
+  fireEvent.change(screen.getByRole("textbox", { name: t("ssh.tasks.editor.name") }), { target: { value: "" } });
+  expect(items()).toMatchObject([{ label: `SSH · ${t("ssh.tasks.editor.untitled")}` }]);
+  expect(JSON.stringify(items())).not.toContain("docker pull");
+});
 
 it("refreshes a clean task, preserves a dirty external conflict, and reloads explicitly", async () => {
   const client = mount("en");

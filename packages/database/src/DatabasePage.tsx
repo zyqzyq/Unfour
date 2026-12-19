@@ -16,6 +16,7 @@ import { useDatabaseConnections } from "./hooks/useDatabaseConnections";
 import { useDatabaseConnectionMutations } from "./hooks/useDatabaseConnectionMutations";
 import { useDatabaseWorkspaceController } from "./hooks/useDatabaseWorkspaceController";
 import { useDatabaseTabs } from "./hooks/useDatabaseTabs";
+import { useDatabaseLeaveGuard } from "./hooks/useDatabaseLeaveGuard";
 import { MAX_HISTORY_ENTRIES, useQueryHistory } from "./hooks/useQueryHistory";
 import { useSavedSql } from "./hooks/useSavedSql";
 import { useTableStructure } from "./hooks/useTableStructure";
@@ -34,6 +35,7 @@ const DEFAULT_PREVIEW_PAGE_SIZE = 100;
 type DisplayedDefinition = { stamp: string; target: string | null; driver: DatabaseConnection["driver"] };
 
 export function DatabasePage({
+  registerLeaveGuard,
   active = true,
   onCreateRedisFlow,
   onShellSidebarChange,
@@ -308,6 +310,7 @@ export function DatabasePage({
 
   useDatabaseTreeRootLoading({ active, connections, connectionStates, loadConnectionRoot });
   const executePending = sqlRunning || browseMutation.isPending || rowMutation.isPending;
+  useDatabaseLeaveGuard(registerLeaveGuard, workspaceId, rowMutation.isPending ? rowMutation.variables?.workspaceId : undefined);
   useDatabaseShellIntegration({
     active,
     activeRedis,

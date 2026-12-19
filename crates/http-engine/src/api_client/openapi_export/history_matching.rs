@@ -96,7 +96,7 @@ fn matches_execution(
     safe: &history_redaction::SafeHistory,
     history: &ApiHistoryDetail,
 ) -> bool {
-    let Ok(mut url) = super::super::helpers::build_url(
+    let Ok(mut url) = super::super::helpers::normalize_url(
         &safe.url,
         &serde_json::from_str::<Vec<KeyValue>>(&safe.query).unwrap_or_default(),
     ) else {

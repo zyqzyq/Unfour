@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "@unfour/ui";
 import { createNewRequestTab, emptyApiTabsState } from "./request-tabs";
-import { historyReplayError } from "./history-replay";
+import { historyReplayError, localizeReplayError } from "./history-replay";
 import { validateBeforeSend, tabToInput } from "../hooks/useApiRequestTabs";
 
 function historyTab() {
   const tab = createNewRequestTab(emptyApiTabsState("w"), "h").tabs[0];
   return { ...tab, source: "history" as const, draft: { ...tab.draft, url: "https://example.test/" } };
 }
+
+it("explains unresolved OpenAPI parameters without exposing the backend error code", () => {
+  const error = "validation error: API_URL_PARAMETER_UNRESOLVED";
+  expect(localizeReplayError(error, createTranslator("en"))).toContain("Replace the unresolved URL parameters");
+  expect(localizeReplayError(error, createTranslator("zh-CN"))).toContain("替换 URL 中未填写的参数");
+});
+
+it("explains the absolute URL requirement for any request", () => {
+  const error = "validation error: API_URL_INVALID";
+  expect(localizeReplayError(error, createTranslator("en"))).toContain("complete HTTP or HTTPS URL");
+  expect(localizeReplayError(error, createTranslator("zh-CN"))).toContain("完整的 HTTP 或 HTTPS 地址");
+});
 
 describe("historical snapshots are not original templates", () => {
   it("requires explicit review even for legacy history without markers or auth", () => {

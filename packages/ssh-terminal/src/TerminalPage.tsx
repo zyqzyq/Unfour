@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { SshConnection } from "@unfour/command-client";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { useWorkspaceStore, type RegisterLeaveGuard, type WorkspaceLeaveItem } from "@unfour/workspace-core";
 import { ConfirmDialog, useI18n } from "@unfour/ui";
 import { TerminalWorkspace } from "./components/TerminalWorkspace";
 import { SshConnectionTree } from "./components/SshConnectionTree";
@@ -11,6 +11,7 @@ import { useSshConnectionManagement } from "./hooks/useSshConnectionManagement";
 import { useTerminalSessionOrchestration } from "./hooks/useTerminalSessionOrchestration";
 import { useTerminalSplit } from "./hooks/useTerminalSplit";
 import { useTerminalStore } from "./model/terminal-state";
+import { useSftpStore } from "./model/sftp-state";
 
 export function SshConnectionsPage({
   active = true,
@@ -18,6 +19,7 @@ export function SshConnectionsPage({
   onShowSaved,
   onOpenTasks,
   onShellSidebarChange,
+  registerLeaveGuard,
   workspaceId,
 }: {
   active?: boolean;
@@ -25,6 +27,7 @@ export function SshConnectionsPage({
   onShowSaved?: () => void;
   onOpenTasks?: () => void;
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;
+  registerLeaveGuard?: RegisterLeaveGuard;
   workspaceId: string;
 }) {
   const { t } = useI18n();
@@ -51,6 +54,26 @@ export function SshConnectionsPage({
     workspaceId,
   });
   const { activeSessionId, setActiveSessionId, visibleSessions } = terminal;
+
+  useLayoutEffect(() => registerLeaveGuard?.((reason) => {
+    // Deletion closes saved sessions for this workspace. Activating another
+    // workspace leaves them running, including transfers on the shared channel.
+    if (reason === "workspace") return [];
+    const sessions = visibleSessions.filter((session) => session.workspaceId === workspaceId
+      && ["connected", "degraded", "reconnecting"].includes(session.status)).length;
+    const transfers = new Map<string, number>();
+    for (const transfer of Object.values(useSftpStore.getState().transfers).flat()) {
+      if (reason === "delete" && transfer.workspaceId !== workspaceId) continue;
+      if (transfer.status !== "pending" && transfer.status !== "running") continue;
+      transfers.set(transfer.workspaceId, (transfers.get(transfer.workspaceId) ?? 0) + 1);
+    }
+    const items: WorkspaceLeaveItem[] = [];
+    if (sessions) items.push({ workspaceId, label: `${t("ssh.title")} (${sessions})`, running: true });
+    for (const [owner, count] of transfers) {
+      items.push({ workspaceId: owner, label: `SFTP · ${t("ssh.sftp.transfers")} (${count})`, running: true });
+    }
+    return items;
+  }), [registerLeaveGuard, t, visibleSessions, workspaceId]);
 
   // Reconcile after workspace activation, preserving the store's workspace slice lifecycle.
   useEffect(() => {

@@ -328,10 +328,29 @@
     "exported": "已导出",
     "conflict": "已存在同名环境，将创建副本。",
     "counts": "{folders} 个文件夹 · {requests} 个请求 · {scripts} 个脚本",
+    "targets": {
+      "title": "请求目标",
+      "source": {
+        "original": "Unfour 原始 URL",
+        "operation": "操作级服务器",
+        "path": "路径级服务器",
+        "root": "文档级服务器",
+        "none": "未指定服务器"
+      },
+      "unresolved": "发送前请确认服务器地址或变量。",
+      "invalid": "请输入完整的 HTTP 或 HTTPS 地址，确认主机名或 IP 以及地址中的变量正确。",
+      "override": "原始 URL 优先于 OpenAPI 服务器配置，请核对目标。",
+      "multiple": "已选用 {count} 个服务器中的第一个，请核对目标。",
+      "parameters": "发送前请在 URL 中填写路径参数 {names}，不会自动使用示例值。",
+      "scripts": "请检查此请求的脚本。请求前脚本可能更改目标地址。",
+      "auth": "导入后请核对认证方式并补充凭据。",
+      "replace": "发送前请替换 URL 中未填写的参数。若要保留花括号，请使用 %7B 和 %7D。",
+      "more": "显示更多请求"
+    },
     "collection": {
       "unfour": "Unfour Collection",
       "postman": "Postman Collection 2.1",
-      "openapi": "OpenAPI 3.1"
+      "openapi": "OpenAPI 3.x"
     },
     "environment": {
       "unfour": "Unfour Environment",
@@ -354,6 +373,22 @@
     }
   },
   "app": {
+    "leave": {
+      "title": "有未保存的更改",
+      "active": "有活动会话或任务",
+      "description": "继续将丢弃这些更改。可逐项返回编辑器检查并保存。",
+      "interrupt": "离开可能中断会话、任务或传输，远端操作可能仍会继续。",
+      "leaveWorkspace": "离开工作区",
+      "running": "活动中",
+      "variables": "工作区变量",
+      "review": "查看",
+      "discard": "丢弃并继续",
+      "disconnect": "关闭窗口",
+      "discardAndClose": "丢弃并关闭",
+      "busy": "正在保存。请先取消，等待保存完成后再试。",
+      "reviewFirst": "请先处理当前编辑器或工作区中的未保存更改，再切换查看其他项目。",
+      "closeFailed": "无法处理窗口关闭请求。"
+    },
     "commandPalette": {
       "openFlow": "打开 Flow",
       "openMcp": "MCP 设置",
@@ -970,6 +1005,7 @@
       "closeRight": "关闭右侧全部",
       "dirty": "未保存的更改",
       "openRequests": "已打开的 API 请求",
+      "leaveRequest": "API 请求 · 第 {number} 个标签页",
       "unsaved": "未保存的请求"
     },
     "history": {
@@ -977,7 +1013,7 @@
       "saveAsRequest": "从快照创建请求",
       "snapshotNotice": "这是脱敏快照，不是原始请求模板，无法恢复 Auth、脚本和变量引用。重新执行模板请打开对应的已保存请求并检查当前环境；在此创建请求只使用编辑后的快照。",
       "reviewRequired": "请检查 Auth、脚本、变量及当前环境，确认将快照作为新请求后再发送或保存。",
-      "reviewConfirmed": "我已检查此新请求的 Auth、脚本和变量配置。",
+      "reviewConfirmed": "我已检查 Auth、脚本、变量和当前环境，允许保存或发送此新请求。",
       "redactedBlocked": "发送或保存前请替换或移除全部 <redacted> 值，无法重放已隐藏的凭据。",
       "authMissing": "认证配置不完整，请补全凭据或明确选择无认证。",
       "sendNew": "发送新请求",
@@ -1150,6 +1186,10 @@
     }
   },
   "database": {
+    "leaveTable": "表格更改 · 第 {number} 个标签页",
+    "leaveQuery": "SQL 查询 · 第 {number} 个标签页",
+    "leaveRunning": "正在执行 SQL",
+    "leaveSaving": "数据库更改",
     "start": {
       "title": "添加第一个数据库连接",
       "description": "连接 SQL 数据库查看表和运行查询，或连接 Redis 查看键值与过期时间。",

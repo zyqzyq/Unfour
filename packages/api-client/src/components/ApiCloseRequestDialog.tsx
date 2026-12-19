@@ -36,7 +36,8 @@ export function ApiCloseRequestDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // A save dialog may have replaced this confirmation. Keep its focus.
+          // Keep focus in the save dialog or snapshot review that replaced this confirmation.
+          if (document.activeElement?.hasAttribute("data-history-review")) return;
           if (document.querySelector('[role="dialog"][data-state="open"]')) return;
           if (returnFocusRef.current?.isConnected && !returnFocusRef.current.closest('[role="menu"]')) {
             returnFocusRef.current.focus();

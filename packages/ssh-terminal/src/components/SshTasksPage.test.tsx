@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { SshTaskRunEvent } from "@unfour/command-client";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import { SshTasksPage } from "./SshTasksPage";
 
 const mocks = vi.hoisted(() => ({
@@ -60,6 +61,24 @@ afterEach(() => {
 });
 
 describe("SshTasksPage event channel lifecycle", () => {
+  it("counts only local running tasks for window close, including while output is hidden", async () => {
+    const client = new QueryClient();
+    const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+    const guard = () => register.mock.lastCall![0];
+    client.setQueryData(["ssh-tasks", "workspace-one"], [{ id: "task-one", workspaceId: "workspace-one" }]);
+    render(<QueryClientProvider client={client}>
+      <SshTasksPage active={false} connections={[]} onOpenConnections={vi.fn()} registerLeaveGuard={register} workspaceId="workspace-one" />
+    </QueryClientProvider>);
+    const start = { ...taskEvent(), kind: "run", status: "running" } as const;
+    act(() => mocks.listener?.({ ...start, runId: "another-run", taskId: "another-task" }));
+    expect(guard()("window")).toEqual([]);
+    act(() => mocks.listener?.(start));
+    expect(guard()("workspace")).toEqual([]);
+    expect(guard()("window")).toMatchObject([{ workspaceId: "workspace-one", running: true }]);
+    act(() => mocks.listener?.({ ...start, status: "success" }));
+    expect(guard()("window")).toEqual([]);
+  });
+
   it("does not leave a retry timer when a hidden page unmounts with pending events", async () => {
     vi.useFakeTimers();
     const queryClient = new QueryClient({

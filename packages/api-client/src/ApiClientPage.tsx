@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, EmptyState, useI18n } from "@unfour/ui";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import { formatError } from "./model/api-request-state";
-import { historyReplayError } from "./model/history-replay";
+import { historyReplayBlock, historyReplayError } from "./model/history-replay";
+import { useApiLeaveGuard } from "./hooks/useApiLeaveGuard";
+import { useApiRequestTabStore } from "./model/api-request-tab-state";
 import { useApiRequestTabs } from "./hooks/useApiRequestTabs";
 import { useApiRequestSelection } from "./hooks/useApiRequestSelection";
 import { useApiCollections } from "./hooks/useApiCollections";
 import { useApiCollectionFolders } from "./hooks/useApiCollectionFolders";
-import {
-  getTabSaveState,
-  requestTabNeedsCloseConfirmation,
-  type ApiRequestTab,
-} from "./model/request-tabs";
+import { getTabSaveState, requestTabNeedsCloseConfirmation, type ApiRequestTab } from "./model/request-tabs";
 import type { ApiOpenIntent } from "./model/types";
 import { ApiRequestTabs } from "./components/ApiRequestTabs";
 import type { SaveIdentity } from "./components/ApiSaveDialog";
@@ -20,21 +19,25 @@ import { ApiClientDialogs } from "./components/ApiClientDialogs";
 import { ApiRequestWorkspace } from "./components/ApiRequestWorkspace";
 import { ApiCurlImport } from "./components/ApiCurlImport";
 
-export function ApiClientPage({
-  active = true,
-  onActiveSavedRequestChange,
-  onShellSidebarChange,
-  openIntent,
-  restoreSavedRequestId,
-  workspaceId,
-}: {
+type ApiClientPageProps = {
   active?: boolean;
   onActiveSavedRequestChange?: (requestId: string | null) => void;
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;
   openIntent: ApiOpenIntent | null;
+  registerLeaveGuard?: RegisterLeaveGuard;
   restoreSavedRequestId?: string | null;
   workspaceId: string;
-}) {
+};
+
+export function ApiClientPage(props: ApiClientPageProps) {
+  // Drafts live in the store. Dialogs and close queues belong to just one workspace.
+  return <WorkspaceApiClient key={props.workspaceId} {...props} />;
+}
+
+function WorkspaceApiClient({
+  active = true, onActiveSavedRequestChange, onShellSidebarChange, openIntent,
+  registerLeaveGuard, restoreSavedRequestId, workspaceId,
+}: ApiClientPageProps) {
   const { t } = useI18n();
   const {
     activeEnvironment,
@@ -67,12 +70,13 @@ export function ApiClientPage({
   const [saveDialogPending, setSaveDialogPending] = useState(false);
   const saveDialogPendingRef = useRef(false);
   const [closeDialogTabId, setCloseDialogTabId] = useState<string | null>(null);
+  useApiLeaveGuard(registerLeaveGuard, workspaceId, saveDialogTabId, closeDialogTabId, saveDialogPendingRef);
   const closeAfterSaveRef = useRef<string | null>(null);
   const pendingCloseQueueRef = useRef<string[]>([]);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const consumedOpenIntent = useRef<{ workspaceId: string; nonce: number } | null>(null);
-  const pendingHistorySave = useRef<string | null>(null);
+  const pendingHistory = useRef<{ tabId: string; save: boolean } | null>(null);
   const pendingSend = useRef<{
     tab: ApiRequestTab;
     selected: boolean;
@@ -81,37 +85,46 @@ export function ApiClientPage({
   } | null>(null);
   const environmentId = routing.environmentStatus === "success" ? activeEnvironment?.id ?? null : undefined;
 
+  const redirectToReview = useCallback((tab: ApiRequestTab) => {
+    if (tab.source !== "history" || !historyReplayBlock(tab)) return false;
+    if (tab.id !== activeTab?.id) selectTab(tab.id);
+    // Wait for a background tab to render and the menu or close dialog to release focus.
+    requestAnimationFrame(() => {
+      const target = pageRef.current?.querySelector<HTMLElement>("[data-history-review]");
+      if (target?.dataset.historyReview === tab.id) target.focus();
+    });
+    return true;
+  }, [activeTab?.id, selectTab]);
+
+  const handleSend = useCallback((tab: ApiRequestTab) => {
+    if (!redirectToReview(tab)) sendTab(tab);
+  }, [redirectToReview, sendTab]);
+
+  const saveExisting = useCallback((tab: ApiRequestTab) => {
+    const { name, collectionId, parentFolderId } = tab.draft;
+    if (findDuplicateRequestName(savedRequests, name, collectionId, parentFolderId, tab.savedRequestId ?? undefined)) {
+      setCollectionStatus(t("api.save.duplicateName", { name }));
+      return null;
+    }
+    return saveTab(tab);
+  }, [saveTab, savedRequests, setCollectionStatus, t]);
+
   const requestSave = useCallback(
     (tab: ApiRequestTab, nameOverride?: string) => {
-      const effectiveTab =
-        nameOverride === undefined
-          ? tab
-          : { ...tab, draft: { ...tab.draft, name: nameOverride } };
       if (nameOverride !== undefined) {
         updateDraft(tab.id, { name: nameOverride });
+        tab = { ...tab, draft: { ...tab.draft, name: nameOverride } };
       }
-
-      if (effectiveTab.savedRequestId) {
-        const duplicate = findDuplicateRequestName(
-          savedRequests,
-          effectiveTab.draft.name,
-          effectiveTab.draft.collectionId,
-          effectiveTab.draft.parentFolderId,
-          effectiveTab.savedRequestId,
-        );
-        if (duplicate) {
-          setCollectionStatus(
-            t("api.save.duplicateName", { name: effectiveTab.draft.name }),
-          );
-          return;
-        }
-        void saveTab(effectiveTab);
-      } else {
+      if (tab.savedRequestId) {
+        void saveExisting(tab);
+      } else if (!redirectToReview(tab)) {
+        // Saving the initial, untouched tab can precede layout hydration.
+        useApiRequestTabStore.getState().initializeWorkspace(workspaceId);
         setSaveDialogError(null);
         setSaveDialogTabId(tab.id);
       }
     },
-    [saveTab, savedRequests, setCollectionStatus, t, updateDraft],
+    [redirectToReview, saveExisting, updateDraft, workspaceId],
   );
 
   const handleRequestNameCommit = useCallback(
@@ -126,17 +139,19 @@ export function ApiClientPage({
   );
 
   const handleNewRequest = useCallback(() => {
+    pendingHistory.current = null;
     pendingSend.current = null;
     newRequest();
   }, [newRequest]);
 
   const handleSelectTab = useCallback((tabId: string) => {
+    pendingHistory.current = null;
     if (pendingSend.current?.tab.id !== tabId) pendingSend.current = null;
     selectTab(tabId);
   }, [selectTab]);
 
   const handleOpenIntent = useCallback((intent: ApiOpenIntent) => {
-    pendingHistorySave.current = null;
+    pendingHistory.current = null;
     pendingSend.current = null;
     if (intent.kind === "new") newRequest();
     else if (intent.kind === "saved") {
@@ -145,8 +160,9 @@ export function ApiClientPage({
         pendingSend.current = { tab, workspaceId, environmentId, selected: false };
       }
     } else {
-      if (intent.action === "save") pendingHistorySave.current = `history:${intent.historyId}`;
-      void openHistory(intent.historyId);
+      const pending = { tabId: `history:${intent.historyId}`, save: intent.action === "save" };
+      pendingHistory.current = pending;
+      void openHistory(intent.historyId, () => Boolean(pageRef.current) && pendingHistory.current === pending);
     }
   }, [environmentId, newRequest, openHistory, openSaved, workspaceId]);
 
@@ -162,11 +178,15 @@ export function ApiClientPage({
   useApiRequestSelection({ active, loadedSavedRequests, onActiveSavedRequestChange, restoreSavedRequestId, workspaceId });
 
   useEffect(() => {
-    if (activeTab && pendingHistorySave.current === activeTab.id) {
-      pendingHistorySave.current = null;
-      setSaveDialogTabId(activeTab.id);
+    const pending = pendingHistory.current;
+    if (!pending) return;
+    if (!active || saveDialogTabId || closeDialogTabId) {
+      pendingHistory.current = null;
+    } else if (activeTab?.id === pending.tabId) {
+      pendingHistory.current = null;
+      if (pending.save) requestSave(activeTab);
     }
-  }, [activeTab, openIntent, state]);
+  }, [active, activeTab, openIntent, requestSave, state, closeDialogTabId, saveDialogTabId]);
 
   // openSaved publishes a new tab slice even when its target is already active.
   useEffect(() => {
@@ -208,7 +228,7 @@ export function ApiClientPage({
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        sendTab(activeTab);
+        handleSend(activeTab);
       }
       if (event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -222,34 +242,38 @@ export function ApiClientPage({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, activeTab, closeDialogTabId, requestSave, saveDialogTabId, sendTab]);
+  }, [active, activeTab, closeDialogTabId, handleSend, requestSave, saveDialogTabId]);
 
   const saveDialogTab =
     state.tabs.find((tab) => tab.id === saveDialogTabId) ?? null;
   const closeDialogTab =
     state.tabs.find((tab) => tab.id === closeDialogTabId) ?? null;
 
-  function continuePendingCloseQueue() {
+  function continuePendingCloseQueue(savedTabId?: string) {
+    // Edits may have arrived while waiting for a save, including on later tabs.
+    if (!pageRef.current) return;
+    const tabs = useApiRequestTabStore.getState().byWorkspace[workspaceId]?.tabs ?? state.tabs;
+    if (savedTabId) {
+      const saved = tabs.find((tab) => tab.id === savedTabId);
+      if (!saved || saved.nameEditing || requestTabNeedsCloseConfirmation(saved)) {
+        pendingCloseQueueRef.current = [];
+        return;
+      }
+      closeTab(savedTabId);
+    }
     const immediateIds: string[] = [];
     while (pendingCloseQueueRef.current.length) {
       const tabId = pendingCloseQueueRef.current.shift();
-      const tab = state.tabs.find((item) => item.id === tabId);
-      if (!tab) {
-        continue;
-      }
+      const tab = tabs.find((item) => item.id === tabId);
+      if (!tab || tab.saving || tab.nameEditing) continue;
       if (!requestTabNeedsCloseConfirmation(tab)) {
         immediateIds.push(tab.id);
         continue;
       }
-      if (immediateIds.length) {
-        closeTabs(immediateIds);
-      }
       setCloseDialogTabId(tab.id);
-      return;
+      break;
     }
-    if (immediateIds.length) {
-      closeTabs(immediateIds);
-    }
+    if (immediateIds.length) closeTabs(immediateIds);
   }
 
   function requestClose(tab: ApiRequestTab) {
@@ -257,6 +281,7 @@ export function ApiClientPage({
   }
 
   function requestCloseMany(tabsToClose: ApiRequestTab[]) {
+    pendingHistory.current = null;
     if (tabsToClose.some((tab) => tab.id === pendingSend.current?.tab.id)) pendingSend.current = null;
     pendingCloseQueueRef.current = tabsToClose.map((tab) => tab.id);
     continuePendingCloseQueue();
@@ -288,6 +313,14 @@ export function ApiClientPage({
     }
     const replayError = historyReplayError(saveDialogTab, t);
     if (replayError) {
+      // An environment refresh can invalidate the review during naming.
+      if (redirectToReview(saveDialogTab)) {
+        updateDraft(saveDialogTab.id, { name: identity.name });
+        closeAfterSaveRef.current = null;
+        pendingCloseQueueRef.current = [];
+        setSaveDialogTabId(null);
+        return;
+      }
       setSaveDialogError(replayError);
       return;
     }
@@ -298,35 +331,17 @@ export function ApiClientPage({
     let collectionId = identity.collectionId;
     let parentFolderId = identity.parentFolderId;
     try {
-      if (identity.createCollectionName) {
-        try {
-          const created = await createCollectionMut.mutateAsync(
-            identity.createCollectionName,
-          );
-          collectionId = created.id;
-        } catch (error) {
-          setSaveDialogError(formatError(error));
-          return;
-        }
+      if (identity.createCollectionName || (identity.newFolderName && !collectionId)) {
+        const created = await createCollectionMut.mutateAsync(
+          identity.createCollectionName || t("api.collection.defaultCollection"),
+        );
+        collectionId = created.id;
       }
-      if (identity.newFolderName) {
-        try {
-          if (!collectionId) {
-            const created = await createCollectionMut.mutateAsync(
-              t("api.collection.defaultCollection"),
-            );
-            collectionId = created.id;
-          }
-          const folder = await createFolderMut.mutateAsync({
-            collectionId,
-            name: identity.newFolderName,
-            parentFolderId,
-          });
-          parentFolderId = folder.id;
-        } catch (error) {
-          setSaveDialogError(formatError(error));
-          return;
-        }
+      if (identity.newFolderName && collectionId) {
+        const folder = await createFolderMut.mutateAsync({
+          collectionId, name: identity.newFolderName, parentFolderId,
+        });
+        parentFolderId = folder.id;
       }
       const savedRequestId = await saveTab(saveDialogTab, {
         collectionId,
@@ -338,10 +353,11 @@ export function ApiClientPage({
         setSaveDialogTabId(null);
         if (closeAfterSaveRef.current === originalId) {
           closeAfterSaveRef.current = null;
-          closeTab(`saved:${savedRequestId}`);
-          continuePendingCloseQueue();
+          continuePendingCloseQueue(`saved:${savedRequestId}`);
         }
       }
+    } catch (error) {
+      setSaveDialogError(formatError(error));
     } finally {
       saveDialogPendingRef.current = false;
       setSaveDialogPending(false);
@@ -351,25 +367,18 @@ export function ApiClientPage({
   async function saveThenClose(tab: ApiRequestTab) {
     setCloseDialogTabId(null);
     if (!tab.savedRequestId) {
+      if (redirectToReview(tab)) {
+        pendingCloseQueueRef.current = [];
+        return;
+      }
       closeAfterSaveRef.current = tab.id;
       setSaveDialogError(null);
       setSaveDialogTabId(tab.id);
       return;
     }
-    const duplicate = findDuplicateRequestName(
-      savedRequests,
-      tab.draft.name,
-      tab.draft.collectionId,
-      tab.draft.parentFolderId,
-      tab.savedRequestId,
-    );
-    if (duplicate) {
-      setCollectionStatus(t("api.save.duplicateName", { name: tab.draft.name }));
-      return;
-    }
-    if (await saveTab(tab)) {
-      closeTab(tab.id);
-      continuePendingCloseQueue();
+    const queue = pendingCloseQueueRef.current;
+    if (await saveExisting(tab) && queue === pendingCloseQueueRef.current) {
+      continuePendingCloseQueue(tab.id);
     }
   }
 
@@ -400,7 +409,6 @@ export function ApiClientPage({
     onShellSidebarChange(sidebar);
     return () => onShellSidebarChange(null);
   }, [onShellSidebarChange, sidebar]);
-
 
   return (
     <div ref={pageRef} className="flex h-full min-h-0 flex-col bg-[var(--u-color-bg)]">
@@ -443,7 +451,7 @@ export function ApiClientPage({
               onSave={requestSave}
               onReload={(tab) => void reloadTab(tab)}
               onCopyDraft={(tab) => newRequest({ ...tab.draft, collectionId: null, parentFolderId: null })}
-              onSend={sendTab}
+              onSend={handleSend}
               onStop={(tab) => void cancelTab(tab)}
               onUpdateDraft={updateDraft}
               urlInputRef={urlInputRef}

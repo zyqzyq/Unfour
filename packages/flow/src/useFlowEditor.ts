@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { deleteFlow, getFlow, saveFlow, type FlowDefinition, type FlowInputDefinition, type FlowStep, type WorkspaceEnvironment } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
@@ -27,18 +27,23 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<FlowDefinition | null>(null);
   const [savedDefinition, setSavedDefinition] = useState<FlowDefinition>();
-  const [dirty, setDirty] = useState(false);
   const [selectedNode, setSelectedNode] = useState<string | null>(START);
   const [removingNode, setRemovingNode] = useState<string | null>(null);
   const [contextRevision, setContextRevision] = useState(0);
   const [inputs, setInputs] = useState<Record<string, unknown>>({});
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  // A rejected editor value lives outside the parsed draft. Runtime inputs are
+  // independent of the definition and must not dirty it.
+  const changed = useMemo(() => draft && (!savedDefinition ||
+    JSON.stringify(draft) !== JSON.stringify(savedDefinition)), [draft, savedDefinition]);
+  const dirty = Boolean(changed || (draft && Object.entries(invalid).some(([key, value]) => !key.startsWith("run:") && value)));
   const [secretInputNames, setSecretInputNames] = useState("");
   const [runEnvironment, setRunEnvironment] = useState({ id: "", pending: false });
   const [runDialog, setRunDialog] = useState(false);
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | null>(null);
   const [pendingSelection, setPendingSelection] = useState<{ flow: FlowDefinition; latest?: boolean; runtimeInputs?: Record<string, unknown> } | null>(null);
   // Keep the revision pinned for run confirmations and dirty drafts, but make
@@ -58,10 +63,9 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const resetSelection = useCallback((flow: FlowDefinition) => {
     const normalized = { ...flow, inputs: normalizeInputs(flow.inputs) };
     setDraft(normalized);
-    setSavedDefinition(flow.id ? flow : undefined);
+    setSavedDefinition(flow.id ? normalized : undefined);
     setSelectedNode(START);
     setRemovingNode(null);
-    setDirty(!flow.id);
     setInputs({});
     setSecretInputNames("");
     setRunEnvironment({ id: "", pending: false });
@@ -75,7 +79,6 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
 
   function update(value: FlowDefinition) {
     setDraft(value);
-    setDirty(true);
   }
   // Save, delete, run and cancel use the same pending/error gate as before.
   async function perform(action: () => Promise<void>) {
@@ -108,7 +111,14 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   function save() {
     if (!draft) return;
     return perform(async () => {
-      const saved = await saveFlow(draft);
+      // The shared busy gate also covers reads, runs and post-save refreshes.
+      let saved: FlowDefinition;
+      setSaving(true);
+      try {
+        saved = await saveFlow(draft);
+      } finally {
+        setSaving(false);
+      }
       const queryKey = ["flows", workspaceId];
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData<FlowDefinition[]>(queryKey, (current = []) => {
@@ -118,7 +128,6 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
       });
       setDraft(saved);
       setSavedDefinition(saved);
-      setDirty(false);
       setRevisionConflict(false);
       await queryClient.invalidateQueries({ queryKey });
     });
@@ -129,7 +138,6 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
       await deleteFlow(workspaceId, draft.id, draft.revision);
       setDraft(null);
       setSavedDefinition(undefined);
-      setDirty(false);
       setConfirm(null);
       await flows.refetch();
     });
@@ -164,11 +172,9 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     update({ ...draft, inputs: definitions });
   }
   function schemaValidity(key: string, valid: boolean) {
-    if (!valid) setDirty(true);
     setInvalid((state) => ({ ...state, [`schema:${key}`]: !valid }));
   }
   function stepValidity(stepId: string, field: string, valid: boolean) {
-    if (!valid) setDirty(true);
     setInvalid((state) => ({
       ...Object.fromEntries(Object.entries(state).filter(([key]) => !valid || !key.startsWith(`${stepId}:${field}:`))),
       [`${stepId}:${field}`]: !valid,
@@ -208,7 +214,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   return {
     draft, savedDefinition, dirty, selectedNode, setSelectedNode, removingNode, setRemovingNode, contextRevision,
     inputs, setInputs, invalid, secretInputNames, setSecretInputNames, environmentId: runEnvironment.id, environmentPending: runEnvironment.pending, setEnvironmentId,
-    runDialog, setRunDialog, revisionConflict: revisionConflict || externallyChanged, error, busy, confirm, setConfirm, pendingSelection, setPendingSelection,
+    runDialog, setRunDialog, revisionConflict: revisionConflict || externallyChanged, error, busy, saving, confirm, setConfirm, pendingSelection, setPendingSelection,
     resetSelection, update, perform, save, deleteDefinition, reloadLatest, discardSelection,
     changeInputDefinitions, schemaValidity, stepValidity, changeStep, impact, removeStep, openRun, runValidity, restoreEditorSelection,
   };

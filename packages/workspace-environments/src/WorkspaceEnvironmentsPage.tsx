@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Circle, MoreHorizontal, Plus, Settings2, X } from "lucide-react";
 import type {
   WorkspaceEnvironment,
@@ -36,12 +36,14 @@ export function WorkspaceEnvironmentsPage({
   initialEnvironmentId = null,
   onClose,
   onDirtyChange,
+  onSavingChange,
   variableDecoration,
   workspaceId,
 }: {
   initialEnvironmentId?: string | null;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onSavingChange?: (saving: boolean) => void;
   variableDecoration?: (
     variable: WorkspaceVariable | WorkspaceEnvironmentVariable,
   ) => ReactNode;
@@ -77,6 +79,10 @@ export function WorkspaceEnvironmentsPage({
   useEffect(() => {
     return () => onDirtyChange?.(false);
   }, [onDirtyChange]);
+
+  const saving = createMut.isPending || updateMut.isPending || replaceMut.isPending;
+  useLayoutEffect(() => { onSavingChange?.(saving); }, [onSavingChange, saving]);
+  useLayoutEffect(() => () => onSavingChange?.(false), [onSavingChange]);
 
   function applySelection(next: ManagerSelection) {
     setSelection(next);
@@ -122,7 +128,7 @@ export function WorkspaceEnvironmentsPage({
         </div>
         <div className="flex items-center gap-1">
         <EnvironmentExchange key={workspaceId} workspaceId={workspaceId} exportTarget={exportTarget} onCloseExport={() => setExportTarget(null)} onImported={(environmentId) => requestSelection({kind:"environment", environmentId})} />
-        <IconButton label={t("variables.closeManager")} onClick={requestClose}>
+        <IconButton disabled={saving} label={t("variables.closeManager")} onClick={requestClose}>
           <X size={14} />
         </IconButton>
         </div>
@@ -180,7 +186,7 @@ export function WorkspaceEnvironmentsPage({
           }}
           onReplaceWorkspaceVariables={(variables, expected) => replaceMut.mutateAsync({ variables, expected })}
           onUpdate={(input) => updateMut.mutateAsync(input)}
-          saving={createMut.isPending || updateMut.isPending || replaceMut.isPending}
+          saving={saving}
           workspaceVariables={workspaceVariables}
           workspaceVariablesLoading={workspaceVariablesLoading}
           variableDecoration={variableDecoration}

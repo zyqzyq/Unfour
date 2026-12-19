@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createNewRequestTab,
   emptyApiTabsState,
+  normalizeRequestDraft,
   type ApiRequestTab,
 } from "./model/request-tabs";
+import { resetApiRequestTabStore } from "./model/api-request-tab-state";
 import type { ApiOpenIntent } from "./model/types";
 
 function deferred<T>() {
@@ -139,6 +141,7 @@ function renderPage(locale: "en" | "zh-CN" = "en", active = true) {
 
 afterEach(() => {
   cleanup();
+  resetApiRequestTabStore();
   vi.clearAllMocks();
 });
 
@@ -151,8 +154,9 @@ beforeEach(() => {
 });
 
 describe("API shortcut ownership", () => {
-  it("opens Save as request for the already active history tab", () => {
+  it("opens Save as request for an already reviewed and active history tab", () => {
     const target = { ...unsavedTab(), id: "history:h-1", source: "history" as const, sourceId: "h-1" };
+    target.draft.historyReviewConfirmed = true;
     requestTabs = [target];
     const view = render(<ApiClientPage openIntent={null} workspaceId="ws-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Save history as request" }));
@@ -326,13 +330,14 @@ describe("API unsaved close queue", () => {
   it.each([
     ["en", "Close Health check", "Save changes?", "Cancel", "Don't Save"],
     ["zh-CN", "关闭 Health check", "保存更改？", "取消", "不保存"],
-  ] as const)("localizes the close dialog and cancels on Escape (%s)", async (locale, close, title, cancel) => {
+  ] as const)("localizes the close dialog and cancels on Escape (%s)", async (locale, close, title, cancel, discard) => {
     renderPage(locale);
     const trigger = screen.getByRole("button", { name: close });
     trigger.focus();
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog", { name: title });
     expect(screen.getByRole("button", { name: cancel })).toHaveFocus();
+    expect(screen.getByRole("button", { name: discard })).toBeEnabled();
     fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
     expect(sendTab).not.toHaveBeenCalled();
     fireEvent.keyDown(dialog, { key: "Escape" });
@@ -367,6 +372,7 @@ describe("API unsaved close queue", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     expect(saveTab).toHaveBeenCalledExactlyOnceWith(requestTabs[0]);
     expect(closeTab).not.toHaveBeenCalled();
+    requestTabs[0].baseline = normalizeRequestDraft(requestTabs[0].draft);
     pending.resolve("req-1");
     await waitFor(() => expect(closeTab).toHaveBeenCalledExactlyOnceWith("new:1"));
     expect(screen.getByRole("dialog", { name: "Save changes?" })).toBeInTheDocument();

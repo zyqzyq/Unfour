@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ComponentProps } from "react";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Terminal } from "lucide-react";
 import { Button, ConnectionStatus, Tabs, useI18n } from "@unfour/ui";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import {
   listTemporarySsh, onTemporarySshLaunch, claimTemporarySsh, startTemporarySsh, cancelTemporarySsh,
   closeTemporarySshWorkspace, temporarySshLabel, readTemporarySshOutput,
@@ -29,11 +30,12 @@ function isMissingTemporary(error: unknown) {
   return message === "TEMPORARY_NOT_FOUND" || message === "validation error: TEMPORARY_NOT_FOUND";
 }
 
-export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, surfaceActive = true, onSelectTemporary, children }: {
+export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, surfaceActive = true, onSelectTemporary, registerLeaveGuard, children }: {
   workspaceId: string;
   autoClaim?: boolean;
   surfaceActive?: boolean;
   onSelectTemporary?: () => void;
+  registerLeaveGuard?: RegisterLeaveGuard;
   children: ReactNode | ((temporaryActive: boolean, showSaved: () => void) => ReactNode);
 }) {
   const { t } = useI18n();
@@ -182,6 +184,12 @@ export function TemporaryTerminalWorkspace({ workspaceId, autoClaim = false, sur
     finally { current.closing.delete(handle); }
   }
   const owned = requests.filter((item) => item.workspaceId === workspaceId);
+  const connected = owned.filter((item) => item.status === "connected").length;
+  // Switching workspaces unmounts this component and closes its temporary sessions.
+  useLayoutEffect(() => registerLeaveGuard?.(() =>
+    connected
+      ? [{ workspaceId, label: `${t("ssh.temporary.title")} (${connected})`, running: true }]
+      : []), [connected, registerLeaveGuard, t, workspaceId]);
   const active = owned.find((item) => item.handle === selected);
   const session: ComponentProps<typeof LazyTerminalPane>["session"] = active ? {
     sessionId: active.handle, workspaceId, connectionId: "", status: active.status === "connected" ? "connected" : "disconnected",

@@ -1,7 +1,7 @@
 import { useFeedback, useI18n, createTranslator, type TFunction } from "@unfour/ui";
 import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
 import { multipartRuntimeInput, multipartValidation } from "../model/multipart";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteApiRequest,
@@ -217,6 +217,16 @@ export function useApiRequestTabs(workspaceId: string) {
     [environments],
   );
   const environmentId = activeEnvironment?.id ?? null;
+  // The review covers the current environment, including background tabs.
+  // Environment variables can change independently of the parent revision.
+  useLayoutEffect(() => {
+    const store = useApiRequestTabStore.getState();
+    for (const tab of store.byWorkspace[workspaceId]?.tabs ?? []) {
+      if (tab.source === "history" && tab.draft.historyReviewConfirmed) {
+        store.updateTabDraft(workspaceId, tab.id, { historyReviewConfirmed: false });
+      }
+    }
+  }, [activeEnvironment, workspaceId]);
   const routing = useApiRoutes(workspaceId, activeTab, environmentId, environmentsQuery.status);
   useTerminalApiConfirmation(workspaceId, activeTab, routing, environmentId);
   const newRequest = useCallback((draft?: RequestDraft) => {
@@ -236,13 +246,23 @@ export function useApiRequestTabs(workspaceId: string) {
   );
 
   const openHistory = useCallback(
-    async (historyId: string) => {
+    async (historyId: string, isCurrent: () => boolean = () => true) => {
+      const store = useApiRequestTabStore.getState();
+      const tabId = `history:${historyId}`;
+      if (store.byWorkspace[workspaceId]?.tabs.some((tab) => tab.id === tabId)) {
+        store.setActiveTab(workspaceId, tabId);
+        return;
+      }
       // Claim the workspace before the asynchronous history read completes.
-      useApiRequestTabStore.getState().initializeWorkspace(workspaceId);
-      const detail = await getApiHistoryDetail(workspaceId, historyId);
-      useApiRequestTabStore.getState().openHistory(workspaceId, detail);
+      store.initializeWorkspace(workspaceId);
+      try {
+        const detail = await getApiHistoryDetail(workspaceId, historyId);
+        if (isCurrent()) store.openHistory(workspaceId, detail);
+      } catch {
+        if (isCurrent()) feedback.error(t("api.sidebar.historyError"));
+      }
     },
-    [workspaceId],
+    [feedback, t, workspaceId],
   );
 
   function updateDraft(tabId: string, patch: Partial<RequestDraft>) {

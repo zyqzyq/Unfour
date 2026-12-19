@@ -14,6 +14,7 @@
     "@tanstack/react-table": "^8.21.3",
     "@unfour/command-client": "workspace:*",
     "@unfour/ui": "workspace:*",
+    "@unfour/workspace-core": "workspace:*",
     "lucide-react": "^1.17.0",
     "react": "^19.1.0",
     "zod": "^4.4.3"

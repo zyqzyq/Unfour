@@ -26,6 +26,17 @@ export type ApiCollection = {
 
 export type ApiCollectionExportFormat = "json" | "yaml" | "unfour" | "postman";
 
+export type OpenApiImportTarget = {
+  method: string;
+  path: string;
+  source: "original" | "operation" | "path" | "root" | "none";
+  origin: string | null;
+  serverCount: number;
+  pathParameters: string[];
+  reviewScripts: boolean;
+  reviewAuth: boolean;
+};
+
 export type CollectionImportPreview = {
   conflict: boolean;
   targetName: string;
@@ -36,6 +47,7 @@ export type CollectionImportPreview = {
   scriptCount: number;
   variables: string[];
   warnings: string[];
+  targets?: OpenApiImportTarget[];
 };
 
 export type ApiCollectionExportResult = {

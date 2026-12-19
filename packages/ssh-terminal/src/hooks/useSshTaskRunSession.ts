@@ -68,7 +68,7 @@ export function useSshTaskRunSession({
   } });
 
   const {
-    eventsByRun, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput,
+    eventsByRun, getRunningTaskCount, forgetRunningTask, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput,
   } = useSshTaskRunOutput({ active, activeRunId: activeRun?.id ?? null, handleError, workspaceId });
 
   const { track: trackTemporaryRun, contains: hasTemporaryRun } = useTemporaryTaskRunCache(workspaceId, clearRunOutput, setActiveRunState);
@@ -84,12 +84,16 @@ export function useSshTaskRunSession({
     onError: (error) => handleError(error, { key: "feedback.ssh.taskCancelFailed" }),
   });
   const settleSelectedRun = useCallback((run: SshTaskRun) => {
+    // A cancellation result or the existing history refresh can arrive even
+    // if the live channel missed the final event.
+    if (run.status !== "running") forgetRunningTask(run.id);
     setActiveRunState((current) => current?.workspaceId === run.workspaceId && current.id === run.id ? run : current);
-  }, []);
+  }, [forgetRunningTask]);
   const closeRemovedRun = useCallback((run: SshTaskRun) => {
     if (isTemporarySshTaskRun(run)) clearRunOutput(run.id);
+    else forgetRunningTask(run.id);
     setActiveRunState((current) => current?.workspaceId === run.workspaceId && current.id === run.id && (current.status === "running" || isTemporarySshTaskRun(current)) ? null : current);
-  }, [clearRunOutput]);
+  }, [clearRunOutput, forgetRunningTask]);
   function refreshRecoveredRun(run: SshTaskRun) {
     settleSelectedRun(run);
     void queryClient.invalidateQueries({ queryKey: ["ssh-task-runs", run.workspaceId, run.taskId] });
@@ -150,7 +154,7 @@ export function useSshTaskRunSession({
   return {
     ...dialog,
     activeRun, activeRunTask, usingStartedDefinition, cancelMutation, clearMutation, repairMutation,
-    eventsByRun, historyLogByRun, historyLogLoading, openHistoryRun,
+    eventsByRun, getRunningTaskCount, historyLogByRun, historyLogLoading, openHistoryRun,
     setActiveRun, setActiveRunTask, settleSelectedRun, closeRemovedRun,
   };
 }

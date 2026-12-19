@@ -76,11 +76,13 @@ export function DesktopWorkspaceContent({
     {!activeWorkspace && <WorkspaceStartupState query={workspaceQuery} onCreate={onCreateWorkspace} />}
     {activeWorkspace && mounts.shouldMountFlow && <div className={activeTab.kind === "flow" && !variableManagerOpen ? "h-full" : "hidden"}>
       <FlowModule key={activeWorkspace.id} active={activeTab.kind === "flow" && !variableManagerOpen} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
+        onSavingChange={navigation.setFlowSaving}
         redisIntent={activeTab.kind === "flow" && redisFlowIntent?.workspaceId === activeWorkspace.id ? redisFlowIntent : null}
         onRedisIntentHandled={clearIntent} />
     </div>}
     {activeWorkspace && mounts.shouldMountApi && <div className={activeTab.kind === "api" && !variableManagerOpen ? "h-full" : "hidden"}>
       <ApiClientModule
+        registerLeaveGuard={navigation.guards.api}
         active={activeTab.kind === "api" && !variableManagerOpen}
         onShellSidebarChange={onApiSidebarChange}
         onActiveSavedRequestChange={onActiveSavedRequestChange}
@@ -91,6 +93,7 @@ export function DesktopWorkspaceContent({
     </div>}
     {activeWorkspace && mounts.shouldMountSsh && <div className={activeTab.kind === "ssh" && !variableManagerOpen ? "h-full" : "hidden"}>
       <SshTerminalModule
+        registerLeaveGuard={navigation.guards.ssh}
         active={activeTab.kind === "ssh" && !variableManagerOpen}
         singleWorkspace={workspaceQuery.data?.workspaces.length === 1}
         onShellSidebarChange={onSshSidebarChange}
@@ -101,6 +104,7 @@ export function DesktopWorkspaceContent({
         its theme and avoid a white repaint when returning to a query tab. */}
     {activeWorkspace && mounts.shouldMountDatabase && <div className={activeTab.kind === "database" && !variableManagerOpen ? "h-full" : "hidden"}>
       <DatabaseModule
+        registerLeaveGuard={navigation.guards.database}
         onCreateRedisFlow={openRedisFlow}
         active={activeTab.kind === "database" && !variableManagerOpen}
         onShellSidebarChange={onDatabaseSidebarChange}
@@ -115,6 +119,7 @@ export function DesktopWorkspaceContent({
       key={activeWorkspace.id}
       onClose={closeVariableManager}
       onDirtyChange={setVariableManagerDirty}
+      onSavingChange={navigation.setVariableManagerSaving}
       variableDecoration={VariableDecoration ? (variable) => <VariableDecoration {...extensionContext} variable={variable} /> : undefined}
       workspaceId={activeWorkspace.id}
     />}

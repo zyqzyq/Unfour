@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import type { ReactNode } from "react";
 import type {
   WorkspaceEnvironment,
@@ -6,7 +7,7 @@ import type {
   WorkspaceVariable,
 } from "@unfour/command-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@unfour/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceEnvironmentsPage } from "./WorkspaceEnvironmentsPage";
@@ -136,6 +137,52 @@ afterEach(() => {
 });
 
 describe("WorkspaceEnvironmentsPage", () => {
+  it.each(["create", "update", "replace"] as const)("reports a pending %s write independently of selection and editing", async (operation) => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    createMock.mockImplementationOnce(async () => { await pending; return environment({ id: "new", name: "Edited" }); });
+    updateMock.mockImplementationOnce(async () => { await pending; return environment({ name: "Edited" }); });
+    replaceMock.mockImplementationOnce(async () => { await pending; return [workspaceVariable({ key: "edited" })]; });
+    const onSavingChange = vi.fn();
+    render(<WorkspaceEnvironmentsPage workspaceId="ws-1" onClose={vi.fn()} onSavingChange={onSavingChange} />, {
+      wrapper: createWrapper(),
+    });
+    const local = await screen.findByRole("button", { name: "Local" });
+    if (operation === "replace") {
+      fireEvent.click(screen.getByRole("button", { name: "Add variable" }));
+      fireEvent.change(screen.getByPlaceholderText("Key"), { target: { value: "edited" } });
+    } else {
+      fireEvent.click(operation === "create" ? screen.getByRole("button", { name: "New variable environment" }) : local);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Edited" } });
+    }
+    expect(onSavingChange).not.toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByRole("button", { name: "Close workspace variables" })).toBeDisabled();
+    expect({ create: createMock, update: updateMock, replace: replaceMock }[operation]).toHaveBeenCalledOnce();
+    await act(async () => finish());
+    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByRole("button", { name: "Close workspace variables" })).toBeEnabled();
+  });
+
+  it("keeps a failed write reviewable after releasing the save lock", async () => {
+    updateMock.mockRejectedValueOnce(new Error("Write failed"));
+    const onDirtyChange = vi.fn();
+    const onSavingChange = vi.fn();
+    const onClose = vi.fn();
+    render(<WorkspaceEnvironmentsPage initialEnvironmentId="env-1" workspaceId="ws-1" onClose={onClose}
+      onSavingChange={onSavingChange} onDirtyChange={onDirtyChange} />, { wrapper: createWrapper() });
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Write failed");
+    expect(onSavingChange).toHaveBeenLastCalledWith(false);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited");
+    fireEvent.click(screen.getByRole("button", { name: "Close workspace variables" }));
+    expect(screen.getByText("Discard unsaved variable environment changes?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("passes the original environment snapshot from the editor through its hook", async () => {
     const original = environment({ variables: [environmentVariable()] });
     listEnvironmentsMock.mockResolvedValue([original]);

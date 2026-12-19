@@ -223,7 +223,44 @@ describe("API request tab state", () => {
     expect(second.tabs[0].lastRequest?.url).toBe("https://history.test");
   });
 
+  it("protects only outstanding snapshot edits and preserves the baseline when reopened", () => {
+    const history = historyDetail("h");
+    const opened = openHistoryRequest(emptyApiTabsState("ws-1"), history);
+    const reviewed = updateTabDraft(opened, "history:h", { historyReviewConfirmed: true });
+    expect(requestTabNeedsCloseConfirmation(opened.tabs[0])).toBe(false);
+    expect(requestTabNeedsCloseConfirmation(reviewed.tabs[0])).toBe(false);
+    expect(requestTabNeedsCloseConfirmation(startTabSave(reviewed, "history:h").tabs[0])).toBe(true);
+    const edited = updateTabDraft(reviewed, "history:h", { url: "https://changed.test" });
+    const reopened = openHistoryRequest(edited, history);
+    expect(getTabSaveState(reopened.tabs[0])).toBe("dirty");
+    expect(requestTabNeedsCloseConfirmation(reopened.tabs[0])).toBe(true);
+    expect(reopened.tabs[0].draft.historyReviewConfirmed).toBe(false);
+    const reverted = updateTabDraft(reopened, "history:h", { url: history.url });
+    expect(requestTabNeedsCloseConfirmation(reverted.tabs[0])).toBe(false);
+    expect(reverted.tabs[0].draft.historyReviewConfirmed).toBe(false);
+    expect(reverted.tabs[0].lastRequest).toEqual(opened.tabs[0].lastRequest);
+    expect(reverted.tabs[0].response).toEqual(opened.tabs[0].response);
+  });
 
+  it("binds review to the request fields while allowing naming and terminal confirmation", () => {
+    const opened = openHistoryRequest(emptyApiTabsState("ws-1"), historyDetail("h"));
+    const reviewed = updateTabDraft(opened, "history:h", { historyReviewConfirmed: true });
+    const named = updateTabDraft(reviewed, "history:h", { name: "Health", collectionId: "col", parentFolderId: "folder" });
+    expect(named.tabs[0].draft.historyReviewConfirmed).toBe(true);
+    expect(requestTabNeedsCloseConfirmation(named.tabs[0])).toBe(true);
+    expect(updateTabDraft(named, "history:h", { terminalConfirmed: true }).tabs[0].draft.historyReviewConfirmed).toBe(true);
+    for (const patch of [
+      { method: "POST" },
+      { headers: [{ enabled: false, key: "Authorization", value: "<redacted>" }], historyReviewConfirmed: true },
+      { query: [{ enabled: true, key: "page", value: "1" }] },
+      { auth: { type: "bearer" as const, token: "{{key}}" } },
+      { body: "{}" },
+      { preRequestScript: "console.log('before')" },
+      { temporaryHandle: "next" },
+    ]) {
+      expect(updateTabDraft(reviewed, "history:h", patch).tabs[0].draft.historyReviewConfirmed).toBe(false);
+    }
+  });
 
   it("keeps an unnamed history replay unnamed instead of deriving a URL title", () => {
     const opened = openHistoryRequest(

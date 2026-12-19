@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SshConnection, SshSessionSummary, SshTerminalDataPayload } from "@unfour/command-client";
 import { FeedbackProvider, I18nProvider } from "@unfour/ui";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
 import { SshConnectionsPage } from "./TerminalPage";
 import type { SshConnectionTree } from "./components/SshConnectionTree";
 import type { TerminalWorkspace } from "./components/TerminalWorkspace";
@@ -104,6 +104,35 @@ beforeEach(() => {
   mocks.fingerprint.mockResolvedValue({ fingerprint: "SHA256:trusted" });
 });
 afterEach(cleanup);
+
+it("includes active transfers from other workspaces only when closing the entire window", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const guard = () => register.mock.lastCall![0];
+  const page = mountPage({ registerLeaveGuard: register });
+  await waitFor(() => expect(workspaceProps().activeSessionId).toBe("one-session"));
+  page.update({ active: false });
+  const transfer = {
+    workspaceId: "one", sessionId: "one-session", connectionId: "one-connection", transferId: "upload",
+    direction: "upload", localPath: "/private/local", remotePath: "/private/remote",
+    transferredBytes: 0, totalBytes: 1, bytesPerSecond: 0, status: "running", error: null,
+    startedAt: "2026-11-15T01:00:00Z", finishedAt: null,
+  } as const;
+  const { upsertTransfer } = useSftpStore.getState();
+  upsertTransfer(transfer);
+  const background = { ...transfer, workspaceId: "two", sessionId: "two-session" };
+  upsertTransfer(background);
+  expect(guard()("workspace")).toEqual([]);
+  const local = [
+    { workspaceId: "one", label: "SSH Terminal (1)", running: true },
+    { workspaceId: "one", label: "SFTP · Transfers (1)", running: true },
+  ];
+  expect(guard()("delete")).toEqual(local);
+  expect(guard()("window")).toEqual([...local, { workspaceId: "two", label: "SFTP · Transfers (1)", running: true }]);
+  upsertTransfer({ ...background, status: "cancelled" });
+  upsertTransfer({ ...transfer, status: "success" });
+  act(() => page.client.setQueryData(["ssh-sessions", "one"], [session("one", { status: "disconnected" })]));
+  await waitFor(() => expect(guard()("window")).toEqual([]));
+});
 
 it("isolates terminal state across keyed workspace changes and restores the previous workspace", async () => {
   const page = mountPage();

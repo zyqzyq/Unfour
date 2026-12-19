@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import { SshConnectionsPage } from "./TerminalPage";
 import { SshTasksPage } from "./components/SshTasksPage";
 import { useSshConnections } from "./hooks/useSshConnections";
@@ -9,11 +10,13 @@ export function TerminalPage({
   active = true,
   singleWorkspace = false,
   onShellSidebarChange,
+  registerLeaveGuard,
   workspaceId,
 }: {
   active?: boolean;
   singleWorkspace?: boolean;
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;
+  registerLeaveGuard?: RegisterLeaveGuard;
   workspaceId: string;
 }) {
   const [activeMode, setActiveMode] = useState<"connections" | "tasks">("connections");
@@ -23,7 +26,7 @@ export function TerminalPage({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--u-color-surface)]">
-      <TemporaryTerminalWorkspace key={workspaceId} workspaceId={workspaceId} autoClaim={singleWorkspace} surfaceActive={active} onSelectTemporary={openConnections}>
+      <TemporaryTerminalWorkspace key={workspaceId} workspaceId={workspaceId} autoClaim={singleWorkspace} surfaceActive={active} onSelectTemporary={openConnections} registerLeaveGuard={registerLeaveGuard}>
       {(temporaryActive, showSaved) => <>
       <div
         className={
@@ -38,6 +41,7 @@ export function TerminalPage({
           onShowSaved={showSaved}
           onOpenTasks={openTasks}
           onShellSidebarChange={onShellSidebarChange}
+          registerLeaveGuard={registerLeaveGuard}
           workspaceId={workspaceId}
         />
       </div>
@@ -51,7 +55,9 @@ export function TerminalPage({
           connections={connectionsQuery.data ?? []}
           key={workspaceId}
           onOpenConnections={openConnections}
+          onReviewTask={() => { showSaved(); openTasks(); }}
           onShellSidebarChange={onShellSidebarChange}
+          registerLeaveGuard={registerLeaveGuard}
           workspaceId={workspaceId}
         />
       </div>

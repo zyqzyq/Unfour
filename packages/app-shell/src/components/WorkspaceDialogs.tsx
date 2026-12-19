@@ -132,7 +132,7 @@ export function WorkspaceDialogs({
       if (creatingWorkspace.current) return;
       creatingWorkspace.current = true;
       createWorkspaceMutation.mutate({ name, environmentType: workspaceEnvironment });
-    });
+    }, { onReview: onCreateClose });
   }
 
   function renameWorkspaceFromDialog(event: FormEvent<HTMLFormElement>) {
@@ -156,7 +156,7 @@ export function WorkspaceDialogs({
       if (deletingWorkspace.current) return;
       deletingWorkspace.current = true;
       deleteWorkspaceMutation.mutate(activeWorkspace.id);
-    });
+    }, { deleting: true, onReview: onDeleteClose });
   }
 
   const environmentOptions = [

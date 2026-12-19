@@ -14,7 +14,8 @@ export function getTabSaveState(tab: ApiRequestTab): ApiTabSaveState {
   if (!tab.baseline) {
     return "unsaved";
   }
-  return normalizeRequestDraft(tab.draft) === tab.baseline ? "saved" : "dirty";
+  if (normalizeRequestDraft(tab.draft) !== tab.baseline) return "dirty";
+  return tab.source === "history" ? "unsaved" : "saved";
 }
 
 export function requestTabTitle(

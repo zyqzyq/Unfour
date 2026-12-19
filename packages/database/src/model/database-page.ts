@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import type { DatabaseConnection, DatabaseTable, RedisFlowIntent, SavedSql } from "@unfour/command-client";
 
 export type DatabasePageProps = {
+  registerLeaveGuard?: RegisterLeaveGuard;
   active?: boolean;
   onCreateRedisFlow?: (intent: RedisFlowIntent) => void;
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;

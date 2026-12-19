@@ -169,15 +169,17 @@ export function openHistoryRequest(
     return { ...state, activeTabId: id };
   }
 
+  const draft = inputToDraft(request);
   return {
     ...state,
     activeTabId: id,
     tabs: [
       ...state.tabs,
       {
-        baseline: null,
+        // The snapshot is the comparison point for closing, never a saved template.
+        baseline: normalizeRequestDraft(draft),
         cancelling: false,
-        draft: inputToDraft(request),
+        draft,
         execution: null,
         id,
         executionId: null,
@@ -203,15 +205,21 @@ export function updateTabDraft(
   tabId: string,
   patch: Partial<RequestDraft>,
 ): ApiTabsState {
-  return updateTab(state, tabId, (tab) => ({
-    ...tab,
-    draft: reconcileDraftPatch(tab.draft, {
+  return updateTab(state, tabId, (tab) => {
+    const keys = Object.keys(patch);
+    const draft = reconcileDraftPatch(tab.draft, {
       ...patch,
       // Confirm only the exact request/target currently displayed, once.
-      terminalConfirmed: Object.keys(patch).every((key) => key === "terminalConfirmed") ? patch.terminalConfirmed : false,
-    }),
-    saveError: null,
-  }));
+      terminalConfirmed: keys.every((key) => key === "terminalConfirmed") ? patch.terminalConfirmed : false,
+    });
+    // Naming and choosing a save location do not change the reviewed request.
+    if (tab.source === "history" && keys.some((key) =>
+      !["historyReviewConfirmed", "terminalConfirmed", "name", "collectionId", "parentFolderId"].includes(key)
+    )) {
+      draft.historyReviewConfirmed = false;
+    }
+    return { ...tab, draft, saveError: null };
+  });
 }
 
 export function setActiveApiTab(

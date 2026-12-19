@@ -104,13 +104,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-type HarnessProps = { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void };
-function Harness({ workspaceId = "ws", active = true, onDirtyChange }: HarnessProps) {
+type HarnessProps = { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void; onSavingChange?: (saving: boolean) => void };
+function Harness({ workspaceId = "ws", active = true, onDirtyChange, onSavingChange }: HarnessProps) {
   const [sidebar, setSidebar] = useState<ReactNode>(null);
   return (
     <>
       {sidebar}
-      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} />
+      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} />
     </>
   );
 }

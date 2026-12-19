@@ -272,6 +272,9 @@ importers:
       '@unfour/ui':
         specifier: workspace:*
         version: link:../ui
+      '@unfour/workspace-core':
+        specifier: workspace:*
+        version: link:../workspace-core
       lucide-react:
         specifier: ^1.17.0
         version: 1.17.0(react@19.2.7)

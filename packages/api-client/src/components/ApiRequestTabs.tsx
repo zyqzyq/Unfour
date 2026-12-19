@@ -77,7 +77,7 @@ export function ApiRequestTabs({
                   {methodBadgeLabel(tab.draft.method)}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-left">{title}</span>
-                {(saveState === "dirty" || saveState === "unsaved") && (
+                {(saveState === "dirty" || (saveState === "unsaved" && tab.source !== "history")) && (
                   <span
                     aria-label={t("api.tabs." + saveState)}
                     className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--u-color-primary)]"
@@ -93,6 +93,7 @@ export function ApiRequestTabs({
               </button>
               <button
                 aria-label={t("api.tabs.close", { title })}
+                disabled={tab.saving}
                 className="u-document-tab-close grid h-5 w-5 shrink-0 place-items-center rounded-[var(--u-radius-sm)] text-[var(--u-color-text-soft)] hover:bg-[var(--u-color-surface-hover)]"
                 onClick={() => onClose(tab)}
                 type="button"
@@ -105,7 +106,7 @@ export function ApiRequestTabs({
             <ContextMenu key={tab.id}>
               <ContextMenuTrigger asChild>{tabNode}</ContextMenuTrigger>
               <ContextMenuContent>
-                <ContextMenuItem onSelect={() => onClose(tab)}>
+                <ContextMenuItem disabled={tab.saving} onSelect={() => onClose(tab)}>
                   {t("api.tabs.closeTab")}
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={onCloseAll}>

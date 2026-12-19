@@ -14,6 +14,7 @@ import { LayoutControls } from "./components/LayoutControls";
 import { ModuleActivityBar } from "./components/ModuleActivityBar";
 import { ModuleSidebar } from "./components/ModuleSidebar";
 import { useDesktopNavigation } from "./components/useDesktopNavigation";
+import { useWindowClose } from "./components/useWindowClose";
 import { useDesktopWorkspace } from "./components/useDesktopWorkspace";
 import { useExternalSshNavigation } from "./components/useExternalSshNavigation";
 import { useFeatureModulePreload } from "./components/useFeatureModulePreload";
@@ -59,9 +60,11 @@ function DesktopWorkbench({ extensions }: DesktopAppProps) {
   }, [workspaceId]);
   const handlePreloadFeature = useFeatureModulePreload(activeTab.kind, { queryClient, workspaceId: activeWorkspace?.id });
   const navigation = useDesktopNavigation({
+    workspaces: workspaceQuery.data?.workspaces,
     activeWorkspace, activeEnvironmentId: activeEnvironment?.id ?? null,
     tabs, setActiveTab: mounts.setActiveTab, preloadFeature: handlePreloadFeature,
   });
+  useWindowClose(navigation.requestWindowClose);
   const { variableManagerOpen, handleActivateWorkspace, handleManageVariables, handleSelectModule } = navigation;
   useExternalSshNavigation(layoutWorkspaceId === activeWorkspace?.id ? activeWorkspace?.id : undefined, handleSelectModule);
   const extensionContext: DesktopAppExtensionContext = useMemo(
@@ -159,6 +162,7 @@ function DesktopWorkbench({ extensions }: DesktopAppProps) {
       />}
     />
     <DesktopOverlays
+      workspaces={workspaceQuery.data?.workspaces ?? []}
       onOpenSettings={openSettings}
       extensions={extensions}
       extensionContext={extensionContext}

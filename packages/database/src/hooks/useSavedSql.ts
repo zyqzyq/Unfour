@@ -30,8 +30,11 @@ export function useSavedSql(
   });
 
   const saveMutation = useMutation({
+    mutationKey: queryKey,
     mutationFn: (input: SavedSqlInput) => saveSavedSql(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    // The write has committed. A sidebar refresh must not hold the editor's
+    // save dialog or block a window close.
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey }); },
   });
 
   const deleteMutation = useMutation({

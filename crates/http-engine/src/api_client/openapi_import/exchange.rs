@@ -16,6 +16,7 @@ pub(super) fn decode(content: &str) -> AppResult<(NormalizedCollection, Collecti
         .map_err(|_| import_validation("collection import must be valid JSON or YAML"))?;
     let mut warnings = Vec::new();
     let mut variables = Vec::new();
+    let mut targets = Vec::new();
     let (mut parsed, format) = if value["format"] == "unfour.collection" && value["version"] == 1 {
         if value.as_object().is_some_and(|root| {
             root.keys()
@@ -38,13 +39,19 @@ pub(super) fn decode(content: &str) -> AppResult<(NormalizedCollection, Collecti
         if value.get("x-unfour-environments").is_some() {
             warnings.push("environmentsSeparate".into());
         }
-        (parse_import(content)?, "openapi")
+        let (parsed, resolved) = parse_import(&value)?;
+        targets = resolved;
+        (parsed, "openapi")
     } else {
         return Err(import_validation(
             "unsupported collection format or version",
         ));
     };
     validate(&mut parsed, &mut warnings)?;
+    for (target, request) in targets.iter_mut().zip(&parsed.requests) {
+        target.review_scripts =
+            request.pre_request_script.is_some() || request.post_response_script.is_some();
+    }
     warnings.sort();
     warnings.dedup();
     let preview = CollectionImportPreview {
@@ -64,6 +71,7 @@ pub(super) fn decode(content: &str) -> AppResult<(NormalizedCollection, Collecti
             .sum(),
         variables,
         warnings,
+        targets,
     };
     Ok((parsed, preview))
 }

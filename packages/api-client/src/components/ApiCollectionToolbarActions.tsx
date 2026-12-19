@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Plus, Upload } from "lucide-react";
-import { importApiCollection, previewApiCollectionImport } from "@unfour/command-client";
+import { importApiCollection, previewApiCollectionImport, type OpenApiImportTarget } from "@unfour/command-client";
 import {
   useFeedback,
   useFeedbackErrorHandler,
@@ -73,6 +73,7 @@ export function ApiCollectionToolbarActions({
             {pending?.preview.conflict && <p>{t("exchange.collectionTargetName", { name: pending.preview.targetName })}</p>}
             <p>{t("exchange.counts", { folders: pending?.preview.folderCount ?? 0, requests: pending?.preview.requestCount ?? 0, scripts: pending?.preview.scriptCount ?? 0 })}</p>
             <p>{t("exchange.variables")}: {pending?.preview.variables.join(", ") || t("exchange.none")}</p>
+            {!!pending?.preview.targets?.length && <ImportTargets targets={pending.preview.targets} />}
             <ul className="max-h-48 overflow-auto text-[12px] text-[var(--u-color-text-muted)]">
               {pending?.preview.warnings.map((warning) => <li key={warning}>{t(`exchange.warnings.${warning}`)}</li>)}
             </ul>
@@ -92,5 +93,40 @@ export function ApiCollectionToolbarActions({
         <Plus size={14} />
       </IconButton>
     </div>
+  );
+}
+
+function ImportTargets({ targets }: { targets: OpenApiImportTarget[] }) {
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(100);
+  return (
+    <section className="my-3 space-y-1">
+      <h3 className="font-medium">{t("exchange.targets.title")}</h3>
+      <ul className="max-h-52 divide-y divide-[var(--u-color-border)] overflow-auto rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] text-[12px]">
+        {targets.slice(0, visible).map((target, index) => (
+          <li key={index} className="space-y-0.5 px-2.5 py-2 [overflow-wrap:anywhere]">
+            <p className="font-mono">{target.method} {target.path}</p>
+            <p>
+              <span className="text-[var(--u-color-text-muted)]">{t(`exchange.targets.source.${target.source}`)} · </span>
+              {target.origin ?? <span className="text-[var(--u-color-warning-text)]">{t("exchange.targets.unresolved")}</span>}
+            </p>
+            <div className="text-[var(--u-color-warning-text)] empty:hidden">
+              {target.source === "original" && target.serverCount > 0 && <p>{t("exchange.targets.override")}</p>}
+              {target.source !== "original" && target.serverCount > 1 && <p>{t("exchange.targets.multiple", { count: target.serverCount })}</p>}
+              {target.pathParameters.length > 0 && <p>{t("exchange.targets.parameters", { names: target.pathParameters.join(", ") })}</p>}
+              {target.reviewScripts && <p>{t("exchange.targets.scripts")}</p>}
+              {target.reviewAuth && <p>{t("exchange.targets.auth")}</p>}
+            </div>
+          </li>
+        ))}
+        {visible < targets.length && (
+          <li className="p-1">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setVisible(visible + 100)}>
+              {t("exchange.targets.more")}
+            </Button>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }

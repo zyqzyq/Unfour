@@ -6,10 +6,12 @@ use unfour_core::domain::{
     CommandContext, DomainCommandResult, DomainEntityType, MutationOperation,
 };
 use unfour_core::models::{
-    ApiCollectionImportResult, ApiRequestSettings, KeyValue, MAX_API_TIMEOUT_MS,
+    ApiCollectionImportResult, ApiRequestSettings, KeyValue, OpenApiImportTarget,
+    MAX_API_TIMEOUT_MS,
 };
 
 mod exchange;
+mod target;
 mod value_parser;
 use value_parser::{parse_auth_json, parse_parameters, parse_request_body};
 
@@ -274,10 +276,7 @@ impl ApiClientService {
     }
 }
 
-fn parse_import(content: &str) -> AppResult<NormalizedCollection> {
-    let document = serde_json::from_str::<Value>(content)
-        .or_else(|_| serde_yaml_ng::from_str::<Value>(content))
-        .map_err(|_| import_validation("collection import must be valid JSON or YAML"))?;
+fn parse_import(document: &Value) -> AppResult<(NormalizedCollection, Vec<OpenApiImportTarget>)> {
     let root = document
         .as_object()
         .ok_or_else(|| import_validation("collection import must be an OpenAPI object"))?;
@@ -295,18 +294,23 @@ fn parse_import(content: &str) -> AppResult<NormalizedCollection> {
         .iter()
         .map(|folder| folder.source_id.as_str())
         .collect::<HashSet<_>>();
-    let requests = parse_requests(root, &folder_ids, &tag_folder_ids)?;
+    let Operations {
+        requests, targets, ..
+    } = parse_requests(root, &folder_ids, &tag_folder_ids)?;
     if folders.len() + requests.len() > MAX_IMPORT_ITEMS {
         return Err(import_validation(
             "collection import contains too many items",
         ));
     }
-    Ok(NormalizedCollection {
-        name,
-        description,
-        folders,
-        requests,
-    })
+    Ok((
+        NormalizedCollection {
+            name,
+            description,
+            folders,
+            requests,
+        },
+        targets,
+    ))
 }
 
 fn parse_folders(
@@ -429,14 +433,20 @@ fn add_operation_tags(
     Ok(())
 }
 
+#[derive(Default)]
+struct Operations {
+    seen_request_ids: HashSet<String>,
+    requests: Vec<NormalizedRequest>,
+    targets: Vec<OpenApiImportTarget>,
+}
+
 fn parse_requests(
     root: &Map<String, Value>,
     folder_ids: &HashSet<&str>,
     tag_folder_ids: &HashMap<String, String>,
-) -> AppResult<Vec<NormalizedRequest>> {
+) -> AppResult<Operations> {
     let paths = object_field(root, "paths")?;
-    let mut requests = Vec::new();
-    let mut seen_request_ids = HashSet::new();
+    let mut operations = Operations::default();
     for (path, path_item) in paths {
         let path_item = path_item
             .as_object()
@@ -462,8 +472,7 @@ fn parse_requests(
                 method,
                 folder_ids,
                 tag_folder_ids,
-                &mut seen_request_ids,
-                &mut requests,
+                &mut operations,
             )?;
             if let Some(conflicts) = operation
                 .get("x-unfour-conflicting-operations")
@@ -478,14 +487,13 @@ fn parse_requests(
                         method,
                         folder_ids,
                         tag_folder_ids,
-                        &mut seen_request_ids,
-                        &mut requests,
+                        &mut operations,
                     )?;
                 }
             }
         }
     }
-    Ok(requests)
+    Ok(operations)
 }
 
 fn push_operation(
@@ -496,14 +504,13 @@ fn push_operation(
     method: &str,
     folder_ids: &HashSet<&str>,
     tag_folder_ids: &HashMap<String, String>,
-    seen_request_ids: &mut HashSet<String>,
-    requests: &mut Vec<NormalizedRequest>,
+    operations: &mut Operations,
 ) -> AppResult<()> {
     let operation = operation
         .as_object()
         .ok_or_else(|| import_validation("collection import contains an invalid operation"))?;
     if non_empty_string(operation.get("x-unfour-request-id"))
-        .is_some_and(|request_id| !seen_request_ids.insert(request_id.to_string()))
+        .is_some_and(|request_id| !operations.seen_request_ids.insert(request_id.to_string()))
     {
         return Err(import_validation(
             "collection import contains duplicate request ids",
@@ -515,7 +522,7 @@ fn push_operation(
             .map(str::to_string)
             .unwrap_or_else(|| format!("{} {path}", method.to_ascii_uppercase())),
     );
-    let url = resolve_operation_url(root, operation, path);
+    let (url, target) = target::resolve(root, path_item, operation, method, path)?;
     let parent_source_id = non_empty_string(operation.get("x-unfour-folder-id"))
         .map(str::to_string)
         .or_else(|| {
@@ -559,7 +566,8 @@ fn push_operation(
         post_response_script.as_deref(),
         script_schema_version,
     )?;
-    requests.push(NormalizedRequest {
+    operations.targets.push(target);
+    operations.requests.push(NormalizedRequest {
         parent_source_id,
         name,
         method: method.to_ascii_uppercase(),
@@ -573,7 +581,7 @@ fn push_operation(
         pre_request_script,
         post_response_script,
         script_schema_version,
-        sort_order: requests.len() as i64,
+        sort_order: operations.requests.len() as i64,
     });
     Ok(())
 }
@@ -617,38 +625,6 @@ fn parse_script_schema_version(operation: &Map<String, Value>) -> AppResult<i64>
         Some(value) => value.as_i64().ok_or_else(|| {
             import_validation("collection import x-unfour-script-schema-version must be an integer")
         }),
-    }
-}
-
-fn resolve_operation_url(
-    root: &Map<String, Value>,
-    operation: &Map<String, Value>,
-    path: &str,
-) -> String {
-    if let Some(url) = non_empty_string(operation.get("x-unfour-original-url")) {
-        return url.to_string();
-    }
-    let server_url = operation
-        .get("servers")
-        .and_then(Value::as_array)
-        .and_then(|servers| servers.first())
-        .and_then(Value::as_object)
-        .and_then(|server| non_empty_string(server.get("url")))
-        .or_else(|| {
-            root.get("servers")
-                .and_then(Value::as_array)
-                .and_then(|servers| servers.first())
-                .and_then(Value::as_object)
-                .and_then(|server| non_empty_string(server.get("url")))
-        });
-    match server_url {
-        Some(server_url) if path == "/" => format!("{}/", server_url.trim_end_matches('/')),
-        Some(server_url) => format!(
-            "{}/{}",
-            server_url.trim_end_matches('/'),
-            path.trim_start_matches('/')
-        ),
-        None => path.to_string(),
     }
 }
 
@@ -727,6 +703,10 @@ fn import_validation(message: impl Into<String>) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_import(content: &str) -> AppResult<NormalizedCollection> {
+        exchange::decode(content).map(|(collection, _)| collection)
+    }
 
     #[test]
     fn parses_standard_openapi_without_unfour_markers() {

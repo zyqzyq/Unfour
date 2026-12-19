@@ -146,7 +146,10 @@ export function removeTaskTabs(
 
 export function isTaskTabDirty(tab: SshTaskEditorTab): boolean {
   if (!tab.draft) return false;
-  if (!tab.baseline) return true;
+  if (!tab.baseline) {
+    const { name, description, defaultConnectionId, steps } = tab.draft;
+    return Boolean(name || description || defaultConnectionId || steps.length);
+  }
   return taskDraftContent(tab.draft) !== taskDraftContent(tab.baseline);
 }
 

@@ -6,6 +6,7 @@ mod multipart;
 mod openapi_auth_history;
 mod openapi_history;
 mod openapi_safety;
+mod openapi_targets;
 mod requests;
 mod ssh_proxy;
 pub(super) mod support;

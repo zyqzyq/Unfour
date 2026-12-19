@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import {
   type SshTask,
   type SshTaskSaveInput,
 } from "@unfour/command-client";
+import type { RegisterLeaveGuard, WorkspaceLeaveItem } from "@unfour/workspace-core";
 import {
   Button,
   ConfirmDialog,
@@ -57,13 +59,17 @@ export function SshTasksPage({
   active = true,
   connections,
   onOpenConnections,
+  onReviewTask,
   onShellSidebarChange,
+  registerLeaveGuard,
   workspaceId,
 }: {
   active?: boolean;
   connections: SshConnection[];
   onOpenConnections: () => void;
+  onReviewTask?: () => void;
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;
+  registerLeaveGuard?: RegisterLeaveGuard;
   workspaceId: string;
 }) {
   const { t } = useI18n();
@@ -88,6 +94,7 @@ export function SshTasksPage({
     changeRunEnvironment,
     clearMutation,
     eventsByRun,
+    getRunningTaskCount,
     historyLogByRun,
     historyLogLoading,
     openHistoryRun,
@@ -265,6 +272,31 @@ export function SshTasksPage({
     setEditorState((current) => openSavedTaskTab(current, taskId));
   }, [closeRunDialog]);
 
+  const selectTab = useCallback((tabId: string) => {
+    navigationVersionRef.current += 1;
+    closeRunDialog();
+    setEditorState((current) => current.tabs.some((tab) => tab.id === tabId)
+      ? { ...current, activeTabId: tabId } : current);
+  }, [closeRunDialog]);
+
+  const savingTabId = saveMutation.isPending ? saveMutation.variables?.tabId : undefined;
+  // Hidden task tabs are still mounted, but switching workspaces tears down the whole editor.
+  useLayoutEffect(() => registerLeaveGuard?.((reason) => {
+    const items: WorkspaceLeaveItem[] = [];
+    for (const tab of editorState.tabs) {
+      const busy = savingTabId === tab.id;
+      if (!busy && !isTaskTabDirty(tab)) continue;
+      const title = tab.draft?.name.trim() || tab.baseline?.name || t("ssh.tasks.editor.untitled");
+      items.push({
+        workspaceId, id: tab.id, label: `SSH · ${title}`, busy,
+        review: () => { onReviewTask?.(); selectTab(tab.id); },
+      });
+    }
+    const running = reason === "window" ? getRunningTaskCount() : 0;
+    if (running) items.push({ workspaceId, label: `SSH · ${t("ssh.tasks.list.title")} (${running})`, running: true });
+    return items;
+  }), [editorState.tabs, getRunningTaskCount, onReviewTask, registerLeaveGuard, savingTabId, selectTab, t, workspaceId]);
+
   const saveActiveDraft = useCallback(async () => {
     if (!activeTab?.draft || externalChange) return null;
     if (!activeTab.draft.name.trim()) {
@@ -370,6 +402,7 @@ export function SshTasksPage({
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
       if (!draft || !activeTab || saveMutation.isPending) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       if (event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (!draft.name.trim() || saveMutation.isPending || externalChange) return;
@@ -534,11 +567,7 @@ export function SshTasksPage({
             ) : undefined
           }
           onClose={requestCloseTab}
-          onSelect={(tabId) => {
-            navigationVersionRef.current += 1;
-            closeRunDialog();
-            setEditorState((current) => ({ ...current, activeTabId: tabId }));
-          }}
+          onSelect={selectTab}
           tabs={taskTabs}
         />
         {externalChange && <div role="alert" className="px-3 py-2 text-[12px] text-[var(--u-color-text-muted)]">

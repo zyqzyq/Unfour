@@ -13,6 +13,11 @@ import { loadApiClientModule } from "./components/featureModuleLoaders";
 const { invoke } = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: { workspaceId?: string; layout?: WorkspaceLayout }) => Promise<unknown>>(),
 }));
+const native = vi.hoisted(() => ({
+  onCloseRequested: vi.fn<(listen: (event: { preventDefault: () => void }) => void) => Promise<() => void>>(),
+  destroy: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => native }));
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...await original<typeof import("@tauri-apps/api/core")>(), invoke,
 }));
@@ -81,6 +86,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   window.__TAURI_INTERNALS__ = {};
+  native.onCloseRequested.mockResolvedValue(vi.fn());
   let activeWorkspaceId = alpha;
   layouts.set(alpha, persistedLayout(alpha, alphaRequest.id));
   layouts.set(beta, persistedLayout(beta, betaRequest.id));
@@ -303,6 +309,26 @@ it("keeps the active scratch tab and saved-request edits across module and works
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: /Alpha request/ }));
   expect(requestUrl()).toHaveValue("https://alpha-draft.test");
+});
+
+it("reviews an inactive workspace's edited request after restoring its layout without sending it", async () => {
+  boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  fireEvent.change(requestUrl(), { target: { value: "https://private.test/unsaved" } });
+  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+  await switchWorkspace("Alpha", "Beta");
+  await screen.findByDisplayValue(betaRequest.url);
+  const preventDefault = vi.fn();
+  act(() => native.onCloseRequested.mock.calls.slice(-1)[0][0]({ preventDefault }));
+  expect(preventDefault).toHaveBeenCalledOnce();
+  const dialog = await screen.findByRole("dialog", { name: "Unsaved work" });
+  expect(dialog).toHaveTextContent("Alpha");
+  expect(dialog).not.toHaveTextContent("private.test");
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+  await screen.findByDisplayValue("https://private.test/unsaved");
+  expect(useWorkspaceStore.getState().layoutWorkspaceId).toBe(alpha);
+  expect(native.destroy).not.toHaveBeenCalled();
 });
 
 it.each(["deleted", "other workspace"])("clears the selection after a successful read confirms it is %s", async (reason) => {

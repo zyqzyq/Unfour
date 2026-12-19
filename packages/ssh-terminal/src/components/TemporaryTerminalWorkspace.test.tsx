@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, createTranslator } from "@unfour/ui";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import { TemporaryTerminalWorkspace } from "./TemporaryTerminalWorkspace";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), claim: vi.fn(), start: vi.fn(), cancel: vi.fn(), close: vi.fn(), output: vi.fn(), trust: vi.fn() }));
@@ -24,6 +25,24 @@ describe("temporary terminal lifecycle", () => {
     api.claim.mockResolvedValue({ ...pending, workspaceId: "workspace-a", status: "claimed" });
     api.start.mockResolvedValue(undefined); api.cancel.mockResolvedValue(undefined); api.close.mockResolvedValue(undefined); api.trust.mockResolvedValue(undefined);
   });
+  it("warns whenever leaving would destroy a connected temporary session, without exposing its endpoint", async () => {
+    const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+    const connected = { ...pending, workspaceId: "workspace-a", status: "connected" };
+    api.list.mockResolvedValue([{ ...pending, handle: "waiting" }, connected, { ...connected, handle: "ended", status: "disconnected" }]);
+    const mounted = render(<I18nProvider initialLocale="en">
+      <TemporaryTerminalWorkspace surfaceActive={false} workspaceId="workspace-a" registerLeaveGuard={register}>saved</TemporaryTerminalWorkspace>
+    </I18nProvider>);
+    const guard = () => register.mock.lastCall![0];
+    await waitFor(() => expect(guard()("window")).toEqual([
+      { workspaceId: "workspace-a", label: "Bastion temporary terminal (1)", running: true },
+    ]));
+    expect(guard()("workspace")).toEqual(guard()("window"));
+    expect(guard()("delete")).toEqual(guard()("window"));
+    expect(api.close).not.toHaveBeenCalled();
+    mounted.unmount();
+    await waitFor(() => expect(api.close).toHaveBeenCalledExactlyOnceWith("workspace-a"));
+  });
+
   it.each(["terminalTaskBusy", "terminalRecoveryRequired"])("disables manual terminal input for %s", async (field) => {
     api.list.mockResolvedValue([{ ...pending, workspaceId: "workspace-a", status: "connected", [field]: true }]);
     render(view());

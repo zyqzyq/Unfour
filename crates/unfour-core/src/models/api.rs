@@ -369,6 +369,32 @@ pub struct CollectionImportPreview {
     pub script_count: usize,
     pub variables: Vec<String>,
     pub warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<OpenApiImportTarget>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenApiTargetSource {
+    Original,
+    Operation,
+    Path,
+    Root,
+    None,
+}
+
+/// Preview only. Do not copy credentials, URL query strings or server variables here.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenApiImportTarget {
+    pub method: String,
+    pub path: String,
+    pub source: OpenApiTargetSource,
+    pub origin: Option<String>,
+    pub server_count: usize,
+    pub path_parameters: Vec<String>,
+    pub review_scripts: bool,
+    pub review_auth: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

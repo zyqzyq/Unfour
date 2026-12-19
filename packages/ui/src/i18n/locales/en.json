@@ -328,10 +328,29 @@
     "exported": "Exported",
     "conflict": "An environment with this name exists. A copy will be created.",
     "counts": "{folders} folders · {requests} requests · {scripts} scripts",
+    "targets": {
+      "title": "Request targets",
+      "source": {
+        "original": "Unfour original URL",
+        "operation": "Operation server",
+        "path": "Path server",
+        "root": "Document server",
+        "none": "No server"
+      },
+      "unresolved": "Check the server URL or variables before sending.",
+      "invalid": "Enter a complete HTTP or HTTPS URL with a host. Check any variables in the URL.",
+      "override": "The original URL takes precedence over the OpenAPI server. Verify the destination.",
+      "multiple": "Using the first of {count} servers. Verify the destination.",
+      "parameters": "Fill in {names} in the URL before sending. Examples are not applied.",
+      "scripts": "Review this request’s scripts. A pre-request script can change the destination.",
+      "auth": "Check the authentication method and credentials after import.",
+      "replace": "Replace the unresolved URL parameters before sending. Use %7B and %7D for literal braces.",
+      "more": "Show more requests"
+    },
     "collection": {
       "unfour": "Unfour Collection",
       "postman": "Postman Collection 2.1",
-      "openapi": "OpenAPI 3.1"
+      "openapi": "OpenAPI 3.x"
     },
     "environment": {
       "unfour": "Unfour Environment",
@@ -354,6 +373,22 @@
     }
   },
   "app": {
+    "leave": {
+      "title": "Unsaved work",
+      "active": "Active sessions or tasks",
+      "description": "Leaving will discard these changes. Review each item to save it in its editor.",
+      "interrupt": "Leaving may interrupt sessions, tasks or transfers. Remote operations may continue.",
+      "leaveWorkspace": "Leave workspace",
+      "running": "Active",
+      "variables": "Workspace variables",
+      "review": "Review",
+      "discard": "Discard and continue",
+      "disconnect": "Close window",
+      "discardAndClose": "Discard and close",
+      "busy": "A save is in progress. Cancel and try again after it finishes.",
+      "reviewFirst": "Resolve unsaved edits in the current editor or workspace before switching.",
+      "closeFailed": "The window could not process the close request."
+    },
     "commandPalette": {
       "openFlow": "Open Flow",
       "openMcp": "MCP settings",
@@ -970,6 +1005,7 @@
       "closeRight": "Close Tabs to the Right",
       "dirty": "Unsaved changes",
       "openRequests": "Open API requests",
+      "leaveRequest": "API request · Tab {number}",
       "unsaved": "Unsaved request"
     },
     "history": {
@@ -977,7 +1013,7 @@
       "saveAsRequest": "Create Request from Snapshot",
       "snapshotNotice": "This is a sanitized snapshot, not the original template. Auth, scripts and variable references cannot be restored. To rerun a template, open its saved request and check the current environment. Creating a request here uses only the edited snapshot.",
       "reviewRequired": "Review Auth, scripts, variables and the current environment, then confirm this snapshot as a new request before sending or saving.",
-      "reviewConfirmed": "I have checked Auth, scripts and variables for this new request.",
+      "reviewConfirmed": "I’ve checked Auth, scripts, variables and the current environment before saving or sending.",
       "redactedBlocked": "Replace or remove all <redacted> values before sending or saving. Hidden credentials cannot be replayed.",
       "authMissing": "Authentication is incomplete. Provide the required credentials or explicitly select No Auth.",
       "sendNew": "Send New Request",
@@ -1151,6 +1187,10 @@
     }
   },
   "database": {
+    "leaveTable": "Table changes · tab {number}",
+    "leaveQuery": "SQL query · Tab {number}",
+    "leaveRunning": "SQL execution",
+    "leaveSaving": "Database changes",
     "start": {
       "title": "Add your first database connection",
       "description": "Connect a SQL database to explore tables, or connect Redis to inspect keys and expiration times.",

@@ -56,8 +56,9 @@ it.each(["create", "delete"])("routes %s through the leave gate before issuing a
     </WorkspaceLeaveContext.Provider>
   </QueryClientProvider></I18nProvider>);
   if (action === "create") fireEvent.change(screen.getByRole("textbox"), { target: { value: "Isolated workspace" } });
-  fireEvent.click(screen.getByRole("button", { name: action === "create" ? "Create" : "Delete", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: action === "create" ? "Create" : "Delete" }));
   expect(leave).toHaveBeenCalledOnce();
+  expect(Boolean(leave.mock.calls[0][1].deleting)).toBe(action === "delete");
   expect(command).not.toHaveBeenCalled();
   await act(async () => leave.mock.calls[0][0]());
   expect(command).toHaveBeenCalledOnce();
