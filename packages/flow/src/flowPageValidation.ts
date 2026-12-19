@@ -6,9 +6,9 @@ import { environmentInputErrors, inputDefaults, inputDefinitionErrors, inputErro
 import type { FlowEditor } from "./useFlowEditor";
 import type { FlowWorkspaceData } from "./useFlowWorkspaceData";
 
-type ValidationEditor = Pick<FlowEditor, "invalid" | "environmentId" | "inputs" | "secretInputNames">;
+type ValidationEditor = Pick<FlowEditor, "invalidNodes" | "invalidRunInputs" | "environmentId" | "inputs" | "secretInputNames">;
 
-function editorValidation(draft: FlowDefinition, invalid: FlowEditor["invalid"], data: FlowWorkspaceData) {
+function editorValidation(draft: FlowDefinition, invalidNodes: FlowEditor["invalidNodes"], data: FlowWorkspaceData) {
   const schemaProblems = inputDefinitionErrors(draft.inputs);
   const referenceProblems = unsafeReferences(draft.steps);
   const upstream = guaranteedUpstream(draft.steps);
@@ -16,7 +16,7 @@ function editorValidation(draft: FlowDefinition, invalid: FlowEditor["invalid"],
   const resourceProblems = data.resourcesQuery.data ? resourceErrors(draft, data.resources) : [];
   const invalidEditor = boundsProblems.length > 0 || referenceProblems.length > 0
     || resourceProblems.some((problem) => ["flow.sqlRequired", "flow.sqlSingleStatement", "flow.sshMissingInputs", "flow.inputTypeError", "flow.redisKeyRequired", "flow.redisInvalidArguments"].includes(problem.key))
-    || schemaProblems.length > 0 || Object.entries(invalid).some(([key, value]) => !key.startsWith("run:") && value);
+    || schemaProblems.length > 0 || invalidNodes.size > 0;
   return { schemaProblems, referenceProblems, upstream, boundsProblems, resourceProblems, invalidEditor };
 }
 
@@ -61,7 +61,7 @@ function environmentValidation(draft: FlowDefinition, environmentId: string, dat
 }
 
 export function getFlowPageValidation(draft: FlowDefinition, editor: ValidationEditor, data: FlowWorkspaceData) {
-  const editing = editorValidation(draft, editor.invalid, data);
+  const editing = editorValidation(draft, editor.invalidNodes, data);
   const environment = environmentValidation(draft, editor.environmentId, data);
   const resolvedInputs = { ...inputDefaults(draft.inputs), ...editor.inputs };
   const inputProblems = inputErrors(draft.inputs, resolvedInputs);
@@ -69,7 +69,7 @@ export function getFlowPageValidation(draft: FlowDefinition, editor: ValidationE
   const manualSecretErrors = manualSecrets.filter((name) => !Object.prototype.hasOwnProperty.call(resolvedInputs, name));
   const definitionBlocked = editing.invalidEditor || editing.resourceProblems.length > 0 || !data.resourcesQuery.isSuccess;
   const invalidRun = definitionBlocked || environment.invalidEnvironment || manualSecretErrors.length > 0
-    || inputProblems.length > 0 || Object.values(editor.invalid).some(Boolean);
+    || inputProblems.length > 0 || editor.invalidRunInputs;
   return { ...editing, ...environment, resolvedInputs, inputProblems, manualSecrets, manualSecretErrors, definitionBlocked, invalidRun };
 }
 

@@ -37,12 +37,13 @@ impl FlowService {
             let Ok(mut summary) = run_summary(&row) else {
                 continue;
             };
-            let Ok(run) = decode_run(
-                row.try_get("run_json")?,
-                workspace,
-                &summary.flow_id,
-                &summary.id,
+            let (Ok(json), Ok(updated_at)) = (
+                row.try_get::<&str, _>("run_json"),
+                row.try_get::<&str, _>("updated_at"),
             ) else {
+                continue;
+            };
+            let Ok(run) = decode_run(json, workspace, &summary.flow_id, &summary.id) else {
                 continue;
             };
             if run.status != summary.status {
@@ -50,9 +51,7 @@ impl FlowService {
             }
             // A preview must not rewrite history. Opening the run performs
             // normal lease recovery and records the actual recovery time.
-            if summary.status == FlowRunStatus::Running
-                && row.try_get::<&str, _>("updated_at")? < cutoff.as_str()
-            {
+            if summary.status == FlowRunStatus::Running && updated_at < cutoff.as_str() {
                 summary.status = FlowRunStatus::Interrupted;
             }
             runs.push(project(summary, &run));

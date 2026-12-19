@@ -82,11 +82,13 @@ test("create and delete workspace commands also require the dirty Flow leave dec
   const create = page.getByRole("dialog", { name: "New workspace", exact: true });
   await create.getByRole("textbox").fill("Created test workspace");
   await create.getByRole("button", { name: "Create", exact: true }).click();
-  const leave = page.getByRole("dialog", { name: "Leave workspace?" });
+  const leave = page.getByRole("dialog", { name: "Unsaved work", exact: true });
+  const dirtyFlow = leave.getByRole("listitem").filter({ hasText: "Flow" });
+  await expect(dirtyFlow).toContainText("Test A");
   await leave.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(create.getByRole("textbox")).toHaveValue("Created test workspace");
   await create.getByRole("button", { name: "Create", exact: true }).click();
-  await leave.getByRole("button", { name: "Discard and leave" }).click();
+  await leave.getByRole("button", { name: "Discard and continue", exact: true }).click();
   await expect(page.getByRole("button", { name: /Created test workspace/ })).toBeVisible();
   await expect(create).toHaveCount(0);
   await nav.getByRole("button", { name: "API Client", exact: true }).click();
@@ -96,10 +98,11 @@ test("create and delete workspace commands also require the dirty Flow leave dec
   await page.getByRole("menuitem", { name: "Delete current", exact: true }).click();
   const remove = page.getByRole("dialog", { name: "Delete workspace", exact: true });
   await remove.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dirtyFlow).toContainText("Created test workspace");
   await leave.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(remove).toBeVisible();
   await remove.getByRole("button", { name: "Delete", exact: true }).click();
-  await leave.getByRole("button", { name: "Discard and leave" }).click();
+  await leave.getByRole("button", { name: "Delete workspace", exact: true }).click();
   await expect(page.getByRole("button", { name: /Created test workspace/ })).toHaveCount(0);
 });
 
@@ -137,6 +140,8 @@ for (const existing of [false, true]) test(`${existing ? "existing" : "new"} Flo
   await nav.getByRole("button", { name: "Flow", exact: true }).click();
   await page.getByRole("button", { name: existing ? "Saved fixture" : "New Flow", exact: true }).click();
   if (!existing) {
+    // New flows focus the first action. Input definitions belong to Start.
+    await page.getByRole("group", { name: "Start", exact: true }).click();
     await page.getByRole("button", { name: "Add input", exact: true }).click();
     await page.getByLabel("Input name", { exact: true }).fill("payload");
     await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("json");

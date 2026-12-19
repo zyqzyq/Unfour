@@ -1,4 +1,5 @@
 use crate::{
+    definitions::decode_definition,
     expression::{invalid, redact},
     FlowService,
 };
@@ -30,8 +31,19 @@ impl FlowService {
     }
     pub async fn list_summaries(&self, workspace: &str) -> AppResult<Vec<FlowSummary>> {
         self.require_workspace(workspace).await?;
-        // Project metadata without deserializing steps or inputs.
-        let rows = sqlx::query("SELECT id, workspace_id, revision, json_extract(definition_json, '$.name') AS name FROM flow_definitions WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC")
+        // Metadata-only records may omit the embedded identity. Never project
+        // a name from a document that explicitly belongs to another row.
+        let rows = sqlx::query(
+            r#"SELECT id, workspace_id, revision, json_extract(definition_json, '$.name') AS name
+               FROM flow_definitions
+               WHERE workspace_id = ? AND deleted_at IS NULL
+                 AND CASE WHEN json_valid(definition_json) THEN
+                     (json_type(definition_json, '$.id') IS NULL OR json_extract(definition_json, '$.id') = id)
+                     AND (json_type(definition_json, '$.workspaceId') IS NULL OR json_extract(definition_json, '$.workspaceId') = workspace_id)
+                     AND (json_type(definition_json, '$.revision') IS NULL OR json_extract(definition_json, '$.revision') = revision)
+                 END
+               ORDER BY updated_at DESC"#,
+        )
             .bind(workspace).fetch_all(self.db.pool()).await?;
         rows.iter()
             .map(|row| {
@@ -47,22 +59,22 @@ impl FlowService {
 
     pub async fn list(&self, workspace: &str) -> AppResult<Vec<FlowDefinition>> {
         self.require_workspace(workspace).await?;
-        let rows: Vec<String> = sqlx::query_scalar("SELECT definition_json FROM flow_definitions WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC").bind(workspace).fetch_all(self.db.pool()).await?;
+        let rows = sqlx::query("SELECT id, revision, definition_json FROM flow_definitions WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC").bind(workspace).fetch_all(self.db.pool()).await?;
         rows.iter()
-            .map(|row| Ok(serde_json::from_str(row)?))
+            .map(|row| decode_definition(row, workspace))
             .collect()
     }
     pub async fn get(&self, workspace: &str, id: &str) -> AppResult<FlowDefinition> {
         self.require_workspace(workspace).await?;
-        let row: String = sqlx::query_scalar(
-            "SELECT definition_json FROM flow_definitions WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL",
+        let row = sqlx::query(
+            "SELECT id, revision, definition_json FROM flow_definitions WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL",
         )
         .bind(workspace)
         .bind(id)
         .fetch_optional(self.db.pool())
         .await?
         .ok_or_else(|| AppError::NotFound("flow".into()))?;
-        Ok(serde_json::from_str(&row)?)
+        decode_definition(&row, workspace)
     }
     pub async fn list_runs(&self, workspace: &str, flow: &str) -> AppResult<Vec<FlowRunSummary>> {
         Ok(self.list_runs_page(workspace, flow, 100, None).await?.runs)
@@ -131,7 +143,21 @@ impl FlowService {
         // A per-run heartbeat is safe across desktop and future satellite processes.
         let cutoff = stale_cutoff();
         let finished_at = chrono::Utc::now().to_rfc3339();
-        sqlx::query("UPDATE flow_runs SET finished_at = ?, status = 'interrupted', run_json = json_set(run_json, '$.status', 'interrupted', '$.error', 'FLOW_INTERRUPTED', '$.finishedAt', ?) WHERE workspace_id = ? AND status = 'running' AND updated_at < ?").bind(&finished_at).bind(&finished_at).bind(workspace).bind(cutoff).execute(self.db.pool()).await?;
+        // An expired lease must still close even if its snapshot is damaged.
+        // Preserve unreadable bytes and recover other runs in the same update.
+        sqlx::query(
+            r#"UPDATE flow_runs
+               SET finished_at = ?1, status = 'interrupted',
+                   run_json = CASE WHEN typeof(run_json) = 'text' AND json_valid(run_json)
+                       THEN json_set(run_json, '$.status', 'interrupted', '$.error', 'FLOW_INTERRUPTED', '$.finishedAt', ?1)
+                       ELSE run_json END
+               WHERE workspace_id = ?2 AND status = 'running' AND updated_at < ?3"#,
+        )
+        .bind(&finished_at)
+        .bind(workspace)
+        .bind(cutoff)
+        .execute(self.db.pool())
+        .await?;
         Ok(())
     }
     pub(crate) async fn insert_run(&self, run: &FlowRun) -> AppResult<()> {

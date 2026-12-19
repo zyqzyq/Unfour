@@ -31,7 +31,7 @@ function data(workspace: WorkspaceVariable[], environments: WorkspaceEnvironment
   return { flows: query([flow]), resources, resourcesQuery: query(resources), workspaceVariables: query(workspace), environments: query(environments) };
 }
 function validate(draft: FlowDefinition, source: FlowWorkspaceData, environmentId = "selected") {
-  return getFlowPageValidation(draft, { invalid: {}, environmentId, inputs: {}, secretInputNames: "" }, source);
+  return getFlowPageValidation(draft, { invalidNodes: new Map(), invalidRunInputs: false, environmentId, inputs: {}, secretInputNames: "" }, source);
 }
 
 it("keeps selected SSH overrides, exact API keys and suggestions from all environments", () => {

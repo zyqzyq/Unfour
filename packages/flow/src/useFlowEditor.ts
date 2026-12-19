@@ -31,12 +31,14 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const [removingNode, setRemovingNode] = useState<string | null>(null);
   const [contextRevision, setContextRevision] = useState(0);
   const [inputs, setInputs] = useState<Record<string, unknown>>({});
-  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
-  // A rejected editor value lives outside the parsed draft. Runtime inputs are
-  // independent of the definition and must not dirty it.
+  // Rejected edits live outside the parsed draft. Steps may be named "run"
+  // or "schema", so keep definition errors by canvas node, separate from runs.
+  const [invalidNodes, setInvalidNodes] = useState(new Map<string, string[]>());
+  // A null key denotes the entire run JSON object. Any string is a legal input name.
+  const [invalidInputs, setInvalidInputs] = useState(new Set<string | null>());
   const changed = useMemo(() => draft && (!savedDefinition ||
     JSON.stringify(draft) !== JSON.stringify(savedDefinition)), [draft, savedDefinition]);
-  const dirty = Boolean(changed || (draft && Object.entries(invalid).some(([key, value]) => !key.startsWith("run:") && value)));
+  const dirty = Boolean(changed || (draft && invalidNodes.size));
   const [secretInputNames, setSecretInputNames] = useState("");
   const [runEnvironment, setRunEnvironment] = useState({ id: "", pending: false });
   const [runDialog, setRunDialog] = useState(false);
@@ -70,7 +72,8 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     setInputs({});
     setSecretInputNames("");
     setRunEnvironment({ id: "", pending: false });
-    setInvalid({});
+    setInvalidNodes(new Map());
+    setInvalidInputs(new Set());
     setRunDialog(false);
     setConfirm(null);
     setError("");
@@ -167,19 +170,25 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     if (reset.size) {
       setInputs((values) => Object.fromEntries(Object.entries(values).filter(([name]) => !reset.has(name))));
       setSecretInputNames((names) => names.split(",").filter((name) => !reset.has(name.trim())).join(","));
-      setInvalid((state) => Object.fromEntries(Object.entries(state).filter(([key]) =>
-        !key.startsWith("run:") || !reset.has(key.slice(4)))));
+      setInvalidInputs((state) => new Set([...state].filter((key) => key === null || !reset.has(key))));
     }
     update({ ...draft, inputs: definitions });
   }
   function schemaValidity(key: string, valid: boolean) {
-    setInvalid((state) => ({ ...state, [`schema:${key}`]: !valid }));
+    stepValidity(START, key, valid);
   }
   function stepValidity(stepId: string, field: string, valid: boolean) {
-    setInvalid((state) => ({
-      ...Object.fromEntries(Object.entries(state).filter(([key]) => !valid || !key.startsWith(`${stepId}:${field}:`))),
-      [`${stepId}:${field}`]: !valid,
-    }));
+    setInvalidNodes((state) => {
+      const fields = state.get(stepId) ?? [];
+      const errors = valid
+        ? fields.filter((key) => key !== field && !key.startsWith(field + ":"))
+        : fields.includes(field) ? fields : [...fields, field];
+      if (fields.length === errors.length) return state;
+      const next = new Map(state);
+      if (errors.length) next.set(stepId, errors);
+      else next.delete(stepId);
+      return next;
+    });
   }
   function changeStep(value: FlowStep) {
     if (draft) update({ ...draft, steps: draft.steps.map((step) => step.id === value.id ? value : step) });
@@ -189,7 +198,11 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     if (impact?.references.length) { setRemovingNode(null); return; }
     if (!draft || !removingNode || draft.steps.length <= 1) return;
     update(removeCanvasStep(draft, removingNode));
-    setInvalid((state) => Object.fromEntries(Object.entries(state).filter(([key]) => !key.startsWith(removingNode + ":"))));
+    setInvalidNodes((state) => {
+      const next = new Map(state);
+      next.delete(removingNode);
+      return next;
+    });
     setSelectedNode(START);
     setRemovingNode(null);
   }
@@ -200,21 +213,27 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     const selection = { id: available?.find((environment) => environment.isActive)?.id ?? "", pending: !available };
     setRunEnvironment(selection);
     if (selection.pending) void environments.refetch({ cancelRefetch: false });
-    setInvalid((state) => Object.fromEntries(Object.entries(state).filter(([key]) => !key.startsWith("run:"))));
+    setInvalidInputs(new Set());
     setRunDialog(true);
   }
   function setEnvironmentId(id: string) {
     setRunEnvironment({ id, pending: false });
   }
-  function runValidity(key: string, valid: boolean) {
-    setInvalid((state) => ({ ...state, [`run:${key}`]: !valid }));
+  function runValidity(key: string | null, valid: boolean) {
+    setInvalidInputs((state) => {
+      const next = new Set(state);
+      if (valid) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   }
   function restoreEditorSelection() {
     if (draft && selectedNode !== END && !draft.steps.some((step) => step.id === selectedNode)) setSelectedNode(START);
   }
   return {
     draft, savedDefinition, dirty, selectedNode, setSelectedNode, removingNode, setRemovingNode, contextRevision,
-    inputs, setInputs, invalid, secretInputNames, setSecretInputNames, environmentId: runEnvironment.id, environmentPending: runEnvironment.pending, setEnvironmentId,
+    inputs, setInputs, invalidNodes, invalidRunInputs: invalidInputs.size > 0,
+    secretInputNames, setSecretInputNames, environmentId: runEnvironment.id, environmentPending: runEnvironment.pending, setEnvironmentId,
     runDialog, setRunDialog, revisionConflict: revisionConflict || externallyChanged, error, busy, saving, confirm, setConfirm, pendingSelection, setPendingSelection,
     resetSelection, update, perform, save, deleteDefinition, reloadLatest, discardSelection,
     changeInputDefinitions, schemaValidity, stepValidity, changeStep, impact, removeStep, openRun, runValidity, restoreEditorSelection,

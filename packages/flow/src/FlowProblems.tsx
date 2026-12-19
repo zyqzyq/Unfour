@@ -12,7 +12,7 @@ export function FlowProblems({ draft, editor, execution, validation, resourcesQu
   onOpenApi?: () => void;
 }) {
   const { t } = useI18n();
-  const { busy, error, revisionConflict, invalid } = editor;
+  const { busy, error, revisionConflict, invalidNodes } = editor;
   const { viewingRun, editStep } = execution;
   const { referenceProblems, boundsProblems, resourceProblems, invalidEditor, schemaProblems } = validation;
   const runBlockedReason = execution.blockedReason(validation);
@@ -46,8 +46,8 @@ export function FlowProblems({ draft, editor, execution, validation, resourcesQu
       </div>)}
       {invalidEditor && !viewingRun && <div role="alert" className="px-2 py-1 text-xs text-[var(--u-color-danger)]">
         {t("flow.invalidEditors")}
-        {(schemaProblems.length > 0 || Object.entries(invalid).some(([key, value]) => value && key.startsWith("schema:"))) && <Button size="sm" variant="ghost" onClick={() => editStep(START)}>{t("flow.canvas.start")}</Button>}
-        {draft.steps.filter((step) => !referenceProblems.some((problem) => problem.stepId === step.id) && !resourceProblems.some((problem) => problem.stepId === step.id) && !boundsProblems.some((problem) => problem.stepId === step.id) && Object.entries(invalid).some(([key, value]) => value && key.startsWith(step.id + ":"))).map((step) => <Button key={step.id} size="sm" variant="ghost" onClick={() => editStep(step.id)}>{step.name}</Button>)}
+        {(schemaProblems.length > 0 || invalidNodes.has(START)) && <Button size="sm" variant="ghost" onClick={() => editStep(START)}>{t("flow.canvas.start")}</Button>}
+        {draft.steps.filter((step) => invalidNodes.has(step.id) && !referenceProblems.some((problem) => problem.stepId === step.id) && !resourceProblems.some((problem) => problem.stepId === step.id) && !boundsProblems.some((problem) => problem.stepId === step.id)).map((step) => <Button key={step.id} size="sm" variant="ghost" onClick={() => editStep(step.id)}>{step.name}</Button>)}
       </div>}
       </div>
     </>

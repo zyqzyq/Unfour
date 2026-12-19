@@ -47,7 +47,7 @@ export function FlowRunDialog({ workspaceId, draft, editor, execution, data, val
           key={`json:${contextRevision}`}
           label={t("flow.runInputs")}
           value={resolvedInputs}
-          onValidity={(valid) => editor.runValidity("json", valid)}
+          onValidity={(valid) => editor.runValidity(null, valid)}
           onChange={(value) => {
             if (value && typeof value === "object" && !Array.isArray(value))
               setInputs(value as Record<string, unknown>);

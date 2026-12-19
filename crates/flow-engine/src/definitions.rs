@@ -1,5 +1,5 @@
 use crate::{expression::invalid, validation, FlowService};
-use sqlx::SqliteConnection;
+use sqlx::{sqlite::SqliteRow, Row, SqliteConnection};
 use unfour_core::domain::{
     CommandContext, DomainCommandResult, DomainEntityKey, DomainEntityType, DomainMutation,
     MutationOperation,
@@ -46,6 +46,19 @@ pub(crate) fn validate(definition: &FlowDefinition) -> AppResult<()> {
         return Err(invalid("FLOW_INLINE_SECRET_NOT_ALLOWED"));
     }
     Ok(())
+}
+
+/// Legacy definitions still need to open for repair. Verify their storage
+/// identity here without imposing today's authoring rules on old content.
+pub(crate) fn decode_definition(row: &SqliteRow, workspace: &str) -> AppResult<FlowDefinition> {
+    let definition: FlowDefinition = serde_json::from_str(row.try_get("definition_json")?)?;
+    if definition.workspace_id != workspace
+        || definition.id != row.try_get::<&str, _>("id")?
+        || definition.revision != row.try_get::<i64, _>("revision")?
+    {
+        return Err(invalid("FLOW_INVALID_DEFINITION"));
+    }
+    Ok(definition)
 }
 
 impl FlowService {
@@ -171,11 +184,11 @@ impl FlowService {
         workspace: &str,
     ) -> AppResult<Vec<FlowDefinition>> {
         require_workspace_on(connection, workspace).await?;
-        let rows: Vec<String> = sqlx::query_scalar(
-            "SELECT definition_json FROM flow_definitions WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id",
+        let rows = sqlx::query(
+            "SELECT id, revision, definition_json FROM flow_definitions WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id",
         ).bind(workspace).fetch_all(connection).await?;
         rows.iter()
-            .map(|row| Ok(serde_json::from_str(row)?))
+            .map(|row| decode_definition(row, workspace))
             .collect()
     }
 

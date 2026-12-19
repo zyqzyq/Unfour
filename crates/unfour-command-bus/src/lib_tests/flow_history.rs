@@ -1,6 +1,89 @@
 use super::*;
 
 #[tokio::test]
+async fn flow_definition_reads_require_the_selected_owner_id_and_revision() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let service = FlowService::new(bus.db.clone());
+    let flow = service
+        .save(definition(
+            &workspace,
+            json!([{"id":"wait","name":"wait","kind":"wait","durationMs":1,"timeoutMs":1000}]),
+        ))
+        .await
+        .unwrap();
+    for (key, value) in [
+        ("id", json!("foreign")),
+        ("workspaceId", json!("foreign-workspace")),
+        ("revision", json!(flow.revision + 1)),
+    ] {
+        let mut payload = serde_json::to_value(&flow).unwrap();
+        payload[key] = value;
+        payload["name"] = json!("private-name");
+        sqlx::query("UPDATE flow_definitions SET definition_json = ? WHERE id = ?")
+            .bind(payload.to_string())
+            .bind(&flow.id)
+            .execute(bus.db.pool())
+            .await
+            .unwrap();
+        assert!(bus
+            .get_flow(workspace.clone(), flow.id.clone())
+            .await
+            .is_err());
+        assert!(bus.list_flows(workspace.clone()).await.is_err());
+        assert!(bus
+            .list_flow_summaries(workspace.clone())
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(service
+            .export_definitions_on(&mut *bus.db.pool().acquire().await.unwrap(), &workspace)
+            .await
+            .is_err());
+        assert!(bus.run_flow(request(&workspace, &flow.id)).await.is_err());
+        assert!(service
+            .list_runs(&workspace, &flow.id)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+}
+
+#[tokio::test]
+async fn flow_history_bad_snapshots_do_not_block_recent_or_stale_recovery() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let service = FlowService::new(bus.db.clone());
+    for id in ["good", "bad-json", "bad-blob"] {
+        let flow = service
+            .save(definition(
+                &workspace,
+                json!([{"id":"wait","name":"wait","kind":"wait","durationMs":1,"timeoutMs":1000}]),
+            ))
+            .await
+            .unwrap();
+        let payload = json!({
+            "id": id, "workspaceId": workspace, "flowId": flow.id, "definition": flow,
+            "context": request(&workspace, &flow.id), "status":"running",
+            "resources":{}, "startedAt":"2000", "steps":[]
+        });
+        sqlx::query("INSERT INTO flow_runs (id, workspace_id, flow_id, status, run_json, started_at, updated_at)
+            VALUES (?1, ?2, ?3, 'running', CASE ?1 WHEN 'bad-json' THEN '{' WHEN 'bad-blob' THEN x'FF' ELSE ?4 END, '2000', '2000')")
+            .bind(id).bind(&workspace).bind(&flow.id).bind(payload.to_string())
+            .execute(bus.db.pool()).await.unwrap();
+    }
+    let recent = service.recent_runs(&workspace).await.unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].summary.id, "good");
+    assert_eq!(recent[0].summary.status, FlowRunStatus::Interrupted);
+    let run = service.get_run(&workspace, "good").await.unwrap();
+    assert_eq!(run.status, FlowRunStatus::Interrupted);
+    assert_eq!(run.error.as_deref(), Some("FLOW_INTERRUPTED"));
+    assert!(service.get_run(&workspace, "bad-json").await.is_err());
+    assert!(service.get_run(&workspace, "bad-blob").await.is_err());
+}
+
+#[tokio::test]
 async fn flow_history_recent_distinct_live_flows_project_only_recorded_decisions() {
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
