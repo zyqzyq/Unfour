@@ -10,11 +10,13 @@ import {
   type WorkspaceVariableInput,
 } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
+import { variableWriteKey } from "../environment-utils";
 
 export function useWorkspaceEnvironments(workspaceId: string) {
   const queryClient = useQueryClient();
   const handleError = useFeedbackErrorHandler();
   const queryKey = ["workspace-environments", workspaceId] as const;
+  const mutationKey = variableWriteKey(workspaceId);
   const query = useQuery({
     enabled: Boolean(workspaceId),
     queryKey,
@@ -33,12 +35,14 @@ export function useWorkspaceEnvironments(workspaceId: string) {
     });
   };
   const createMut = useMutation({
+    mutationKey,
     mutationFn: (name: string) => createWorkspaceEnvironment(workspaceId, name),
     // Use mutation results only — do not invalidate here. create→update save
     // can race a stale list refetch and wipe variables just written by update.
     onSuccess: mergeEnvironment,
   });
   const updateMut = useMutation({
+    mutationKey,
     mutationFn: (input: {
       id: string;
       name: string;
@@ -56,6 +60,7 @@ export function useWorkspaceEnvironments(workspaceId: string) {
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });
   const deleteMut = useMutation({
+    mutationKey,
     mutationFn: (environmentId: string) =>
       deleteWorkspaceEnvironment(workspaceId, environmentId),
     onSuccess: (saved) => queryClient.setQueryData(queryKey, saved),

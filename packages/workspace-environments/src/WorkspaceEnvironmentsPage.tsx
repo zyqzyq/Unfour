@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useIsMutating } from "@tanstack/react-query";
 import { Circle, MoreHorizontal, Plus, Settings2, X } from "lucide-react";
 import type {
   WorkspaceEnvironment,
@@ -20,7 +21,7 @@ import {
   WorkspaceEnvironmentEditor,
   type EnvironmentEditorMode,
 } from "./WorkspaceEnvironmentEditor";
-import { nextEnvironmentName } from "./environment-utils";
+import { nextEnvironmentName, variableWriteKey } from "./environment-utils";
 import { useWorkspaceEnvironments } from "./hooks/useWorkspaceEnvironments";
 import { useWorkspaceVariables } from "./hooks/useWorkspaceVariables";
 import { EnvironmentExchange } from "./EnvironmentExchange";
@@ -80,7 +81,9 @@ export function WorkspaceEnvironmentsPage({
     return () => onDirtyChange?.(false);
   }, [onDirtyChange]);
 
-  const saving = createMut.isPending || updateMut.isPending || replaceMut.isPending;
+  // Duplicate and Save share mutation observers. Each observer only follows
+  // its latest call, so count all pending writes owned by this workspace.
+  const saving = useIsMutating({ mutationKey: variableWriteKey(workspaceId) }) > 0;
   useLayoutEffect(() => { onSavingChange?.(saving); }, [onSavingChange, saving]);
   useLayoutEffect(() => () => onSavingChange?.(false), [onSavingChange]);
 
@@ -136,7 +139,7 @@ export function WorkspaceEnvironmentsPage({
       <div className="flex min-h-0 flex-1">
         <EnvironmentList
           onExport={setExportTarget}
-          creating={createMut.isPending || updateMut.isPending}
+          saving={saving}
           deleting={deleteMut.isPending}
           environments={environments}
           isLoading={isLoading}
@@ -156,6 +159,7 @@ export function WorkspaceEnvironmentsPage({
             await updateMut.mutateAsync({
               id: created.id,
               name,
+              expected: created,
               variables: environment.variables.map((variable) => ({
                 id: null,
                 key: variable.key,
@@ -206,7 +210,7 @@ export function WorkspaceEnvironmentsPage({
 
 function EnvironmentList({
   onExport,
-  creating,
+  saving,
   deleting,
   environments,
   isLoading,
@@ -218,7 +222,7 @@ function EnvironmentList({
   selection,
 }: {
   onExport: (environment: WorkspaceEnvironment) => void;
-  creating: boolean;
+  saving: boolean;
   deleting: boolean;
   environments: WorkspaceEnvironment[];
   isLoading: boolean;
@@ -258,7 +262,7 @@ function EnvironmentList({
           {t("variables.environmentsGroup")}
         </span>
         <IconButton
-          disabled={creating}
+          disabled={saving}
           label={t("variables.newEnvironment")}
           onClick={onCreate}
           size="compact"
@@ -279,6 +283,7 @@ function EnvironmentList({
           <div className="space-y-1">
             {environments.map((environment) => (
               <EnvironmentRow
+                saving={saving}
                 onExport={() => onExport(environment)}
                 environment={environment}
                 key={environment.id}
@@ -321,6 +326,7 @@ function EnvironmentList({
 }
 
 function EnvironmentRow({
+  saving,
   onExport,
   environment,
   onDelete,
@@ -328,6 +334,7 @@ function EnvironmentRow({
   onSelect,
   selected,
 }: {
+  saving: boolean;
   onExport: () => void;
   environment: WorkspaceEnvironment;
   onDelete: () => void;
@@ -375,10 +382,10 @@ function EnvironmentRow({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={onExport}>{t("exchange.export")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onDuplicate}>
+          <DropdownMenuItem disabled={saving && selected} onSelect={onDuplicate}>
             {t("variables.duplicate")}
           </DropdownMenuItem>
-          <DropdownMenuItem className="text-[var(--u-color-danger)]" onSelect={onDelete}>
+          <DropdownMenuItem disabled={saving} className="text-[var(--u-color-danger)]" onSelect={onDelete}>
             {t("variables.deleteEnvironment")}
           </DropdownMenuItem>
         </DropdownMenuContent>

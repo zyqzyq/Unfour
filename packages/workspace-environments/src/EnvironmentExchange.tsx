@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { variableWriteKey } from "./environment-utils";
 import { exportEnvironment, importEnvironment, previewEnvironmentImport, type WorkspaceEnvironment } from "@unfour/command-client";
 import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Select, useFeedback, useFeedbackErrorHandler, useI18n } from "@unfour/ui";
 
@@ -17,7 +18,7 @@ export function EnvironmentExchange({ workspaceId, exportTarget, onCloseExport, 
   const [format, setFormat] = useState<"unfour" | "postman">("unfour");
   const preview = useMutation({ mutationFn: () => previewEnvironmentImport(workspaceId), onSuccess: setPending,
     onError: (error) => handleError(error, { key: "exchange.failed" }), });
-  const importer = useMutation({ mutationFn: () => importEnvironment(workspaceId, pending?.content ?? ""), onSuccess: (environment) => {
+  const importer = useMutation({ mutationKey: variableWriteKey(workspaceId), mutationFn: () => importEnvironment(workspaceId, pending?.content ?? ""), onSuccess: (environment) => {
     void queryClient.invalidateQueries({queryKey:["workspace-environments", workspaceId]});
     setPending(null); onImported(environment.id); feedback.success(t("exchange.imported", {name:environment.name}));
   }, onError: (error) => handleError(error, {key:"exchange.failed"}) });

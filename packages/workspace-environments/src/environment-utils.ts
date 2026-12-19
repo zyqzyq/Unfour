@@ -1,5 +1,9 @@
 import type { WorkspaceEnvironment } from "@unfour/command-client";
 
+export function variableWriteKey(workspaceId: string) {
+  return ["workspace-variable-write", workspaceId] as const;
+}
+
 export function findDuplicateEnvironmentName(
   environments: Array<Pick<WorkspaceEnvironment, "id" | "name">>,
   name: string,

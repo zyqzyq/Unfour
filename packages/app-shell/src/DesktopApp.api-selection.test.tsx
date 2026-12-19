@@ -7,8 +7,9 @@ import { I18nProvider } from "@unfour/ui";
 import { useWorkspaceStore } from "@unfour/workspace-core";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { resetApiRequestTabStore, useApiRequestTabStore } from "../../api-client/src/model/api-request-tab-state";
+import { resetDatabaseTabStore } from "../../database/src/model/database-tab-state";
 import { DesktopApp } from "./DesktopApp";
-import { loadApiClientModule } from "./components/featureModuleLoaders";
+import { loadApiClientModule, loadDatabaseModule } from "./components/featureModuleLoaders";
 
 const { invoke } = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: { workspaceId?: string; layout?: WorkspaceLayout }) => Promise<unknown>>(),
@@ -21,8 +22,10 @@ vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => native }));
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...await original<typeof import("@tauri-apps/api/core")>(), invoke,
 }));
-vi.mock("@monaco-editor/react", () => ({ default: () => null }));
-vi.mock("@unfour/database", () => ({ DatabasePage: () => null }));
+vi.mock("@monaco-editor/react", () => ({
+  default: ({ defaultLanguage, value, onChange }: { defaultLanguage: string; value: string; onChange: (value: string) => void }) =>
+    defaultLanguage === "sql" ? <textarea aria-label="SQL" value={value} onChange={(e) => onChange(e.target.value)} /> : null,
+}));
 vi.mock("./components/useExternalSshNavigation", () => ({ useExternalSshNavigation: () => undefined }));
 vi.mock("./components/useFeatureModulePreload", () => ({ useFeatureModulePreload: () => async () => undefined }));
 vi.mock("./components/WindowControls", () => ({ WindowControls: () => null }));
@@ -78,15 +81,17 @@ function nextSavedSelection(workspaceId: string, requestId: string | null) {
 function resetProcessStores() {
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
   resetApiRequestTabStore();
+  resetDatabaseTabStore();
 }
 
-beforeAll(async () => { await loadApiClientModule(); });
+beforeAll(async () => { await Promise.all([loadApiClientModule(), loadDatabaseModule()]); });
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   window.__TAURI_INTERNALS__ = {};
   native.onCloseRequested.mockResolvedValue(vi.fn());
+  native.destroy.mockResolvedValue(undefined);
   let activeWorkspaceId = alpha;
   layouts.set(alpha, persistedLayout(alpha, alphaRequest.id));
   layouts.set(beta, persistedLayout(beta, betaRequest.id));
@@ -97,6 +102,8 @@ beforeEach(() => {
     switch (command) {
       case "workspace_set_active": activeWorkspaceId = workspaceId; return { activeWorkspaceId, workspaces };
       case "workspace_list": return { activeWorkspaceId, workspaces };
+      case "database_connections_list": return workspaceId === alpha
+        ? [{ workspaceId, id: "alpha-db", name: "Local DB", driver: "sqlite", revision: 1 }] : [];
       case "workspace_layout_get": return readLayout(workspaceId);
       case "workspace_layout_update": {
         const layout = structuredClone(args!.layout!);
@@ -343,6 +350,25 @@ it("keeps the active scratch tab and saved-request edits across module and works
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
   fireEvent.click(screen.getByRole("tab", { name: /Alpha request/ }));
   expect(requestUrl()).toHaveValue("https://alpha-draft.test");
+});
+
+it("keeps the close guard of an automatically restored Database when the next layout opens API", async () => {
+  layouts.set(alpha, { ...persistedLayout(alpha, null), activeTabId: "database-main" });
+  boot();
+  const sql = "select 'private-draft'";
+  fireEvent.change(await screen.findByLabelText("SQL"), { target: { value: sql } });
+  await switchWorkspace("Alpha", "Beta");
+  await screen.findByDisplayValue(betaRequest.url);
+  act(() => native.onCloseRequested.mock.lastCall![0]({ preventDefault: vi.fn() }));
+  expect(native.destroy).not.toHaveBeenCalled();
+  const dialog = await screen.findByRole("dialog", { name: "Unsaved work" });
+  expect(dialog).toHaveTextContent("Alpha");
+  expect(dialog).toHaveTextContent("SQL query");
+  expect(dialog).not.toHaveTextContent("private-draft");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+  await screen.findByDisplayValue(sql);
+  expect(useWorkspaceStore.getState().layoutWorkspaceId).toBe(alpha);
+  expect(native.destroy).not.toHaveBeenCalled();
 });
 
 it("reviews an inactive workspace's edited request after restoring its layout without sending it", async () => {

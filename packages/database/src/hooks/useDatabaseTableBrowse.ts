@@ -41,8 +41,6 @@ export function useDatabaseTableBrowse({
   workspaceId: string;
 }) {
   const filterDebounceRef = useRef<number | null>(null);
-  const browsingRef = useRef<TableBrowseRequest | null>(null);
-  const cancelledBrowseRequestsRef = useRef(new WeakSet<TableBrowseRequest>());
 
   const browseMutation = useTableData({
     onBrowseStart: (request) => {
@@ -53,9 +51,6 @@ export function useDatabaseTableBrowse({
       });
     },
     onError: (error, request) => {
-      if (cancelledBrowseRequestsRef.current.has(request)) {
-        return;
-      }
       const description = describeDatabaseError(error);
       databaseTabs.updateTableTab(request.tabId, { error, loading: false });
       if (["connection", "network", "permission"].includes(description.category)) {
@@ -66,8 +61,7 @@ export function useDatabaseTableBrowse({
       }
     },
     onSuccess: (browse, request) => {
-      if (cancelledBrowseRequestsRef.current.has(request) ||
-          request.routeVersion !== databaseRouteVersion(workspaceId, request.connectionId)) {
+      if (request.routeVersion !== databaseRouteVersion(workspaceId, request.connectionId)) {
         return;
       }
       databaseTabs.updateTableTab(request.tabId, {
@@ -143,7 +137,6 @@ export function useDatabaseTableBrowse({
       orderDescending: effectiveQuery.orderDescending,
       filter: effectiveQuery.filter || null,
     };
-    browsingRef.current = request;
     browseMutation.mutate(request);
   }
 
@@ -225,8 +218,6 @@ export function useDatabaseTableBrowse({
     applyTableSort,
     browseMutation,
     browseTablePage,
-    browsingRef,
-    cancelledBrowseRequestsRef,
     previewSelectedTable,
     rowMutation,
   };

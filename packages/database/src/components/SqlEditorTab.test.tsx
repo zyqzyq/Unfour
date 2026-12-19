@@ -147,9 +147,11 @@ function renderEditor(props: Partial<Parameters<typeof SqlEditorTab>[0]> = {}) {
   const view = render(
     <SqlEditorTab
       active
+      queryTabId="query-1"
       catalogOptions={[]}
       connections={[connection]}
       executePending={false}
+      running={false}
       onChangeQueryContext={vi.fn()}
       onClearSql={vi.fn()}
       onOpenSavedSql={onOpenSavedSql}
@@ -261,11 +263,20 @@ describe("SQL editor run actions", () => {
   });
 
   it("replaces both run buttons with Stop while execution is in progress", () => {
-    const { onRun, onStop } = renderEditor({ executePending: true });
+    const { onRun, onStop } = renderEditor({ executePending: true, running: true });
     expect(screen.queryByRole("button", { name: "Run All" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run Selected" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Stop SQL execution" }));
     expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it("does not offer to stop or start a script when a different tab owns the running job", () => {
+    const { onRun } = renderEditor({ executePending: true, running: false });
+    expect(screen.queryByRole("button", { name: "Stop SQL execution" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run All" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeEnabled();
+    act(() => editorState.commands.forEach(({ handler }) => handler()));
     expect(onRun).not.toHaveBeenCalled();
   });
 

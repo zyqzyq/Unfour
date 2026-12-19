@@ -5,6 +5,7 @@ import {
   type WorkspaceVariable,
   type WorkspaceVariableInput,
 } from "@unfour/command-client";
+import { variableWriteKey } from "../environment-utils";
 
 export function useWorkspaceVariables(workspaceId: string) {
   const queryClient = useQueryClient();
@@ -16,6 +17,7 @@ export function useWorkspaceVariables(workspaceId: string) {
     queryFn: () => listWorkspaceVariables(workspaceId),
   });
   const replaceMut = useMutation({
+    mutationKey: variableWriteKey(workspaceId),
     mutationFn: ({ variables, expected }: { variables: WorkspaceVariableInput[]; expected: WorkspaceVariable[] }) =>
       replaceWorkspaceVariables(workspaceId, variables, expected),
     // Write the mutation result directly so the editor sync effect does not

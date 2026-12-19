@@ -242,8 +242,6 @@ export function useDatabaseWorkspaceController({
     applyTableSort,
     browseMutation,
     browseTablePage,
-    browsingRef,
-    cancelledBrowseRequestsRef,
     previewSelectedTable,
     rowMutation,
   } = useDatabaseTableBrowse({
@@ -297,9 +295,6 @@ export function useDatabaseWorkspaceController({
   const { clearSql, runSql, selectQueryResult, sqlRunning, stopQuery } = useDatabaseSqlRunner({
     expectedConnection: queryConnection ? databaseConnectionStamp(queryConnection) : undefined,
     activeQueryTab,
-    browseMutation,
-    browsingRef,
-    cancelledBrowseRequestsRef,
     databaseTabs,
     recordFailedHistory,
     recordSuccessfulHistory,

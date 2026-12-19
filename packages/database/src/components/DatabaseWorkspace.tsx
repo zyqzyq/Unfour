@@ -265,9 +265,11 @@ export function DatabaseWorkspace({
             <SplitPane className="min-h-0 flex-1" defaultRatio={62} minPaneSize={220} orientation="vertical" resizable>
               <SqlEditorTab
                 active={active && showQuery}
+                queryTabId={renderQuery.id}
                 catalogOptions={catalogOptions}
                 connections={connections}
                 executePending={executePending || Boolean(renderQuery.loading)}
+                running={Boolean(renderQuery.executionRunId)}
                 onChangeQueryContext={onChangeQueryContext}
                 onClearSql={onClearSql}
                 onOpenSavedSql={onOpenSavedSql}

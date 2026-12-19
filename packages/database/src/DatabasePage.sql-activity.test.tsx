@@ -4,10 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@unfour/ui";
-import { databaseConnectionStamp, executeDatabaseScript, listDatabaseConnections } from "@unfour/command-client";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { databaseConnectionStamp, executeDatabaseScript, listDatabaseConnections, saveSavedSql, type SavedSql } from "@unfour/command-client";
+import { useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
 import { DatabasePage } from "./DatabasePage";
-import { connection, table } from "./hooks/database-controller.test-fixtures";
+import { connection, deferred, table } from "./hooks/database-controller.test-fixtures";
 import { databaseConnectionsQueryKey } from "./hooks/useDatabaseConnections";
 import { useDatabaseConnectionStore } from "./model/database-connection-state";
 import { resetDatabaseTabStore, useDatabaseTabStore } from "./model/database-tab-state";
@@ -54,6 +54,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => ({
   listDatabaseConnections: vi.fn(),
   listDatabaseQueryHistory: vi.fn(async () => []),
   listSavedSql: vi.fn(async () => []),
+  saveSavedSql: vi.fn(),
   recordDatabaseQueryHistory: vi.fn(async () => undefined),
   stopDatabaseScript: vi.fn(),
 }));
@@ -80,6 +81,73 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+async function openSaveDialog() {
+  fireEvent.keyDown(await screen.findByRole("button", { name: "More actions" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Save SQL" }));
+  fireEvent.change(await screen.findByPlaceholderText("Snippet name"), { target: { value: "Original snippet" } });
+}
+
+it("keeps a SQL save with its original tab when closing the window leads to Review", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const store = useDatabaseTabStore.getState();
+  const id = store.byWorkspace.ws.activeTabId;
+  const other = store.byWorkspace.ws.tabs[0].id;
+  const snapshot = { connectionId: "pg", catalog: "app", schema: "audit", sql: "SELECT 10;" };
+  store.updateQueryTab("ws", id, snapshot);
+  store.updateQueryTab("ws", other, { connectionId: "second", sql: "SELECT 20;" });
+  vi.mocked(listDatabaseConnections).mockResolvedValue([connection("pg", "postgres"), connection("second", "sqlite")]);
+  const write = deferred<SavedSql>();
+  vi.mocked(saveSavedSql).mockReturnValueOnce(write.promise);
+  let guard!: Parameters<RegisterLeaveGuard>[0];
+  const register: RegisterLeaveGuard = (read) => { guard = read; return () => {}; };
+  render(<QueryClientProvider client={client}><I18nProvider initialLocale="en">
+    <DatabasePage workspaceId="ws" registerLeaveGuard={register} />
+  </I18nProvider></QueryClientProvider>);
+  await screen.findByLabelText("sql editor");
+  await openSaveDialog();
+  const review = (tabId: string) => act(() => guard("window").find((item) => item.id === tabId)!.review!());
+  review(other);
+  expect(screen.getByLabelText("sql editor")).toHaveValue("SELECT 20;");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(saveSavedSql).not.toHaveBeenCalled();
+  review(id);
+  expect(screen.getByPlaceholderText("Snippet name")).toHaveValue("Original snippet");
+  expect(screen.getByRole("dialog")).toHaveTextContent("SELECT 10;");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const expected = { ...snapshot, workspaceId: "ws", name: "Original snippet" };
+  await waitFor(() => expect(saveSavedSql).toHaveBeenCalledExactlyOnceWith(expected));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled());
+  review(other);
+  act(() => store.updateQueryTab("ws", id, { sql: "SELECT 11;" }));
+  await act(async () => write.resolve({ ...expected, id: "saved", createdAt: "", updatedAt: "" }));
+  expect(useDatabaseTabStore.getState().byWorkspace.ws.tabs).toMatchObject([
+    { sql: "SELECT 20;", sqlBaseline: "" }, { sql: "SELECT 11;", sqlBaseline: "SELECT 10;" },
+  ]);
+  expect(guard("window").map((item) => item.id)).toEqual([other, id]);
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it("does not carry SQL dialogs or editor state to the same tab ID in another workspace", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  useDatabaseTabStore.getState().openQueryTab("other", { connectionId: "pg", sql: "SELECT 20;" });
+  const page = (workspaceId: string) => {
+    const local = { ...connection("pg", "postgres"), workspaceId };
+    vi.mocked(listDatabaseConnections).mockResolvedValue([local]);
+    client.setQueryData(databaseConnectionsQueryKey(workspaceId), [local]);
+    return <QueryClientProvider client={client}><I18nProvider initialLocale="en">
+      <DatabasePage workspaceId={workspaceId} />
+    </I18nProvider></QueryClientProvider>;
+  };
+  const view = render(page("ws"));
+  const editor = await screen.findByLabelText("sql editor");
+  await openSaveDialog();
+  view.rerender(page("other"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("sql editor")).not.toBe(editor);
+  expect(screen.getByLabelText("sql editor")).toHaveValue("SELECT 20;");
+  expect(saveSavedSql).not.toHaveBeenCalled();
 });
 
 it("keeps edited rows on rename and detaches them when the local SQLite file changes", async () => {

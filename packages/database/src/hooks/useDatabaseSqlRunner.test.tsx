@@ -34,17 +34,15 @@ function entry(index: number, status: DatabaseStatementResult["status"]): Databa
 }
 
 function renderRunner(workspaceId = "ws") {
-  return renderHook(() => {
+  return renderHook(({ workspaceId }) => {
     const tabs = useDatabaseTabs({ workspaceId });
     const runner = useDatabaseSqlRunner({
       activeQueryTab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null,
       databaseTabs: tabs, workspaceId, t: (key) => key,
-      browseMutation: { isPending: false, reset: vi.fn() }, browsingRef: { current: null },
-      cancelledBrowseRequestsRef: { current: new WeakSet() },
       recordSuccessfulHistory: vi.fn(), recordFailedHistory: vi.fn(), setConnectionState: vi.fn(),
     });
     return { tabs, runner, tab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null };
-  });
+  }, { initialProps: { workspaceId } });
 }
 
 function setup(sql = "SELECT 1; CREATE TABLE t(n); SELECT 3;") {
@@ -56,8 +54,6 @@ function setup(sql = "SELECT 1; CREATE TABLE t(n); SELECT 3;") {
     const runner = useDatabaseSqlRunner({
       activeQueryTab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null,
       databaseTabs: tabs, workspaceId: "ws", t: (key) => key,
-      browseMutation: { isPending: false, reset: vi.fn() }, browsingRef: { current: null },
-      cancelledBrowseRequestsRef: { current: new WeakSet() },
       recordSuccessfulHistory: success, recordFailedHistory: failure, setConnectionState: connection,
     });
     return { tabs, runner, tab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null };
@@ -65,6 +61,57 @@ function setup(sql = "SELECT 1; CREATE TABLE t(n); SELECT 3;") {
   act(() => { view.result.current.tabs.openQueryTab({ connectionId: "db", sql }); });
   return { ...view, success, failure, connection };
 }
+
+describe("SQL runner ownership", () => {
+  it("only stops the running tab in its own workspace, even if another tab has the same ID", async () => {
+    let finish!: (value: DatabaseScriptResult) => void;
+    execute.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    stop.mockResolvedValue(true);
+    const { result, rerender } = renderRunner();
+    const input = { connectionId: "db", sql: "SELECT 1;" };
+    act(() => { result.current.tabs.openQueryTab(input); });
+    const owner = result.current.tab!.id;
+    act(() => result.current.runner.runSql({ mode: "all" }));
+    const runId = result.current.tab!.executionRunId;
+    rerender({ workspaceId: "other" });
+    act(() => { result.current.tabs.openQueryTab(input); });
+    expect(result.current.tab!.id).toBe(owner);
+    act(() => result.current.runner.stopQuery());
+    expect(stop).not.toHaveBeenCalled();
+    expect(result.current.tab!.executionNotice).toBeUndefined();
+    act(() => result.current.runner.runSql({ mode: "all" }));
+    expect(execute).toHaveBeenCalledTimes(1);
+    rerender({ workspaceId: "ws" });
+    act(() => { result.current.tabs.openQueryTab(input); });
+    act(() => result.current.runner.stopQuery());
+    expect(stop).not.toHaveBeenCalled();
+    act(() => result.current.tabs.setActiveTabId(owner));
+    await act(async () => result.current.runner.stopQuery());
+    expect(stop).toHaveBeenCalledExactlyOnceWith("ws", runId);
+    await act(async () => finish({ statements: [], stopped: true }));
+    expect(result.current.runner.sqlRunning).toBe(false);
+    expect(result.current.tab?.executionNotice).toContain("database.batch.stopped");
+  });
+
+  it("confirms the original pending batch after a second workspace also receives a prompt", async () => {
+    const confirmation = { code: "CONFIRMATION_REQUIRED" };
+    execute.mockRejectedValueOnce(confirmation).mockRejectedValueOnce(confirmation)
+      .mockResolvedValue({ statements: [], stopped: false });
+    const { result, rerender } = renderRunner();
+    for (const workspaceId of ["ws", "other"]) {
+      rerender({ workspaceId });
+      act(() => { result.current.tabs.openQueryTab({ connectionId: "db", sql: "DELETE FROM t;" }); });
+      act(() => result.current.runner.runSql({ mode: "all" }));
+      await waitFor(() => expect(result.current.tab?.pendingConfirmation).toBe(true));
+    }
+    for (const workspaceId of ["ws", "other"]) {
+      rerender({ workspaceId });
+      await act(async () => result.current.runner.runSql({ resume: true }));
+      expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ workspaceId, confirmMutation: true }));
+    }
+    expect(execute).toHaveBeenCalledTimes(4);
+  });
+});
 
 describe("SQL runner outcomes", () => {
   it("sends the full editor SQL for Run All without a cursor", async () => {
@@ -251,8 +298,6 @@ describe("SQL runner outcomes", () => {
       const runner = useDatabaseSqlRunner({
         activeQueryTab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null,
         databaseTabs: tabs, workspaceId, t: (key) => key,
-        browseMutation: { isPending: false, reset: vi.fn() }, browsingRef: { current: null },
-        cancelledBrowseRequestsRef: { current: new WeakSet() },
         recordSuccessfulHistory: vi.fn(), recordFailedHistory: vi.fn(), setConnectionState: vi.fn(),
       });
       return { tabs, runner, tab: tabs.activeTab?.kind === "query" ? tabs.activeTab : null };

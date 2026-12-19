@@ -410,6 +410,7 @@ export function DatabasePage({
           />
         ) : null}
         <DatabaseWorkspace
+          key={workspaceId}
           onCreateRedisFlow={onCreateRedisFlow}
           redisConnections={redis.connections}
           redisPending={redis.query.isPending}

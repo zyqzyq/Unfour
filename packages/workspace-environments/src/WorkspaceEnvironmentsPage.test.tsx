@@ -165,6 +165,32 @@ describe("WorkspaceEnvironmentsPage", () => {
     expect(screen.getByRole("button", { name: "Close workspace variables" })).toBeEnabled();
   });
 
+  it("keeps an earlier save protected after copying a different environment finishes", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const copy = environment({ id: "copy", name: "Test 2" });
+    createMock.mockResolvedValueOnce(copy);
+    updateMock.mockImplementationOnce(async () => { await pending; return environment({ name: "Edited" }); });
+    updateMock.mockResolvedValueOnce(copy);
+    const onSavingChange = vi.fn();
+    render(<WorkspaceEnvironmentsPage initialEnvironmentId="env-1" workspaceId="ws-1" onClose={vi.fn()}
+      onSavingChange={onSavingChange} />, { wrapper: createWrapper() });
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Edited" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(true));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Variable environment actions for Test" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(updateMock).toHaveBeenLastCalledWith("ws-1", copy.id, copy.name, [], copy));
+    await screen.findByRole("button", { name: copy.name });
+    expect(onSavingChange.mock.calls).toEqual([[false], [true]]);
+    expect(screen.getByRole("button", { name: "Close workspace variables" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Edited again" } });
+    await act(async () => finish());
+    await waitFor(() => expect(onSavingChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited again");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("keeps a failed write reviewable after releasing the save lock", async () => {
     updateMock.mockRejectedValueOnce(new Error("Write failed"));
     const onDirtyChange = vi.fn();

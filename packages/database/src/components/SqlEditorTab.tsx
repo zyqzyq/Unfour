@@ -1,7 +1,7 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { AlignLeft, Eraser, History, Info, MoreHorizontal, Play, Save, Star, StopCircle, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import type { DatabaseConnection, DatabaseSchema, SavedSql } from "@unfour/command-client";
+import type { DatabaseConnection, DatabaseSchema, SavedSql, SavedSqlInput } from "@unfour/command-client";
 import {
   Button,
   ConfirmDialog,
@@ -53,6 +53,7 @@ export function SqlEditorTab({
   catalogOptions,
   connections,
   executePending,
+  running,
   onChangeQueryContext,
   onClearSql,
   onOpenSavedSql,
@@ -66,6 +67,7 @@ export function SqlEditorTab({
   onResultRowLimitChange,
   queryCatalog,
   querySchema,
+  queryTabId,
   schema,
   schemaOptions,
   resultRowLimit,
@@ -77,6 +79,7 @@ export function SqlEditorTab({
   catalogOptions: string[];
   connections: DatabaseConnection[];
   executePending: boolean;
+  running: boolean;
   onChangeQueryContext: (patch: { catalog?: string | null; schema?: string | null }) => void;
   onClearSql: () => void;
   onOpenSavedSql: (item: SavedSql) => void;
@@ -90,6 +93,7 @@ export function SqlEditorTab({
   onResultRowLimitChange?: (limit: number) => void;
   queryCatalog: string | null;
   querySchema: string | null;
+  queryTabId: string;
   schema?: DatabaseSchema;
   schemaOptions: string[];
   resultRowLimit?: number;
@@ -110,10 +114,14 @@ export function SqlEditorTab({
   // during confirmation or execution cannot affect that request.
   const rowLimitLocked = executePending || pendingConfirmation;
   const savedSql = useSavedSql(workspaceId, { active });
-  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  // Review can activate a different query without unmounting Monaco. Keep the
+  // name, preview and write together until the originating tab is active again.
+  const [saveDraft, setSaveDraft] = useState<{ tabId: string; input: SavedSqlInput } | null>(null);
+  const saveInput = active && saveDraft?.tabId === queryTabId && saveDraft.input.workspaceId === workspaceId
+    ? saveDraft.input : null;
+  const submitting = useRef(false);
   const [savedDialogOpen, setSavedDialogOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SavedSql | null>(null);
-  const [snippetName, setSnippetName] = useState("");
   const [hasSelection, setHasSelection] = useState(false);
   const selectionDisposable = useRef<{ dispose: () => void } | null>(null);
 
@@ -146,7 +154,7 @@ export function SqlEditorTab({
   // Run All always executes the full editor script. Pending confirmation is a
   // separate action: shortcuts and Run buttons must not resume the stored batch.
   const runAllFromEditor = () => {
-    if (pendingConfirmation || !sql.trim()) {
+    if (executePending || pendingConfirmation || !sql.trim()) {
       return;
     }
     onRunRef.current({ mode: "all" });
@@ -155,7 +163,7 @@ export function SqlEditorTab({
   // Run Selected executes only the highlighted text. No selection, current
   // statement, or full-script fallback. Do not treat this as confirmation.
   const runSelectedFromEditor = () => {
-    if (pendingConfirmation) {
+    if (executePending || pendingConfirmation) {
       return;
     }
     const selected = editorSelectionSql(editorRef.current);
@@ -185,30 +193,29 @@ export function SqlEditorTab({
   };
 
   const openSaveDialog = () => {
-    setSnippetName(defaultSavedSqlName(sql, t("database.saved.defaultName")));
-    setSaveDialogOpen(true);
+    if (!active || submitting.current) return;
+    setSaveDraft({
+      tabId: queryTabId,
+      input: {
+        workspaceId, connectionId: selectedConnectionId, catalog: queryCatalog, schema: querySchema, sql,
+        name: defaultSavedSqlName(sql, t("database.saved.defaultName")),
+      },
+    });
   };
 
   const submitSavedSql = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const name = snippetName.trim();
-    if (!name || !sql.trim()) {
-      return;
-    }
+    if (!saveInput?.name.trim() || !saveInput.sql.trim() || submitting.current) return;
+    submitting.current = true;
     try {
-      await savedSql.save({
-        connectionId: selectedConnectionId,
-        catalog: queryCatalog,
-        schema: querySchema,
-        name,
-        sql,
-        workspaceId,
-      });
+      await savedSql.save({ ...saveInput, name: saveInput.name.trim() });
     } catch {
       return;
+    } finally {
+      submitting.current = false;
     }
-    onSqlSaved(sql);
-    setSaveDialogOpen(false);
+    onSqlSaved(saveInput.sql);
+    setSaveDraft(null);
   };
 
   const loadSavedSql = (item: SavedSql) => {
@@ -289,25 +296,25 @@ export function SqlEditorTab({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Toolbar className="h-auto min-h-11 flex-wrap gap-y-2 px-3 py-2">
         <ToolbarGroup className="flex-wrap gap-1.5">
-          {executePending ? (
+          {running ? (
             <Button onClick={onStop} size="sm" type="button">
               <StopCircle size={13} />
               {t("database.actions.stopSql")}
             </Button>
           ) : pendingConfirmation ? (
             <>
-              <Button onClick={confirmPendingRun} size="sm" type="button">
+              <Button disabled={executePending} onClick={confirmPendingRun} size="sm" type="button">
                 <Play size={13} />
                 {t("database.actions.confirmRun")}
               </Button>
-              <Button onClick={() => onRunRef.current({ cancelConfirmation: true })} size="sm" type="button" variant="outline">
+              <Button disabled={executePending} onClick={() => onRunRef.current({ cancelConfirmation: true })} size="sm" type="button" variant="outline">
                 {t("common.confirm.cancel")}
               </Button>
             </>
           ) : (
             <>
               <Button
-                disabled={!selectedConnectionId || !sql.trim()}
+                disabled={executePending || !selectedConnectionId || !sql.trim()}
                 onClick={runAllFromEditor}
                 size="sm"
                 type="button"
@@ -316,7 +323,7 @@ export function SqlEditorTab({
                 {t("database.actions.runAll")}
               </Button>
               <Button
-                disabled={!selectedConnectionId || !sql.trim() || !hasSelection}
+                disabled={executePending || !selectedConnectionId || !sql.trim() || !hasSelection}
                 onClick={runSelectedFromEditor}
                 size="sm"
                 type="button"
@@ -343,7 +350,7 @@ export function SqlEditorTab({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton disabled={executePending} label={t("database.actions.moreActions")}>
+              <IconButton disabled={running} label={t("database.actions.moreActions")}>
                 <MoreHorizontal size={13} />
               </IconButton>
             </DropdownMenuTrigger>
@@ -451,7 +458,7 @@ export function SqlEditorTab({
           />
         </div>
       )}
-      <Dialog onOpenChange={(open) => !savedSql.savePending && setSaveDialogOpen(open)} open={saveDialogOpen}>
+      {saveInput && <Dialog onOpenChange={(open) => !open && !submitting.current && setSaveDraft(null)} open>
         <DialogContent title={t("database.saved.saveTitle")}>
           <DialogHeader>
             <DialogTitle>{t("database.saved.saveTitle")}</DialogTitle>
@@ -464,19 +471,20 @@ export function SqlEditorTab({
                 </span>
                 <Input
                   autoFocus
-                  onChange={(event) => setSnippetName(event.target.value)}
+                  disabled={savedSql.savePending}
+                  onChange={(event) => setSaveDraft({ tabId: queryTabId, input: { ...saveInput, name: event.target.value } })}
                   placeholder={t("database.saved.namePlaceholder")}
-                  value={snippetName}
+                  value={saveInput.name}
                 />
               </label>
               <div className="rounded-[var(--u-radius-sm)] border border-[var(--u-color-border)] bg-[var(--u-color-surface-subtle)] p-2">
                 <div className="mb-1 truncate text-[length:var(--u-font-size-caption)] text-[var(--u-color-text-muted)]">
-                  {selectedConnection
-                    ? t("database.saved.connectionScope", { name: selectedConnection.name })
+                  {saveInput.connectionId
+                    ? t("database.saved.connectionScope", { name: savedSqlConnectionLabel(saveInput, connections, t("database.saved.allConnections"), t("database.saved.missingConnection")) })
                     : t("database.saved.allConnections")}
                 </div>
                 <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] text-[var(--u-color-text-muted)]">
-                  {sql.trim()}
+                  {saveInput.sql.trim()}
                 </pre>
               </div>
               {savedSql.error ? (
@@ -484,18 +492,18 @@ export function SqlEditorTab({
               ) : null}
             </DialogBody>
             <DialogFooter>
-              <Button onClick={() => setSaveDialogOpen(false)} size="sm" type="button" variant="ghost">
+              <Button disabled={savedSql.savePending} onClick={() => !submitting.current && setSaveDraft(null)} size="sm" type="button" variant="ghost">
                 {t("common.confirm.cancel")}
               </Button>
-              <Button disabled={!snippetName.trim() || !sql.trim() || savedSql.savePending} size="sm" type="submit">
+              <Button disabled={!saveInput.name.trim() || !saveInput.sql.trim() || savedSql.savePending} size="sm" type="submit">
                 <Save size={13} />
                 {savedSql.savePending ? t("database.saved.saving") : t("common.actions.save")}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
-      </Dialog>
-      <Dialog onOpenChange={setSavedDialogOpen} open={savedDialogOpen}>
+      </Dialog>}
+      <Dialog onOpenChange={setSavedDialogOpen} open={active && savedDialogOpen}>
         <DialogContent className="w-[min(680px,calc(100vw-32px))]" title={t("database.saved.listTitle")}>
           <DialogHeader>
             <DialogTitle>{t("database.saved.listTitle")}</DialogTitle>
@@ -567,7 +575,7 @@ export function SqlEditorTab({
           setPendingDelete(null);
         }}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        open={pendingDelete !== null}
+        open={active && pendingDelete !== null}
         pending={savedSql.removePending}
         title={t("database.tree.deleteSavedSqlTitle")}
       />
@@ -605,7 +613,7 @@ function oneLineSql(sql: string) {
 }
 
 function savedSqlConnectionLabel(
-  item: SavedSql,
+  item: SavedSqlInput,
   connections: DatabaseConnection[],
   allConnections: string,
   missingConnection: string,
