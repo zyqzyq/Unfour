@@ -4,8 +4,8 @@ import type { ApiRequestTab } from "./request-tabs";
 export function historyReplayBlock(tab: ApiRequestTab) {
   // Check payload fields, including disabled entries, before saving a new
   // definition. A marker must never quietly become a reusable credential.
-  const { url, headers, query, body, formBody, multipartParts, auth } = tab.draft;
-  const serialized = JSON.stringify({ url, headers, query, body, formBody, multipartParts, auth }).toLowerCase().replace(/\\+/g, "\\");
+  const { method, url, headers, query, body, formBody, multipartParts, auth } = tab.draft;
+  const serialized = JSON.stringify({ method, url, headers, query, body, formBody, multipartParts, auth }).toLowerCase().replace(/\\+/g, "\\");
   if (["<redacted>", "%3credacted%3e", "%253credacted%253e", "\\u003credacted\\u003e", "[mask ", "%5bmask"].some((marker) => serialized.includes(marker))) {
     return "api.history.redactedBlocked";
   }

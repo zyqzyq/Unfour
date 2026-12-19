@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use unfour_core::models::{
     ApiRequestInput, RequestExecutionResult, ScriptExecutionResult, ScriptExecutionStatus,
-    WorkspaceEnvironment, WorkspaceVariableInput,
+    WorkspaceEnvironment, WorkspaceEnvironmentVariable, WorkspaceVariableInput,
 };
 use unfour_core::redaction::is_sensitive_key;
 use unfour_core::AppError;
@@ -142,9 +142,26 @@ impl CommandBus {
         } else {
             None
         };
-        let pre_environment = self
-            .script_environment(&input.workspace_id, environment_id.as_deref())
-            .await?;
+        // Pin the exact values checked before scripts, even if another window
+        // updates the workspace while the script runs.
+        let mut reviewed = match preview.and_then(|p| p.expected_variables.as_ref()) {
+            Some(expected) => Some(
+                self.reviewed_api_variables(
+                    &input.workspace_id,
+                    environment_id.as_deref(),
+                    expected,
+                )
+                .await?,
+            ),
+            None => None,
+        };
+        let pre_environment = match &reviewed {
+            Some(snapshot) => snapshot.environment.clone(),
+            None => {
+                self.script_environment(&input.workspace_id, environment_id.as_deref())
+                    .await?
+            }
+        };
         let pre_input = script_input(
             ScriptPhase::PreRequest,
             &input,
@@ -194,12 +211,20 @@ impl CommandBus {
             ));
         }
         if pre.environment_changed {
-            self.commit_script_environment(
-                &input.workspace_id,
-                pre_environment.as_ref(),
-                &pre.environment,
-            )
-            .await?;
+            let committed = self
+                .commit_script_environment(
+                    &input.workspace_id,
+                    pre_environment.as_ref(),
+                    &pre.environment,
+                    reviewed.is_some(),
+                )
+                .await?;
+            if let Some(env) = reviewed
+                .as_mut()
+                .and_then(|snapshot| snapshot.environment.as_mut())
+            {
+                env.variables = committed;
+            }
         }
         if cancellation.is_cancelled() {
             return Ok(cancelled_execution(
@@ -218,9 +243,19 @@ impl CommandBus {
             .iter()
             .map(key_value_from_script_variable)
             .collect();
-        let (resolved_request, mut secrets) = self
-            .resolve_api_request_input_for_environment(request.clone(), environment_id.as_deref())
-            .await?;
+        let (resolved_request, mut secrets) = match reviewed {
+            Some(snapshot) => self.resolve_api_request_with_resolver(
+                request.clone(),
+                &snapshot.resolver_with_overrides(true, &request.temporary_variables),
+            )?,
+            None => {
+                self.resolve_api_request_input_for_environment(
+                    request.clone(),
+                    environment_id.as_deref(),
+                )
+                .await?
+            }
+        };
         secrets.extend(unfour_http_engine::script_mutation_secret_values(
             &input,
             &request,
@@ -331,6 +366,7 @@ impl CommandBus {
                             &input.workspace_id,
                             post_environment.as_ref(),
                             &post.environment,
+                            false,
                         )
                         .await
                         .is_err()
@@ -410,7 +446,8 @@ impl CommandBus {
         workspace_id: &str,
         active_environment: Option<&WorkspaceEnvironment>,
         output: &[ScriptVariable],
-    ) -> AppResult<()> {
+        reviewed: bool,
+    ) -> AppResult<Vec<WorkspaceEnvironmentVariable>> {
         let environment = active_environment.ok_or_else(|| {
             AppError::Validation("no active workspace environment is selected".to_string())
         })?;
@@ -451,13 +488,26 @@ impl CommandBus {
                 }
             })
             .collect();
+        if reviewed {
+            // Only the reviewed script may change the pinned inputs. Check the
+            // environment inside the write transaction before committing changes.
+            let saved = self
+                .workspace_environment_update_checked(
+                    workspace_id.into(),
+                    environment.id.clone(),
+                    environment.name.clone(),
+                    variables,
+                    Some(environment.clone()),
+                )
+                .await?;
+            return Ok(saved.variables);
+        }
         self.workspace_environment_variables_replace(
             workspace_id.to_string(),
             environment.id.clone(),
             variables,
         )
-        .await?;
-        Ok(())
+        .await
     }
 }
 

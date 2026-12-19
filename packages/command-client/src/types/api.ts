@@ -268,4 +268,8 @@ export interface ApiRoutingInput {
   expectedEnvironmentId: string | null;
   expectedEffective: ApiRoute;
   expectedSshRevision?: number;
+  expectedVariables?: {
+    workspace: Record<string, number>;
+    environment: Record<string, number>;
+  };
 }

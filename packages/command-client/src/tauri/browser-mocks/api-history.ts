@@ -66,7 +66,7 @@ export function mockHistoryRequest(
   for (const header of headers.filter(row => sensitiveKey(row.key, "header"))) {
     credentials.push(header.value);
     if (/^(proxy-)?authorization$/i.test(header.key.trim())) {
-      credentials.push(header.value.replace(/^\S+\s+/, ""));
+      credentials.push(header.value.trim().replace(/^\S+\s+/, ""));
     }
   }
   credentials.push(...query.filter(row => sensitiveKey(row.key, "query")).map(row => row.value));

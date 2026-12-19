@@ -286,6 +286,18 @@ describe("API request tab state", () => {
     expect(completed.tabs[0].response?.status).toBe(200);
   });
 
+  it("protects an in-flight snapshot even when a save replaces its tab ID", () => {
+    const opened = openHistoryRequest(emptyApiTabsState("ws-1"), historyDetail("h"));
+    const sending = startTabSend(opened, "history:h", null, "execution");
+    expect(closeApiTab(sending, "history:h")).toBe(sending);
+    const saved = completeTabSave(startTabSave(sending, "history:h"), "history:h", savedRequest("req-1"));
+    const stopping = startTabCancel(saved, "saved:req-1");
+    expect(closeApiTabs(stopping, ["saved:req-1"])).toBe(stopping);
+    expect(stopping.tabs[0].executionId).toBe("execution");
+    const completed = completeTabSend(stopping, "saved:req-1", execution());
+    expect(closeApiTab(completed, "saved:req-1").tabs).toEqual([]);
+  });
+
   it("updates the addressed tab after an async send completes", () => {
     const first = createNewRequestTab(emptyApiTabsState("ws-1"), "new:1");
     const second = createNewRequestTab(first, "new:2");

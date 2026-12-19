@@ -58,24 +58,19 @@ pub(super) fn resolve(
     };
     // Read the actual destination, never the next best server. A server path
     // may itself contain placeholders, even when the origin is fully known.
-    let target = helpers::http_target(&url);
-    let origin = target
-        .filter(|(authority, _)| !authority.contains(['{', '}']))
-        .and_then(|_| reqwest::Url::parse(&url).ok())
+    let (server, path) = helpers::split_url_target(&url);
+    let origin = server
+        .filter(|server| !server.contains(['{', '}']))
+        .and_then(|server| reqwest::Url::parse(server).ok())
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
         .map(|url| url.origin().ascii_serialization());
-    let parameter_path = target.map_or_else(
-        || url.split(['?', '#']).next().unwrap_or_default(),
-        |(_, path)| path,
-    );
     let target = OpenApiImportTarget {
         method: method.to_ascii_uppercase(),
         path: path.to_owned(),
         source,
         origin,
         server_count: servers.len(),
-        path_parameters: helpers::url_parameters(parameter_path)
-            .map(str::to_owned)
-            .collect(),
+        path_parameters: helpers::url_parameters(path).map(str::to_owned).collect(),
         review_scripts: false,
         review_auth: operation
             .get("security")

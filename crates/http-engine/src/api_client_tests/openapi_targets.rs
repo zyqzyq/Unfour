@@ -45,6 +45,10 @@ paths:
     };
     let read = target(Source::Path);
     assert_eq!(read.method, "GET");
+    assert_eq!(read.path, "/v2/orders/{id}");
+    assert_eq!(target(Source::Operation).path, "/orders/{id}");
+    assert_eq!(target(Source::Root).path, "/api/");
+    assert_eq!(target(Source::Original).path, "/orders/42");
     assert_eq!(
         read.origin.as_deref(),
         Some("https://test.example.test:8443")
@@ -112,17 +116,24 @@ async fn incomplete_or_relative_targets_remain_editable_and_never_inherit_produc
         .preview_collection_import("workspace-a".into(), &document)
         .await
         .unwrap();
-    for target in &preview.targets {
-        if target.path == "/e" {
-            assert_eq!(target.source, Source::Original);
-            assert_eq!(target.path_parameters, ["order+id"]);
-        }
-        if target.path == "/d" {
-            assert_eq!(target.origin.as_deref(), Some("https://test.example.test"));
-            assert_eq!(target.path_parameters, ["version"]);
-        } else {
-            assert!(target.origin.is_none());
-        }
+    let target = |path: &str| {
+        preview
+            .targets
+            .iter()
+            .find(|target| target.path == path)
+            .unwrap()
+    };
+    let original = target("/orders/{order+id}");
+    assert_eq!(original.source, Source::Original);
+    assert_eq!(original.path_parameters, ["order+id"]);
+    let versioned = target("/v{version}/d");
+    assert_eq!(
+        versioned.origin.as_deref(),
+        Some("https://test.example.test")
+    );
+    assert_eq!(versioned.path_parameters, ["version"]);
+    for path in ["/a", "/v1/b", "/c", "/orders/{order+id}"] {
+        assert!(target(path).origin.is_none());
     }
     service
         .import_collection_openapi("workspace-a".into(), document)
@@ -142,6 +153,49 @@ async fn incomplete_or_relative_targets_remain_editable_and_never_inherit_produc
         assert!(saved.iter().any(|request| request.url == url));
         assert!(build_url(url, &[]).is_err());
     }
+}
+
+#[tokio::test]
+async fn preview_only_projects_path_and_parameters_from_the_selected_url() {
+    let service = service().await;
+    let document = json!({
+        "openapi":"3.1.0", "info":{"title":"Paths"},
+        "servers":[{"url":"https://user:SECRET@test.example.test/{items[0]}"}],
+        "paths":{
+            "/orders":{"get":{}},
+            "/ignored/{id}":{"put":{"x-unfour-original-url":"https://user:SECRET@other.example.test/v3/{data[key]}.json?q={SECRET}#SECRET"}},
+            "/relative":{"get":{"servers":[{"url":"//user:SECRET@test.example.test/v4"}]}},
+            "/unused":{"post":{"x-unfour-original-url":"https://user:SECRET@test.example.test?token=SECRET"}}
+        }
+    }).to_string();
+    let preview = service
+        .preview_collection_import("workspace-a".into(), &document)
+        .await
+        .unwrap();
+    let text = serde_json::to_string(&preview).unwrap();
+    assert!(!text.contains("SECRET"));
+    assert!(!text.contains("user:"));
+    assert_eq!(preview.targets.len(), 4);
+    for target in preview.targets {
+        match target.path.as_str() {
+            "/{items[0]}/orders" => assert_eq!(target.path_parameters, ["items[0]"]),
+            "/v3/{data[key]}.json" => assert_eq!(target.path_parameters, ["data[key]"]),
+            "/v4/relative" | "/" => assert!(target.path_parameters.is_empty()),
+            unexpected => panic!("unexpected target path {unexpected}"),
+        }
+    }
+
+    let imported = service
+        .import_collection_openapi("workspace-a".into(), document)
+        .await
+        .unwrap();
+    let exported =
+        super::openapi_history::exported(&service, &imported.collection.unwrap().id).await;
+    let relative = &exported["paths"]["/v4/relative"]["get"]["x-unfour-original-url"];
+    assert_eq!(relative, "//user:<redacted>@test.example.test/v4/relative");
+    let parameter = &exported["paths"]["/v3/{data[key]}.json"]["put"]["parameters"][0];
+    assert_eq!(parameter["in"], "path");
+    assert_eq!(parameter["name"], "data[key]");
 }
 
 #[tokio::test]
@@ -183,9 +237,24 @@ async fn unresolved_path_parameters_stop_before_connecting_without_blocking_lite
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let url = format!("{base}/orders/{{order-id}}.json");
-    let error = service.send(request(&url, Some(500))).await.unwrap_err();
-    assert!(matches!(error, AppError::Validation(code) if code == "API_URL_PARAMETER_UNRESOLVED"));
+    for name in [
+        "order-id",
+        "items[0]",
+        "data[key]",
+        "items[0].name",
+        r#"data["key"]"#,
+    ] {
+        let url = format!("{base}/orders/{{{name}}}.json");
+        let input = request(&url, Some(500));
+        assert!(matches!(
+            crate::prepare_terminal_curl(input.clone(), &[]),
+            Err(AppError::Validation(code)) if code == "API_URL_PARAMETER_UNRESOLVED"
+        ));
+        let error = service.send(input).await.unwrap_err();
+        assert!(
+            matches!(error, AppError::Validation(code) if code == "API_URL_PARAMETER_UNRESOLVED")
+        );
+    }
     assert_eq!(
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
@@ -203,6 +272,7 @@ async fn unresolved_path_parameters_stop_before_connecting_without_blocking_lite
     for path in [
         "/orders/1001",
         "/%7Bid%7D",
+        "/%7Bitems[0]%7D",
         "/{{workspaceVar}}",
         "/orders?filter={id}#other",
         "/{\"id\":1}",

@@ -20,14 +20,8 @@ import type {
   ApiSavedRequest,
 } from "@unfour/command-client";
 import { buildApiCollectionTree, findDuplicateRequestName, type FolderNode } from "../request-utils";
-
-export type SaveIdentity = {
-  collectionId: string | null;
-  createCollectionName?: string;
-  name: string;
-  newFolderName?: string;
-  parentFolderId: string | null;
-};
+import type { ApiRequestTab, SaveIdentity } from "../model/request-tab-types";
+export type { SaveIdentity } from "../model/request-tab-types";
 
 type Target = { collectionId: string; parentFolderId: string | null };
 
@@ -39,6 +33,7 @@ export function ApiSaveDialog({
   collections,
   defaultCollectionId,
   defaultParentFolderId,
+  pendingLocation,
   defaultName,
   error: submittedError,
   notice,
@@ -52,6 +47,7 @@ export function ApiSaveDialog({
   collections: ApiCollection[];
   defaultCollectionId: string | null;
   defaultParentFolderId: string | null;
+  pendingLocation?: ApiRequestTab["pendingLocation"];
   defaultName: string;
   error?: string | null;
   notice?: string;
@@ -102,21 +98,19 @@ export function ApiSaveDialog({
   const defaultId = defaultCollectionId
     ? targetId(defaultCollectionId, defaultParentFolderId)
     : "";
-  const autoSelectedId =
-    targets.has(defaultId) ? defaultId : items[0]?.id ?? "";
-
   const [name, setName] = useState(defaultName);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [subfolder, setSubfolder] = useState("");
-  const [creatingNew, setCreatingNew] = useState(false);
-  const [newCollectionName, setNewCollectionName] = useState("");
+  const [selectedId, setSelectedId] = useState(defaultId || (groups.length ? items[0]?.id : undefined));
+  const [subfolder, setSubfolder] = useState(pendingLocation?.newFolderName ?? "");
+  const [creatingNew, setCreatingNew] = useState(Boolean(pendingLocation?.createCollectionName));
+  const [newCollectionName, setNewCollectionName] = useState(pendingLocation?.createCollectionName ?? "");
   const [error, setError] = useState<string | null>(null);
-  const effectiveSelectedId =
-    selectedId && targets.has(selectedId) ? selectedId : autoSelectedId;
+  const effectiveSelectedId = selectedId ?? items[0]?.id;
+  const targetMissing = !creatingNew && !targets.has(effectiveSelectedId);
 
   const canSave =
     Boolean(name.trim()) &&
     !saving &&
+    !targetMissing &&
     (!creatingNew || Boolean(newCollectionName.trim()));
 
   function handleSave() {
@@ -139,12 +133,10 @@ export function ApiSaveDialog({
     }
 
     const target = targets.get(effectiveSelectedId);
+    if (!target) return;
     // __default__ means let backend create default collection
-    const isDefaultCollection = target?.collectionId === "__default__";
-    const collectionId = isDefaultCollection
-      ? null
-      : (target?.collectionId ?? collections[0]?.id ?? null);
-    const parentFolderId = target?.parentFolderId ?? null;
+    const collectionId = target.collectionId === "__default__" ? null : target.collectionId;
+    const parentFolderId = target.parentFolderId;
 
     // Only check duplicates when saving to an existing location without a new subfolder
     if (!sub) {
@@ -177,7 +169,7 @@ export function ApiSaveDialog({
     handleSave();
   }
 
-  const visibleError = error ?? submittedError;
+  const visibleError = targetMissing ? t("api.save.locationMissing") : error ?? submittedError;
 
   return (
     <Dialog
@@ -216,6 +208,7 @@ export function ApiSaveDialog({
             <span className="text-[12px] font-medium">{t("api.save.name")}</span>
             <Input
               autoFocus
+              disabled={saving}
               maxLength={120}
               onChange={(event) => {
                 setName(event.target.value);
@@ -239,7 +232,7 @@ export function ApiSaveDialog({
                 defaultExpandedIds={collectExpandableIds(items)}
                 items={items}
                 onSelect={(item) => {
-                  if (targets.has(item.id)) {
+                  if (!saving && targets.has(item.id)) {
                     setCreatingNew(false);
                     setSelectedId(item.id);
                   }
@@ -254,35 +247,35 @@ export function ApiSaveDialog({
                   : "text-[var(--u-color-text-muted)] hover:text-[var(--u-color-text)]"
               }`}
               onClick={() => setCreatingNew((value) => !value)}
+              disabled={saving}
               type="button"
             >
               {t("api.save.newCollection")}
             </button>
           </div>
 
-          {creatingNew ? (
+          {creatingNew && (
             <label className="block space-y-1">
               <span className="text-[12px] font-medium">
                 {t("api.save.newCollectionLabel")}
               </span>
               <Input
                 onChange={(event) => setNewCollectionName(event.target.value)}
+                disabled={saving}
                 placeholder={t("api.save.newCollectionPlaceholder")}
                 value={newCollectionName}
               />
             </label>
-          ) : (
-            <label className="block space-y-1">
-              <span className="text-[12px] font-medium">
-                {t("api.save.subfolder")}
-              </span>
-              <Input
-                onChange={(event) => setSubfolder(event.target.value)}
-                placeholder={t("api.save.subfolderPlaceholder")}
-                value={subfolder}
-              />
-            </label>
           )}
+          <label className="block space-y-1">
+            <span className="text-[12px] font-medium">{t("api.save.subfolder")}</span>
+            <Input
+              onChange={(event) => setSubfolder(event.target.value)}
+              disabled={saving}
+              placeholder={t("api.save.subfolderPlaceholder")}
+              value={subfolder}
+            />
+          </label>
           {visibleError ? (
             <ErrorState className="min-h-[48px]">{visibleError}</ErrorState>
           ) : null}

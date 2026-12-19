@@ -6,12 +6,13 @@ use unfour_core::models::KeyValue;
 use unfour_core::redaction::{has_duplicate_json_members, is_sensitive_key, REDACTED_VALUE};
 use unfour_core::{AppError, AppResult};
 
-use super::super::helpers::is_sensitive_http_field;
+use super::super::helpers::{authority_start, is_sensitive_http_field};
 use super::super::{is_bundle_variable_template as is_template, DEFAULT_AUTH_JSON};
 
 #[cfg(test)]
 mod outbound_tests;
 mod runtime;
+pub(in crate::api_client) use runtime::history_request_secret_values;
 pub use runtime::runtime_request_secret_values;
 
 /// Percent-encoded form of [`REDACTED_VALUE`] used inside URL-encoded
@@ -465,14 +466,10 @@ fn transform_userinfo_password(value: &str, local: Option<&str>, snapshot: bool)
 }
 
 /// Locate the byte span of the userinfo password: the authority section is
-/// the text between `://` and the first `/`, `?` or `#`, and the password is
+/// the text between `//` and the first `/`, `?` or `#`, and the password is
 /// the part between the first `:` of the userinfo and the terminating `@`.
 fn userinfo_password_span(value: &str) -> Option<(usize, usize)> {
-    let scheme_end = value.find("://")?;
-    if value[..scheme_end].contains(['/', '?', '#']) {
-        return None;
-    }
-    let authority_start = scheme_end + 3;
+    let authority_start = authority_start(value)?;
     let authority_end = value[authority_start..]
         .find(['/', '?', '#'])
         .map_or(value.len(), |offset| authority_start + offset);
@@ -750,6 +747,11 @@ mod tests {
         let snapshot = snapshot_url(bare);
         assert_eq!(snapshot, "https://alice:<redacted>@host.test/path");
         assert_eq!(restore_url(&snapshot, Some(bare)), bare);
+
+        let relative = "//alice:s3cret@host.test/path";
+        let snapshot = snapshot_url(relative);
+        assert_eq!(snapshot, "//alice:<redacted>@host.test/path");
+        assert_eq!(restore_url(&snapshot, Some(relative)), relative);
 
         assert_eq!(
             snapshot_url("{{scheme}}://bob:pw@{{host}}/x"),

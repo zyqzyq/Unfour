@@ -272,9 +272,9 @@ describe("ApiCollectionTree", () => {
         format: "openapi", name: "Orders", targetName: "Orders", conflict: false,
         folderCount: 0, requestCount: 3, scriptCount: 0, variables: [], warnings: [],
         targets: [
-          { method: "GET", path: "/orders/{id}", source: "path", origin: "https://test.example.test", serverCount: 2, pathParameters: ["id"], reviewScripts: false, reviewAuth: true },
+          { method: "GET", path: "/v2/orders/{items[0]}", source: "path", origin: "https://test.example.test", serverCount: 2, pathParameters: ["items[0]"], reviewScripts: false, reviewAuth: true },
           { method: "PUT", path: "/orders", source: "operation", origin: null, serverCount: 1, pathParameters: [], reviewScripts: false, reviewAuth: false },
-          { method: "POST", path: "/orders", source: "original", origin: "https://original.example.test", serverCount: 1, pathParameters: [], reviewScripts: true, reviewAuth: false },
+          { method: "POST", path: "/other/42", source: "original", origin: "https://original.example.test", serverCount: 1, pathParameters: [], reviewScripts: true, reviewAuth: false },
         ],
       },
     });
@@ -282,12 +282,13 @@ describe("ApiCollectionTree", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Import collection" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("GET /orders/{id}");
+    expect(dialog).toHaveTextContent("GET /v2/orders/{items[0]}");
     expect(dialog).toHaveTextContent("Path server · https://test.example.test");
     expect(dialog).toHaveTextContent("Using the first of 2 servers");
-    expect(dialog).toHaveTextContent("Fill in id in the URL");
+    expect(dialog).toHaveTextContent("Fill in items[0] in the URL");
     expect(dialog).toHaveTextContent("Check the authentication method");
     expect(dialog).toHaveTextContent("Operation server · Check the server URL");
+    expect(dialog).toHaveTextContent("POST /other/42");
     expect(dialog).toHaveTextContent("Unfour original URL · https://original.example.test");
     expect(dialog).toHaveTextContent("The original URL takes precedence");
     expect(dialog).toHaveTextContent("Review this request’s scripts");

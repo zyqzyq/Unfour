@@ -81,11 +81,14 @@ export function ApiRequestBar({
         <div className="flex h-[38px] min-w-0 flex-1 items-center rounded-[var(--u-radius-md)] border border-[var(--u-color-input)] bg-[var(--u-color-canvas)] transition-colors focus-within:border-[var(--u-color-focus)] focus-within:ring-2 focus-within:ring-[color:color-mix(in_srgb,var(--u-color-focus)_16%,transparent)]">
           <Select
             aria-label={t("api.request.method")}
-            className="h-full w-auto shrink-0 cursor-pointer rounded-none rounded-l-[var(--u-radius-md)] border-0 bg-transparent px-2.5 font-mono text-[12px] font-bold uppercase tracking-wide focus:ring-0 focus-visible:outline-offset-[-3px]"
+            className="h-full w-auto max-w-[40%] shrink-0 cursor-pointer rounded-none rounded-l-[var(--u-radius-md)] border-0 bg-transparent px-2.5 font-mono text-[12px] font-bold tracking-wide focus:ring-0 focus-visible:outline-offset-[-3px]"
             onChange={(event) => onUpdate({ method: event.target.value })}
             style={{ color: methodColor(tab.draft.method) }}
             value={tab.draft.method}
           >
+            {!httpMethods.some((method) => method === tab.draft.method) && (
+              <option value={tab.draft.method}>{tab.draft.method}</option>
+            )}
             {httpMethods.map((method) => (
               <option key={method} style={{ color: methodColor(method) }}>
                 {method}

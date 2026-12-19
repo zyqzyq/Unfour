@@ -51,6 +51,11 @@ test("cURL preview creates an unsaved request without execution", async ({ page 
   });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "API" }).click();
+  // A pristine tab can show recent requests instead of a response pane.
+  // Give the shortcut a valid target so unintended dispatch is observable.
+  const url = page.getByRole("textbox", { name: "Request URL", exact: true });
+  await url.fill("https://example.test/original");
+  await expect(page.getByText("No response yet")).toBeVisible();
   await page.getByRole("button", { name: "Import cURL" }).click();
   const dialog = page.getByRole("dialog");
   const source = dialog.getByLabel("cURL command");
@@ -68,6 +73,9 @@ test("cURL preview creates an unsaved request without execution", async ({ page 
   await dialog.getByRole("button", { name: "Create request" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel("Request URL")).toHaveValue("https://example.test/api?a=1&a=2");
+  await expect(page.getByText("No response yet")).toBeVisible();
+  await page.getByRole("tab", { name: /Untitled Request/i }).first().click();
+  await expect(url).toHaveValue("https://example.test/original");
   await expect(page.getByText("No response yet")).toBeVisible();
   expect(unexpectedRequests).toEqual([]);
 });

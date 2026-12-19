@@ -54,6 +54,16 @@ export const handleApiRouteMock: MockCommandHandler = <T>(command: string, args:
   return undefined as T;
 };
 
+function checkVariableVersions(workspace: string, environmentId: string | null, expected: NonNullable<ApiRoutingInput["expectedVariables"]>) {
+  const matches = (rows: { id: string; revision: number }[], versions: Record<string, number>) =>
+    rows.length === Object.keys(versions).length && rows.every((row) => versions[row.id] === row.revision);
+  const local = mockStore.workspaceVariables.filter((v) => v.workspaceId === workspace && !v.deletedAt);
+  const env = mockStore.workspaceEnvironments.find((e) => e.workspaceId === workspace && e.id === environmentId);
+  if (!matches(local, expected.workspace) || !matches(env?.variables.filter((v) => !v.deletedAt) ?? [], expected.environment)) {
+    throw { code: "ROW_CONFLICT", message: "API_REVIEW_CHANGED" };
+  }
+}
+
 export function requireDirectBrowserRoute(workspace: string, preview?: ApiRoutingInput) {
   const saved = mockApiRoutes(workspace, preview?.requestId);
   const policy = preview?.route ?? saved.request;
@@ -61,6 +71,7 @@ export function requireDirectBrowserRoute(workspace: string, preview?: ApiRoutin
   if (preview && (preview.expectedEnvironmentId !== saved.environmentId || JSON.stringify(effective) !== JSON.stringify(preview.expectedEffective))) {
     throw { code: "SSH_TUNNEL_ROUTE_CHANGED" };
   }
+  if (preview?.expectedVariables) checkVariableVersions(workspace, saved.environmentId, preview.expectedVariables);
   if (effective.mode === "ssh") {
     const host = mockStore.sshConnections.find(c => c.workspaceId === workspace && c.id === effective.sshConnectionId);
     if (!host) throw missing();

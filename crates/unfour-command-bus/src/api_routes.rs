@@ -3,10 +3,11 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use unfour_core::{
     models::{ApiRequestInput, ApiResponse},
-    network::{ApiRoute, ApiRouteEdit, ApiRoutes, ApiRoutingInput},
+    network::{ApiRoute, ApiRouteEdit, ApiRoutes, ApiRoutingInput, ApiVariableVersions},
     AppError, AppResult,
 };
 use unfour_http_engine::local_routes;
+use unfour_workspace_engine::workspace::WorkspaceVariableSnapshot;
 
 pub(super) struct HttpSendFailure {
     pub error: AppError,
@@ -23,6 +24,35 @@ impl From<AppError> for HttpSendFailure {
 }
 
 impl CommandBus {
+    pub(super) async fn reviewed_api_variables(
+        &self,
+        workspace: &str,
+        environment: Option<&str>,
+        expected: &ApiVariableVersions,
+    ) -> AppResult<WorkspaceVariableSnapshot> {
+        let snapshot = self
+            .workspace
+            .variable_snapshot(workspace, environment)
+            .await?;
+        let local = &snapshot.variables;
+        let scoped = snapshot
+            .environment
+            .as_ref()
+            .map_or(&[][..], |env| env.variables.as_slice());
+        if expected.workspace.len() != local.len()
+            || expected.environment.len() != scoped.len()
+            || local
+                .iter()
+                .any(|v| expected.workspace.get(&v.id) != Some(&v.revision))
+            || scoped
+                .iter()
+                .any(|v| expected.environment.get(&v.id) != Some(&v.revision))
+        {
+            return Err(AppError::RowConflict("API_REVIEW_CHANGED".into()));
+        }
+        Ok(snapshot)
+    }
+
     pub async fn api_routes(
         &self,
         workspace: &str,

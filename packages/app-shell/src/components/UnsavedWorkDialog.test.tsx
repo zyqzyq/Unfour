@@ -36,7 +36,7 @@ it.each([false, true])("names the actual workspace action for a running session 
     </FeedbackProvider></I18nProvider>
   </QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "Leave" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Active sessions or tasks" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Active requests, sessions or tasks" }));
   expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
   expect(dialog.queryByRole("button", { name: "Close window" })).toBeNull();
   expect(proceed).not.toHaveBeenCalled();

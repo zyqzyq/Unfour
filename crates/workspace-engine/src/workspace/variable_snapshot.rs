@@ -16,7 +16,7 @@ impl WorkspaceVariableSnapshot {
         self.resolver_with_overrides(include_environment, &[])
     }
 
-    pub(super) fn resolver_with_overrides(
+    pub fn resolver_with_overrides(
         &self,
         include_environment: bool,
         overrides: &[KeyValue],

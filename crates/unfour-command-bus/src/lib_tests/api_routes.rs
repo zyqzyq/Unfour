@@ -6,6 +6,82 @@ fn edit(expected: ApiRoute, route: ApiRoute) -> ApiRouteEdit {
 }
 
 #[tokio::test]
+async fn reviewed_history_requires_the_same_variables_before_scripts_and_http() {
+    let bus = test_bus().await;
+    let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let (url, received) = spawn_api_test_server();
+    let variable = |key: &str, value: &str| WorkspaceVariableInput {
+        id: None,
+        key: key.into(),
+        value: value.into(),
+        is_secret: false,
+        is_enabled: true,
+        description: None,
+        sort_order: 0,
+    };
+    let base = bus
+        .workspace_variable_create(ws.clone(), variable("BASE", &url))
+        .await
+        .unwrap();
+    let env = bus
+        .workspace_environment_create(ws.clone(), "Dev".into())
+        .await
+        .unwrap();
+    let scoped = bus
+        .workspace_environment_variables_replace(
+            ws.clone(),
+            env.id.clone(),
+            vec![variable("PATH", "old")],
+        )
+        .await
+        .unwrap();
+    bus.workspace_environment_set_active(ws.clone(), Some(env.id.clone()))
+        .await
+        .unwrap();
+    let mut preview: ApiRoutingInput = serde_json::from_value(serde_json::json!({
+        "expectedEnvironmentId": env.id, "expectedEffective": {"mode": "direct"}
+    }))
+    .unwrap();
+    assert!(
+        preview.expected_variables.is_none(),
+        "legacy clients have no version constraint"
+    );
+    let mut input = api_script_test_input(ws.clone(), "{{BASE}}/{{PATH}}".into());
+    input.pre_request_script = Some(r#"pm.environment.set("PATH", "reviewed")"#.into());
+    for (id, workspace_delta, env_delta) in [
+        ("workspace", 1, 0),
+        ("environment", 0, 1),
+        ("current", 0, 0),
+    ] {
+        preview.expected_variables = Some(unfour_core::network::ApiVariableVersions {
+            workspace: [(base.id.clone(), base.revision + workspace_delta)].into(),
+            environment: [(scoped[0].id.clone(), scoped[0].revision + env_delta)].into(),
+        });
+        let result = bus
+            .send_api_request_routed(id, input.clone(), None, None, Some(&preview))
+            .await;
+        if id == "current" {
+            assert_eq!(result.unwrap().response.unwrap().status, 200);
+            let request = received
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap();
+            assert!(request.starts_with("GET /echo/reviewed? "));
+        } else {
+            let error = result.unwrap_err();
+            assert_eq!(error.code(), "ROW_CONFLICT");
+            assert!(!error.to_string().contains(&url));
+            assert!(received.try_recv().is_err());
+            let current = bus
+                .workspace
+                .variable_snapshot(&ws, Some(&env.id))
+                .await
+                .unwrap();
+            assert_eq!(current.environment.unwrap().variables, scoped);
+        }
+    }
+}
+
+#[tokio::test]
 async fn api_routes_are_workspace_scoped_and_saved_atomically() {
     let bus = test_bus().await;
     let ws = bus.list_workspaces().await.unwrap().active_workspace_id;
@@ -42,6 +118,7 @@ async fn api_routes_are_workspace_scoped_and_saved_atomically() {
         expected_environment_id: Some(env.id.clone()),
         expected_effective: routed.clone(),
         expected_ssh_revision: Some(ssh.revision + 1),
+        expected_variables: None,
     };
     let mut scripted = input.clone();
     scripted.pre_request_script = Some(r#"pm.environment.set("unexpected", "changed")"#.into());
@@ -225,6 +302,7 @@ async fn api_route_preview_change_aborts_before_running_pre_request_scripts_or_h
             ssh_connection_id: "outdated".into(),
         },
         expected_ssh_revision: None,
+        expected_variables: None,
     };
     assert_eq!(
         bus.send_api_request_routed("stale", input, None, None, Some(&preview))

@@ -375,9 +375,9 @@
   "app": {
     "leave": {
       "title": "Unsaved work",
-      "active": "Active sessions or tasks",
+      "active": "Active requests, sessions or tasks",
       "description": "Leaving will discard these changes. Review each item to save it in its editor.",
-      "interrupt": "Leaving may interrupt sessions, tasks or transfers. Remote operations may continue.",
+      "interrupt": "Leaving may interrupt requests, sessions, tasks or transfers. Remote operations may continue.",
       "leaveWorkspace": "Leave workspace",
       "running": "Active",
       "variables": "Workspace variables",
@@ -828,6 +828,7 @@
       "save": "Save",
       "saving": "Saving",
       "duplicateName": "A request named \"{name}\" already exists in this location.",
+      "locationMissing": "The selected location is unavailable. Choose a collection or folder.",
       "saveFailed": "Save failed"
     },
     "variablePreview": {
@@ -1008,6 +1009,7 @@
       "dirty": "Unsaved changes",
       "openRequests": "Open API requests",
       "leaveRequest": "API request · Tab {number}",
+      "leaveSending": "API request · Tab {number} is running. Closing removes access to Stop and the result.",
       "unsaved": "Unsaved request"
     },
     "history": {
@@ -1022,8 +1024,10 @@
       "open": "Open Snapshot",
       "saveAsRequest": "Create Request from Snapshot",
       "snapshotNotice": "This is a sanitized snapshot, not the original template. Auth, scripts and variable references cannot be restored. To rerun a template, open its saved request and check the current environment. Creating a request here uses only the edited snapshot.",
-      "reviewRequired": "Review Auth, scripts, variables and the current environment, then confirm this snapshot as a new request before sending or saving.",
-      "reviewConfirmed": "I’ve checked Auth, scripts, variables and the current environment before saving or sending.",
+      "reviewRequired": "Review Auth, scripts, variables, the current environment and the network route. Confirm this snapshot as a new request before sending or saving.",
+      "reviewConfirmed": "I’ve checked Auth, scripts, variables, the current environment and the network route before saving or sending.",
+      "variablesUnavailable": "Could not verify workspace variables. Reload them before sending.",
+      "variablesChanged": "Variables changed. Review this request again before sending.",
       "redactedBlocked": "Replace or remove all <redacted> values before sending or saving. Hidden credentials cannot be replayed.",
       "authMissing": "Authentication is incomplete. Provide the required credentials or explicitly select No Auth.",
       "sendNew": "Send New Request",

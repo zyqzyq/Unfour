@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiClientPreferences, ApiRequestInput, RequestExecutionResult } from "../../types";
 import { listApiHistory, listApiHistoryPage } from "../api";
 import { handleApiRequestMock } from "./api-requests";
+import { mockApiRoutes } from "./api-routes";
 import * as state from "./state";
 import { mockStore, mockWorkspace } from "./state";
 
@@ -16,6 +17,22 @@ describe("API request browser mock execution control", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("rejects stale reviewed variable revisions before browser dispatch", async () => {
+    const fetchRequest = vi.fn();
+    vi.stubGlobal("fetch", fetchRequest);
+    const { environmentId, effective } = mockApiRoutes(mockWorkspace.id);
+    await expect(handleApiRequestMock("api_send_request_v2", {
+      input: input("https://example.test", 0),
+      routing: {
+        expectedEnvironmentId: environmentId,
+        expectedEffective: effective,
+        expectedVariables: { workspace: { removed: 1 }, environment: {} },
+      },
+    })).rejects.toMatchObject({ code: "ROW_CONFLICT" });
+    expect(fetchRequest).not.toHaveBeenCalled();
+    expect(mockStore.history).toEqual([]);
   });
 
   it("persists a zero-default local preference", async () => {
@@ -92,7 +109,7 @@ describe("API request browser mock execution control", () => {
     const request = input("https://example.test/books?author={{person}}&access_token=inline-secret", 0);
     request.name = "Search header-secret";
     request.headers = [
-      { key: "Authorization", value: "Bearer header-secret", enabled: true },
+      { key: "Authorization", value: "  Bearer  header-secret  ", enabled: true },
       { key: "X-Author-Id", value: "42", enabled: true },
     ];
     request.authJson = JSON.stringify({ type: "api-key", addTo: "query", key: "{{slot}}", value: "query-secret" });

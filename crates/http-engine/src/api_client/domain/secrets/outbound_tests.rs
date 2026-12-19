@@ -125,6 +125,8 @@ fn outbound_safety_legacy_name_is_projected_before_truncation() {
 fn review_regression_truncated_authority_keeps_user_titles_and_host_ports() {
     let url = "https://example.invalid/new";
     let project = |s: &str| portable_name(s, "GET", url, url, "{}");
+    let relative = format!("GET //user:{}", "x".repeat(120 - "GET //user:".len()));
+    assert_eq!(project(&relative), "GET //<redacted>");
     for suffix in ["", " Copy"] {
         let stem: String = format!(
             "GET https://user:sentinel{}@example.invalid",

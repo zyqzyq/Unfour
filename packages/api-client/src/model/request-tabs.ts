@@ -25,7 +25,7 @@ import type {
   ResponseTab,
 } from "./types";
 
-import type { ApiHistoryGroup, ApiRequestTab, ApiTabsState } from "./request-tab-types";
+import type { ApiHistoryGroup, ApiRequestTab, ApiTabsState, SaveIdentity } from "./request-tab-types";
 import { normalizeRequestDraft } from "./request-tab-state";
 
 export * from "./request-tab-presentation";
@@ -41,10 +41,16 @@ export function emptyApiTabsState(workspaceId: string): ApiTabsState {
   };
 }
 
+export function requestTabBusy(tab: ApiRequestTab): boolean {
+  return tab.saving || tab.sending || tab.cancelling;
+}
+
 export function requestTabNeedsCloseConfirmation(tab: ApiRequestTab): boolean {
-  if (tab.saving) {
-    return true;
-  }
+  return requestTabBusy(tab) || requestTabHasChanges(tab);
+}
+
+export function requestTabHasChanges(tab: ApiRequestTab): boolean {
+  if (tab.pendingLocation) return true;
   if (tab.baseline !== null) {
     return normalizeRequestDraft(tab.draft) !== tab.baseline;
   }
@@ -231,6 +237,15 @@ export function setActiveApiTab(
     : state;
 }
 
+export function rememberSaveIdentity(state: ApiTabsState, tabId: string, identity: SaveIdentity): ApiTabsState {
+  const { name, collectionId, parentFolderId, createCollectionName, newFolderName } = identity;
+  return updateTab(state, tabId, (tab) => ({
+    ...tab,
+    draft: { ...tab.draft, name, collectionId, parentFolderId, terminalConfirmed: false },
+    pendingLocation: createCollectionName || newFolderName ? { createCollectionName, newFolderName } : undefined,
+  }));
+}
+
 export function setTabRequestPanel(
   state: ApiTabsState,
   tabId: string,
@@ -379,6 +394,7 @@ export function completeTabSave(
             id: nextId,
             saveError: null,
             savedRequestId: saved.id,
+            pendingLocation: undefined,
             savedRevision: saved.revision,
             externalChange: undefined,
             saving: false,
@@ -414,7 +430,7 @@ export function closeApiTab(
   tabId: string,
 ): ApiTabsState {
   const index = state.tabs.findIndex((tab) => tab.id === tabId);
-  if (index < 0) {
+  if (index < 0 || requestTabBusy(state.tabs[index])) {
     return state;
   }
   const tabs = state.tabs.filter((tab) => tab.id !== tabId);
@@ -433,6 +449,9 @@ export function closeApiTabs(
   tabIds: string[],
 ): ApiTabsState {
   const closingIds = new Set(tabIds);
+  for (const tab of state.tabs) {
+    if (requestTabBusy(tab)) closingIds.delete(tab.id);
+  }
   if (!closingIds.size) {
     return state;
   }

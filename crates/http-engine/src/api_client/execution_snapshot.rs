@@ -65,7 +65,7 @@ pub(super) fn snapshot(
     complete.url = url.to_string();
     let url = super::history_redaction::sanitize_with_secrets(&complete, &[], "", secrets)?.url;
     Ok(ApiExecutedRequestSnapshot {
-        method: super::history_redaction::scrub_values(&input.method, secrets),
+        method: safe.method,
         url,
         headers: serde_json::from_str(&safe.headers)?,
         query,
@@ -82,7 +82,7 @@ pub(super) fn snapshot(
 /// A redacted export or history is not an executable credential source.
 pub(super) fn validate_replay_values(input: &ApiRequestInput) -> AppResult<()> {
     let encoded = serde_json::json!({
-        "url": input.url, "headers": input.headers, "query": input.query,
+        "method": input.method, "url": input.url, "headers": input.headers, "query": input.query,
         "body": input.body, "auth": input.auth_json,
     })
     .to_string();

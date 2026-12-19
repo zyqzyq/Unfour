@@ -14,6 +14,7 @@ import {
   methodToneClass,
   requestTabTitle,
   requestTabVisualState,
+  requestTabBusy,
   type ApiRequestTab,
 } from "../model/request-tabs";
 
@@ -41,7 +42,7 @@ export function ApiRequestTabs({
   tabs: ApiRequestTab[];
 }) {
   const { t } = useI18n();
-  const savedTabCount = tabs.filter((tab) => getTabSaveState(tab) === "saved").length;
+  const savedTabCount = tabs.filter((tab) => !requestTabBusy(tab) && getTabSaveState(tab) === "saved").length;
 
   return (
     <div className="u-document-tabbar h-[var(--u-size-tabbar)]">
@@ -93,7 +94,7 @@ export function ApiRequestTabs({
               </button>
               <button
                 aria-label={t("api.tabs.close", { title })}
-                disabled={tab.saving}
+                disabled={requestTabBusy(tab)}
                 className="u-document-tab-close grid h-5 w-5 shrink-0 place-items-center rounded-[var(--u-radius-sm)] text-[var(--u-color-text-soft)] hover:bg-[var(--u-color-surface-hover)]"
                 onClick={() => onClose(tab)}
                 type="button"
@@ -106,7 +107,7 @@ export function ApiRequestTabs({
             <ContextMenu key={tab.id}>
               <ContextMenuTrigger asChild>{tabNode}</ContextMenuTrigger>
               <ContextMenuContent>
-                <ContextMenuItem disabled={tab.saving} onSelect={() => onClose(tab)}>
+                <ContextMenuItem disabled={requestTabBusy(tab)} onSelect={() => onClose(tab)}>
                   {t("api.tabs.closeTab")}
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={onCloseAll}>

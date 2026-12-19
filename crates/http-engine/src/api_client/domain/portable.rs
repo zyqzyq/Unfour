@@ -1,3 +1,4 @@
+use super::super::helpers::authority_start;
 use super::secrets::{project_request_rows, request_rows, snapshot_body, snapshot_request_url};
 use unfour_core::models::{ApiSavedRequest, KeyValue};
 use unfour_core::redaction::REDACTED_VALUE;
@@ -56,8 +57,8 @@ pub(in crate::api_client) fn portable_name(
                 .is_some_and(|(scheme, _)| !scheme.contains(char::is_whitespace));
         if is_method && looks_like_url {
             if name.chars().count() == 120 {
-                if let Some(scheme) = truncated_userinfo_scheme(url) {
-                    return format!("{verb} {scheme}://{REDACTED_VALUE}");
+                if let Some(prefix) = truncated_userinfo_prefix(url) {
+                    return format!("{verb} {prefix}{REDACTED_VALUE}");
                 }
             }
             let projected = snapshot_request_url(url, auth);
@@ -77,12 +78,10 @@ pub(in crate::api_client) fn portable_name(
 /// A capped METHOD + URL (also when duplicated) can end inside user:password
 /// before the '@' required by normal URL projection. Exclude complete host
 /// ports and colons belonging to a path, query, fragment or IPv6 literal.
-fn truncated_userinfo_scheme(url: &str) -> Option<&str> {
-    let (scheme, authority) = url.trim_end_matches(" Copy").split_once("://")?;
-    if scheme.contains(['/', '?', '#'])
-        || authority.starts_with('[')
-        || authority.contains(['@', '/', '?', '#'])
-    {
+fn truncated_userinfo_prefix(url: &str) -> Option<&str> {
+    let url = url.trim_end_matches(" Copy");
+    let (prefix, authority) = url.split_at(authority_start(url)?);
+    if authority.starts_with('[') || authority.contains(['@', '/', '?', '#']) {
         return None;
     }
     let (_, tail) = authority.split_once(':')?;
@@ -93,7 +92,7 @@ fn truncated_userinfo_scheme(url: &str) -> Option<&str> {
     {
         return None;
     }
-    Some(scheme)
+    Some(prefix)
 }
 
 /// Only fields needed by an untrusted saved-request reader. No auth object,

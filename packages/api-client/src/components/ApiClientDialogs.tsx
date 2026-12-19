@@ -46,11 +46,12 @@ export function ApiClientDialogs({
           collections={collections}
           defaultCollectionId={saveDialogTab.draft.collectionId}
           defaultParentFolderId={saveDialogTab.draft.parentFolderId}
+          pendingLocation={saveDialogTab.pendingLocation}
           defaultName={saveDialogTab.draft.name}
           error={saveDialogError}
           notice={saveDialogTab.source === "history" ? t("api.history.snapshotNotice") : undefined}
           folders={folders}
-          key={saveDialogTab.id}
+          key={JSON.stringify([saveDialogTab.id, saveDialogTab.draft.collectionId, saveDialogTab.draft.parentFolderId])}
           savedRequests={savedRequests}
           onCancel={onCancelSave}
           onSave={onSaveIdentity}

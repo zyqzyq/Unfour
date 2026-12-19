@@ -13,6 +13,7 @@ mod requests;
 mod scripts;
 pub(super) use scripts::restore_script;
 mod secrets;
+pub(super) use secrets::history_request_secret_values;
 pub use secrets::runtime_request_secret_values;
 mod snapshot;
 mod workspace_cascade;

@@ -1,3 +1,4 @@
+use super::super::helpers::{split_url_target, url_parameters};
 use super::model::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use unfour_core::models::ApiSavedRequest;
@@ -64,7 +65,8 @@ pub(super) fn build_tags(
 }
 
 pub(super) fn prepare_request(request: &ApiSavedRequest) -> PreparedRequest<'_> {
-    let (server, original_path) = split_url(&request.url);
+    let (server, original_path) = split_url_target(&request.url);
+    let original_path = normalize_leading_slash(original_path);
     let (openapi_path, path_parameters) = normalize_path(&original_path);
     let mut template_variables = extract_template_variables(&request.url);
     if let Some(body) = &request.body {
@@ -77,43 +79,12 @@ pub(super) fn prepare_request(request: &ApiSavedRequest) -> PreparedRequest<'_> 
     PreparedRequest {
         request,
         auth: parse_auth(&request.auth_json),
-        server,
+        server: server.map(str::to_owned),
         original_path,
         openapi_path,
         path_parameters,
         template_variables,
     }
-}
-
-fn split_url(raw: &str) -> (Option<String>, String) {
-    let without_fragment = raw.trim().split('#').next().unwrap_or_default();
-    let without_query = without_fragment.split('?').next().unwrap_or_default();
-    if let Some(scheme_end) = without_query.find("://") {
-        let authority_start = scheme_end + 3;
-        let path_start = without_query[authority_start..]
-            .find('/')
-            .map(|index| authority_start + index);
-        return match path_start {
-            Some(index) => (
-                Some(without_query[..index].to_string()),
-                normalize_leading_slash(&without_query[index..]),
-            ),
-            None => (Some(without_query.to_string()), "/".to_string()),
-        };
-    }
-    if without_query.starts_with("{{") {
-        if let Some(end) = without_query.find("}}") {
-            let suffix_start = end + 2;
-            if suffix_start == without_query.len() || without_query[suffix_start..].starts_with('/')
-            {
-                return (
-                    Some(without_query[..suffix_start].to_string()),
-                    normalize_leading_slash(&without_query[suffix_start..]),
-                );
-            }
-        }
-    }
-    (None, normalize_leading_slash(without_query))
 }
 
 fn normalize_leading_slash(value: &str) -> String {
@@ -128,7 +99,6 @@ fn normalize_leading_slash(value: &str) -> String {
 }
 
 fn normalize_path(path: &str) -> (String, Vec<String>) {
-    let mut parameters = Vec::new();
     let segments = path
         .split('/')
         .map(|segment| {
@@ -136,25 +106,19 @@ fn normalize_path(path: &str) -> (String, Vec<String>) {
                 .strip_prefix(':')
                 .filter(|name| valid_parameter_name(name))
             {
-                parameters.push(name.to_string());
                 return format!("{{{name}}}");
             }
             let mut output = segment.to_string();
             for name in extract_template_variables(segment) {
                 output = output.replace(&format!("{{{{{name}}}}}"), &format!("{{{name}}}"));
-                parameters.push(name);
-            }
-            if output.starts_with('{') && output.ends_with('}') && !output.starts_with("{{") {
-                let name = &output[1..output.len().saturating_sub(1)];
-                if valid_parameter_name(name) {
-                    parameters.push(name.to_string());
-                }
             }
             output
         })
         .collect::<Vec<_>>();
+    let path = normalize_leading_slash(&segments.join("/"));
+    let mut parameters = url_parameters(&path).map(str::to_owned).collect::<Vec<_>>();
     parameters.dedup();
-    (normalize_leading_slash(&segments.join("/")), parameters)
+    (path, parameters)
 }
 
 fn valid_parameter_name(value: &str) -> bool {

@@ -12,16 +12,20 @@ export function effectiveApiRoute(routes: Routes, draft?: ApiRoute): ApiRoute {
   return draft.mode === "inherit" ? routes.environment : draft;
 }
 
+export function useApiRouteQuery(workspaceId: string, requestId: string | null, environmentId: string | null, enabled: boolean) {
+  return useQuery({
+    networkMode: "always",
+    enabled: Boolean(workspaceId && enabled),
+    queryKey: routeQueryKey(workspaceId, requestId, environmentId),
+    queryFn: () => getApiRoutes(workspaceId, requestId, environmentId),
+    meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["environments", "api-requests", "ssh-connections"] },
+  });
+}
+
 export function useApiRoutes(workspaceId: string, tab: ApiRequestTab | null, environmentId: string | null, environmentStatus: "pending" | "error" | "success") {
   const environmentReady = environmentStatus === "success";
   const client = useQueryClient();
-  const query = useQuery({
-    networkMode: "always",
-    enabled: Boolean(workspaceId && tab && environmentReady),
-    queryKey: routeQueryKey(workspaceId, tab?.savedRequestId, environmentId),
-    queryFn: () => getApiRoutes(workspaceId, tab?.savedRequestId, environmentId),
-    meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["environments", "api-requests", "ssh-connections"] },
-  });
+  const query = useApiRouteQuery(workspaceId, tab?.savedRequestId ?? null, environmentId, Boolean(tab && environmentReady));
   const ssh = useQuery({
     networkMode: "always",
     enabled: Boolean(workspaceId && tab),

@@ -13,6 +13,14 @@ import type {
   ResponseTab,
 } from "./types";
 
+export type SaveIdentity = {
+  collectionId: string | null;
+  createCollectionName?: string;
+  name: string;
+  newFolderName?: string;
+  parentFolderId: string | null;
+};
+
 export type ApiRequestTab = {
   baseline: string | null;
   cancelling: boolean;
@@ -26,6 +34,8 @@ export type ApiRequestTab = {
   response: ApiResponse | null;
   responseTab: ResponseTab;
   saveError: string | null;
+  /** Interrupted save prompts retain unfinished location names with the owning tab. */
+  pendingLocation?: Pick<SaveIdentity, "createCollectionName" | "newFolderName">;
   savedRequestId: string | null;
   savedRevision?: number;
   externalChange?: "updated" | "deleted";

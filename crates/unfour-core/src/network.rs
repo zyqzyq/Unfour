@@ -44,6 +44,15 @@ pub struct ApiRoutingInput {
     pub expected_environment_id: Option<String>,
     pub expected_effective: ApiRoute,
     pub expected_ssh_revision: Option<i64>,
+    /// Only replay of a reviewed history snapshot pins variable revisions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_variables: Option<ApiVariableVersions>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ApiVariableVersions {
+    pub workspace: std::collections::HashMap<String, i64>,
+    pub environment: std::collections::HashMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

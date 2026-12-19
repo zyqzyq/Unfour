@@ -30,6 +30,18 @@ function renderDialog(overrides: Partial<Parameters<typeof ApiSaveDialog>[0]> = 
 }
 
 describe("ApiSaveDialog", () => {
+  it("requires a new selection instead of silently substituting another location", () => {
+    const { onSave } = renderDialog({
+      defaultName: "Health", defaultCollectionId: "removed",
+      collections: [{ workspaceId: "w", createdAt: "", updatedAt: "", description: null, id: "b", name: "Other", sortOrder: 0 }],
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByText(/selected location is unavailable/)).toBeVisible();
+    fireEvent.click(screen.getByText("Other"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ collectionId: "b" }));
+  });
+
   it("honors an explicit save destination even when another collection is ordered first", () => {
     const collection = { workspaceId: "w", createdAt: "", updatedAt: "", description: null };
     const { onSave } = renderDialog({

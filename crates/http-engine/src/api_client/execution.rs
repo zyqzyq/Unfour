@@ -310,10 +310,7 @@ impl ApiClientService {
         .bind(&id)
         .bind(&input.workspace_id)
         .bind(safe.name)
-        .bind(super::history_redaction::scrub_values(
-            &input.method.to_uppercase(),
-            secrets,
-        ))
+        .bind(safe.method)
         .bind(safe.url)
         .bind(safe.headers)
         .bind(safe.query)

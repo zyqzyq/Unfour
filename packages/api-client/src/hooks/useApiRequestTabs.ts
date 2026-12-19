@@ -1,7 +1,7 @@
 import { useFeedback, useI18n, createTranslator, type TFunction } from "@unfour/ui";
 import { useSavedApiRequests } from "./useSavedApiRequests";
 import { multipartRuntimeInput, multipartValidation } from "../model/multipart";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteApiRequest,
@@ -22,6 +22,7 @@ import { errorCode, formatError, shouldAppendOutcomeWarning } from "../model/api
 import { isTerminalApiError, terminalApiSendError } from "../model/terminal-api";
 import { effectiveApiRoute, environmentRouteMutationKey, useApiRoutes } from "./useApiRoutes";
 import { useTerminalApiConfirmation } from "./useTerminalApiConfirmation";
+import { historyVariableVersions, useHistoryReview } from "./useHistoryReview";
 import { historyReplayError, localizeReplayError } from "../model/history-replay";
 import {
   DEFAULT_API_TAB_STATE,
@@ -127,7 +128,15 @@ export function useApiRequestTabs(workspaceId: string) {
       const store = useApiRequestTabStore.getState();
       const current = store.byWorkspace[workspaceId]?.tabs.find((tab) => tab.executionId === variables.executionId);
       const code = errorCode(error);
-      const message = sendErrorMessage(workspaceId, code, formatError(error), error);
+      const staleVariables = code === "ROW_CONFLICT" && variables.routing.expectedVariables;
+      if (staleVariables) {
+        void queryClient.invalidateQueries({ queryKey: ["workspace-variables", workspaceId] });
+        void queryClient.invalidateQueries({ queryKey: ["workspace-environments", workspaceId] });
+      }
+      if (current?.source === "history" && (staleVariables || code === "SSH_TUNNEL_ROUTE_CHANGED")) {
+        store.updateTabDraft(workspaceId, current.id, { historyReviewConfirmed: false });
+      }
+      const message = staleVariables ? t("api.history.variablesChanged") : sendErrorMessage(workspaceId, code, formatError(error), error);
       if (current) store.failTabSend(workspaceId, current.id, message, code);
       if (variables.temporaryHandle) void queryClient.invalidateQueries({ queryKey: ["api-live-sessions", workspaceId] });
     },
@@ -205,17 +214,9 @@ export function useApiRequestTabs(workspaceId: string) {
     [environments],
   );
   const environmentId = activeEnvironment?.id ?? null;
-  // The review covers the current environment, including background tabs.
-  // Environment variables can change independently of the parent revision.
-  useLayoutEffect(() => {
-    const store = useApiRequestTabStore.getState();
-    for (const tab of store.byWorkspace[workspaceId]?.tabs ?? []) {
-      if (tab.source === "history" && tab.draft.historyReviewConfirmed) {
-        store.updateTabDraft(workspaceId, tab.id, { historyReviewConfirmed: false });
-      }
-    }
-  }, [activeEnvironment, workspaceId]);
   const routing = useApiRoutes(workspaceId, activeTab, environmentId, environmentsQuery.status);
+  const reviewVariables = useHistoryReview(workspaceId, state.tabs.some((tab) => tab.source === "history"),
+    environmentId, environmentsQuery.isSuccess && Boolean(activeTab?.savedRequestId));
   useTerminalApiConfirmation(workspaceId, activeTab, routing, environmentId);
   const newRequest = useCallback((draft?: RequestDraft) => {
     useApiRequestTabStore.getState().newRequest(workspaceId, draft);
@@ -243,16 +244,26 @@ export function useApiRequestTabs(workspaceId: string) {
       }
       // Claim the workspace before the asynchronous history read completes.
       store.initializeWorkspace(workspaceId);
+      const selected = () => {
+        const slice = useApiRequestTabStore.getState().byWorkspace[workspaceId];
+        return slice?.tabs.find((tab) => tab.id === slice.activeTabId);
+      };
+      const original = selected();
+      const current = () => {
+        const active = selected();
+        // The inline editor keeps its text locally until it commits.
+        return isCurrent() && !active?.nameEditing && active?.draft === original?.draft;
+      };
       try {
         const detail = await getApiHistoryDetail(workspaceId, historyId);
-        if (!isCurrent()) return;
+        if (!current()) return;
         if (detail.workspaceId !== workspaceId || detail.id !== historyId) {
           feedback.error(t("api.sidebar.historyError"));
           return;
         }
         store.openHistory(workspaceId, detail);
       } catch {
-        if (isCurrent()) feedback.error(t("api.sidebar.historyError"));
+        if (current()) feedback.error(t("api.sidebar.historyError"));
       }
     },
     [feedback, t, workspaceId],
@@ -298,6 +309,11 @@ export function useApiRequestTabs(workspaceId: string) {
         useApiRequestTabStore.getState().failTabSend(workspaceId, tab.id, message);
         return;
       }
+      const expectedVariables = tab.source === "history" ? historyVariableVersions(queryClient, workspaceId) : undefined;
+      if (tab.source === "history" && !expectedVariables) {
+        useApiRequestTabStore.getState().failTabSend(workspaceId, tab.id, t("api.history.variablesUnavailable"));
+        return;
+      }
       const input = tabToInput(tab, workspaceId, { purpose: "send" });
       const executionId = crypto.randomUUID();
       useApiRequestTabStore.getState().startTabSend(workspaceId, tab.id, input, executionId);
@@ -306,6 +322,7 @@ export function useApiRequestTabs(workspaceId: string) {
         requestId: tab.savedRequestId, route: tab.draft.route?.route,
         expectedEnvironmentId: routes.environmentId, expectedEffective: effectiveApiRoute(routes, tab.draft.route?.route),
         expectedSshRevision: routing.selectedHost?.revision,
+        ...(expectedVariables && { expectedVariables }),
       } });
     },
     [sendRequest, workspaceId, t, queryClient, activeTab?.id, routing.ready, routing.routes, routing.selectedHost?.revision, routing.temporary.data],
@@ -351,7 +368,7 @@ export function useApiRequestTabs(workspaceId: string) {
       }
       const draft = identity ? { ...tab.draft, ...identity } : tab.draft;
       if (identity) {
-        useApiRequestTabStore.getState().updateTabDraft(workspaceId, tab.id, identity);
+        useApiRequestTabStore.getState().rememberSaveIdentity(workspaceId, tab.id, identity);
       }
       useApiRequestTabStore.getState().startTabSave(workspaceId, tab.id);
       try {
@@ -372,6 +389,7 @@ export function useApiRequestTabs(workspaceId: string) {
 
   return {
     activeEnvironment,
+    reviewVariables,
     routing,
     activeTab,
     collectionStatus,

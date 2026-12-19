@@ -2,7 +2,7 @@ use super::{
     decode_query_component, is_auth_plain_field, is_form_urlencoded, split_url_query,
     userinfo_password_span,
 };
-use crate::api_client::helpers::is_sensitive_http_field;
+use crate::api_client::helpers::{history_rows, is_sensitive_http_field};
 use serde_json::Value;
 use unfour_core::{
     models::{ApiRequestInput, KeyValue},
@@ -16,6 +16,21 @@ mod tests;
 /// This is runtime provenance for diagnostic scrubbing, never persisted metadata.
 /// Shared by execution snapshots, API history, and Flow diagnostics.
 pub fn runtime_request_secret_values(request: &ApiRequestInput) -> AppResult<Vec<String>> {
+    request_secret_values(request, false)
+}
+
+/// Legacy history can contain disabled fields and copies of their values
+/// elsewhere. They are redaction inputs only, never part of a live request.
+pub(in crate::api_client) fn history_request_secret_values(
+    request: &ApiRequestInput,
+) -> AppResult<Vec<String>> {
+    request_secret_values(request, true)
+}
+
+fn request_secret_values(
+    request: &ApiRequestInput,
+    include_disabled: bool,
+) -> AppResult<Vec<String>> {
     let mut secrets = Vec::new();
     let auth: Value = serde_json::from_str(request.auth_json.as_deref().unwrap_or("{}"))?;
     collect_json(&auth, false, true, &mut secrets);
@@ -24,7 +39,7 @@ pub fn runtime_request_secret_values(request: &ApiRequestInput) -> AppResult<Vec
         .flatten();
     let query_auth = auth["addTo"] == "query";
     for (rows, query) in [(&request.headers, false), (&request.query, true)] {
-        for row in rows.iter().filter(|row| row.enabled) {
+        for row in rows.iter().filter(|row| row.enabled || include_disabled) {
             let custom = query == query_auth
                 && custom_key.is_some_and(|key| {
                     if query {
@@ -41,9 +56,11 @@ pub fn runtime_request_secret_values(request: &ApiRequestInput) -> AppResult<Vec
                         "authorization" | "proxy-authorization"
                     )
                 {
-                    if let Some((_, credential)) = row.value.split_once(' ') {
-                        secrets.push(credential.to_owned());
-                    }
+                    let value = row.value.trim();
+                    let credential = value
+                        .split_once(char::is_whitespace)
+                        .map_or(value, |(_, credential)| credential.trim());
+                    secrets.push(credential.to_owned());
                 }
             }
         }
@@ -70,10 +87,17 @@ pub fn runtime_request_secret_values(request: &ApiRequestInput) -> AppResult<Vec
     }
     if let Some(body) = &request.body {
         if is_form_urlencoded(&request.body_kind) {
-            if let Ok(rows) = serde_json::from_str::<Vec<KeyValue>>(body) {
+            let rows = if include_disabled {
+                history_rows(body)
+            } else {
+                serde_json::from_str::<Vec<KeyValue>>(body).ok()
+            };
+            if let Some(rows) = rows {
                 secrets.extend(
                     rows.into_iter()
-                        .filter(|row| row.enabled && is_sensitive_http_field(&row.key))
+                        .filter(|row| {
+                            (row.enabled || include_disabled) && is_sensitive_http_field(&row.key)
+                        })
                         .map(|row| row.value),
                 );
             } else {

@@ -9,8 +9,8 @@ import { useApiRequestTabs } from "./hooks/useApiRequestTabs";
 import { useApiRequestSelection } from "./hooks/useApiRequestSelection";
 import { useApiCollections } from "./hooks/useApiCollections";
 import { useApiCollectionFolders } from "./hooks/useApiCollectionFolders";
-import { deriveTabResponseState, getTabSaveState, requestTabNeedsCloseConfirmation, type ApiRequestTab } from "./model/request-tabs";
-import type { ApiOpenIntent } from "./model/types";
+import { deriveTabResponseState, getTabSaveState, requestTabBusy, requestTabNeedsCloseConfirmation, type ApiRequestTab } from "./model/request-tabs";
+import type { ApiOpenIntent, RequestDraft } from "./model/types";
 import { ApiRequestTabs } from "./components/ApiRequestTabs";
 import type { SaveIdentity } from "./components/ApiSaveDialog";
 import { findDuplicateRequestName } from "./request-utils";
@@ -48,6 +48,7 @@ function WorkspaceApiClient({
   const { t } = useI18n();
   const {
     activeEnvironment,
+    reviewVariables,
     routing,
     activeTab,
     closeTab,
@@ -145,11 +146,12 @@ function WorkspaceApiClient({
     [updateDraft],
   );
 
-  const handleNewRequest = useCallback(() => {
+  const createRequest = useCallback((draft?: RequestDraft) => {
     pendingHistory.current = null;
     pendingSend.current = null;
-    newRequest();
+    newRequest(draft);
   }, [newRequest]);
+  const handleNewRequest = useCallback(() => createRequest(), [createRequest]);
 
   const handleSelectTab = useCallback((tabId: string) => {
     pendingHistory.current = null;
@@ -169,7 +171,8 @@ function WorkspaceApiClient({
     } else {
       const pending = { tabId: `history:${intent.historyId}`, save: intent.action === "save" };
       pendingHistory.current = pending;
-      void openHistory(intent.historyId, () => Boolean(pageRef.current) && pendingHistory.current === pending);
+      void openHistory(intent.historyId, () => Boolean(pageRef.current) && pendingHistory.current === pending &&
+        !document.querySelector('[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])'));
     }
   }, [environmentId, newRequest, openHistory, openSaved, workspaceId]);
 
@@ -272,7 +275,7 @@ function WorkspaceApiClient({
     while (pendingCloseQueueRef.current.length) {
       const tabId = pendingCloseQueueRef.current.shift();
       const tab = tabs.find((item) => item.id === tabId);
-      if (!tab || tab.saving || tab.nameEditing) continue;
+      if (!tab || requestTabBusy(tab) || tab.nameEditing) continue;
       if (!requestTabNeedsCloseConfirmation(tab)) {
         immediateIds.push(tab.id);
         continue;
@@ -290,7 +293,7 @@ function WorkspaceApiClient({
   function requestCloseMany(tabsToClose: ApiRequestTab[]) {
     pendingHistory.current = null;
     if (tabsToClose.some((tab) => tab.id === pendingSend.current?.tab.id)) pendingSend.current = null;
-    pendingCloseQueueRef.current = tabsToClose.map((tab) => tab.id);
+    pendingCloseQueueRef.current = tabsToClose.filter((tab) => !requestTabBusy(tab)).map((tab) => tab.id);
     continuePendingCloseQueue();
   }
 
@@ -318,42 +321,49 @@ function WorkspaceApiClient({
     if (!saveDialogTab || saveDialogPendingRef.current) {
       return;
     }
-    const replayError = historyReplayError(saveDialogTab, t);
-    if (replayError) {
-      // An environment refresh can invalidate the review during naming.
-      if (redirectToReview(saveDialogTab)) {
-        updateDraft(saveDialogTab.id, { name: identity.name });
+    const originalId = saveDialogTab.id;
+    const rememberLocation = () => useApiRequestTabStore.getState().rememberSaveIdentity(workspaceId, originalId, identity);
+    // The environment can change during naming or while creating the destination.
+    // Keep resolved IDs so the next attempt cannot create a second folder.
+    const interrupted = () => {
+      if (!pageRef.current) return true;
+      const live = useApiRequestTabStore.getState().byWorkspace[workspaceId]?.tabs.find((tab) => tab.id === originalId);
+      const replayError = historyReplayError(live ?? saveDialogTab, t);
+      if (!replayError) return false;
+      if (live && redirectToReview(live)) {
+        rememberLocation();
         closeAfterSaveRef.current = null;
         pendingCloseQueueRef.current = [];
         setSaveDialogTabId(null);
-        return;
-      }
-      setSaveDialogError(replayError);
-      return;
-    }
+      } else setSaveDialogError(replayError);
+      return true;
+    };
+    if (interrupted()) return;
     saveDialogPendingRef.current = true;
     setSaveDialogPending(true);
-    const originalId = saveDialogTab.id;
     setSaveDialogError(null);
-    let collectionId = identity.collectionId;
-    let parentFolderId = identity.parentFolderId;
+    let createdLocation = false;
     try {
-      if (identity.createCollectionName || (identity.newFolderName && !collectionId)) {
+      if (identity.createCollectionName || (identity.newFolderName && !identity.collectionId)) {
         const created = await createCollectionMut.mutateAsync(
           identity.createCollectionName || t("api.collection.defaultCollection"),
         );
-        collectionId = created.id;
+        createdLocation = true;
+        identity = { ...identity, collectionId: created.id, createCollectionName: undefined };
+        if (interrupted()) return;
       }
-      if (identity.newFolderName && collectionId) {
+      if (identity.newFolderName && identity.collectionId) {
         const folder = await createFolderMut.mutateAsync({
-          collectionId, name: identity.newFolderName, parentFolderId,
+          collectionId: identity.collectionId, name: identity.newFolderName, parentFolderId: identity.parentFolderId,
         });
-        parentFolderId = folder.id;
+        createdLocation = true;
+        identity = { ...identity, parentFolderId: folder.id, newFolderName: undefined };
+        if (interrupted()) return;
       }
       const savedRequestId = await saveTab(saveDialogTab, {
-        collectionId,
+        collectionId: identity.collectionId,
         name: identity.name,
-        parentFolderId,
+        parentFolderId: identity.parentFolderId,
       });
       if (savedRequestId) {
         setSaveDialogError(null);
@@ -364,6 +374,7 @@ function WorkspaceApiClient({
         }
       }
     } catch (error) {
+      if (createdLocation) rememberLocation();
       setSaveDialogError(formatError(error));
     } finally {
       saveDialogPendingRef.current = false;
@@ -432,7 +443,7 @@ function WorkspaceApiClient({
         {!usesShellSidebar && sidebar}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <ApiRequestTabs
-            endControl={<ApiCurlImport key={workspaceId} onImport={newRequest} />}
+            endControl={<ApiCurlImport key={workspaceId} onImport={createRequest} />}
             activeId={state.activeTabId}
             onClose={requestClose}
             onCloseAll={() => requestCloseMany(state.tabs)}
@@ -459,6 +470,7 @@ function WorkspaceApiClient({
               idleContent={requestAccess}
               environmentId={environmentId}
               routing={routing}
+              reviewVariables={reviewVariables}
               environmentName={activeEnvironment?.name}
               workspaceId={workspaceId}
               activeTab={activeTab}
@@ -468,7 +480,7 @@ function WorkspaceApiClient({
               onResponseTabChange={setResponseTab}
               onSave={requestSave}
               onReload={(tab) => void reloadTab(tab)}
-              onCopyDraft={(tab) => newRequest({ ...tab.draft, collectionId: null, parentFolderId: null })}
+              onCopyDraft={(tab) => createRequest({ ...tab.draft, collectionId: null, parentFolderId: null })}
               onSend={handleSend}
               onStop={(tab) => void cancelTab(tab)}
               onUpdateDraft={updateDraft}

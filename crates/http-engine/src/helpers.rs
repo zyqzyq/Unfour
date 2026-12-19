@@ -15,6 +15,26 @@ pub(super) fn is_sensitive_http_field(key: &str) -> bool {
         || key.to_ascii_lowercase().contains("signature")
 }
 
+/// Keep every readable row for historical redaction. A missing or invalid
+/// enabled flag must not activate a value when the request is reopened.
+pub(super) fn history_rows(raw: &str) -> Option<Vec<KeyValue>> {
+    if let Ok(rows) = serde_json::from_str(raw) {
+        return Some(rows);
+    }
+    let rows = serde_json::from_str::<Vec<serde_json::Value>>(raw).ok()?;
+    Some(
+        rows.iter()
+            .filter_map(|row| {
+                Some(KeyValue {
+                    key: row.get("key")?.as_str()?.to_owned(),
+                    value: row.get("value")?.as_str()?.to_owned(),
+                    enabled: row["enabled"].as_bool().unwrap_or(false),
+                })
+            })
+            .collect(),
+    )
+}
+
 pub(super) fn parse_method(method: &str) -> AppResult<Method> {
     Method::from_bytes(method.trim().to_uppercase().as_bytes())
         .map_err(|_| AppError::Validation(format!("invalid HTTP method: {}", method)))
@@ -54,15 +74,45 @@ pub(super) fn normalize_folder_name(value: String) -> AppResult<String> {
     Ok(name.to_string())
 }
 
-/// Keep the raw authority and path available before URL normalization can
-/// promote a path segment to host (https:///orders) or escape braces.
+/// Network-path references (//host/path) can carry userinfo too, even
+/// though they don't provide an absolute URL suitable for Send.
+pub(super) fn authority_start(raw: &str) -> Option<usize> {
+    if let Some(rest) = raw.trim_start().strip_prefix("//") {
+        return Some(raw.len() - rest.len());
+    }
+    let end = raw.find("://")?;
+    (!raw[..end].contains(['/', '?', '#'])).then_some(end + 3)
+}
+
+/// Split the raw target without decoding escapes or rewriting placeholders.
+/// Keep userinfo, the query and the fragment out of the path projection.
+pub(super) fn split_url_target(raw: &str) -> (Option<&str>, &str) {
+    let target = raw.trim().split(['?', '#']).next().unwrap_or_default();
+    let end = if let Some(start) = authority_start(target) {
+        target[start..]
+            .find('/')
+            .map_or(target.len(), |i| start + i)
+    } else if let Some((_, suffix)) = target
+        .strip_prefix("{{")
+        .and_then(|rest| rest.split_once("}}"))
+        .filter(|(_, suffix)| suffix.is_empty() || suffix.starts_with('/'))
+    {
+        target.len() - suffix.len()
+    } else {
+        return (None, target);
+    };
+    let (server, path) = target.split_at(end);
+    (Some(server), if path.is_empty() { "/" } else { path })
+}
+
+/// Check the raw authority before URL normalization can promote a path
+/// segment to host (https:///orders) or escape braces.
 pub(super) fn http_target(raw_url: &str) -> Option<(&str, &str)> {
-    let raw = raw_url.trim().split(['?', '#']).next()?;
-    let (scheme, rest) = raw.split_once("://")?;
+    let (server, path) = split_url_target(raw_url);
+    let (scheme, authority) = server?.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
-    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     if authority.is_empty() || authority.contains('\\') || authority.contains(char::is_control) {
         return None;
     }
@@ -70,15 +120,17 @@ pub(super) fn http_target(raw_url: &str) -> Option<(&str, &str)> {
 }
 
 /// OpenAPI templates use a single pair of braces. Unfour's {{variables}}
-/// resolve separately, and encoded braces are literal URL content.
+/// resolve separately, and encoded braces are literal URL content. Parameter
+/// names can include punctuation such as array subscripts. Ignore quoted
+/// JSON objects and braces that span path segments.
 pub(super) fn url_parameters(path: &str) -> impl Iterator<Item = &str> {
     path.split_inclusive('}').filter_map(|part| {
         let (prefix, name) = part.strip_suffix('}')?.rsplit_once('{')?;
         (!prefix.ends_with('{')
-            && !name.is_empty()
-            && name
-                .chars()
-                .all(|ch| ch.is_alphanumeric() || "-._~!$&'()*+,;=:@%".contains(ch)))
+            && !name.trim().is_empty()
+            && !name.trim_start().starts_with('"')
+            && !name.contains(['/', '\\'])
+            && !name.contains(char::is_control))
         .then_some(name)
     })
 }

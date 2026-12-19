@@ -378,7 +378,7 @@ async fn redacted_history_values_never_reach_network() {
         "%253Credacted%253E",
         r"\u003credacted\u003e",
     ] {
-        for location in 0..4 {
+        for location in 0..5 {
             let mut input = request("http://127.0.0.1:1/never", None);
             match location {
                 0 => input.url.push_str(&format!("?token={marker}")),
@@ -388,6 +388,7 @@ async fn redacted_history_values_never_reach_network() {
                     enabled: true,
                 }),
                 2 => input.body = Some(format!(r#"{{"value":"{marker}"}}"#)),
+                3 => input.method = marker.into(),
                 _ => {
                     input.auth_json =
                         Some(serde_json::json!({"type":"bearer", "token":marker}).to_string())

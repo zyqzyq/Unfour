@@ -1,4 +1,4 @@
-use super::helpers::is_sensitive_http_field;
+use super::helpers::{history_rows, is_sensitive_http_field};
 use super::*;
 use unfour_core::redaction::{
     is_sensitive_key, redact_json_body, redact_sensitive_lines, REDACTED_VALUE,
@@ -10,6 +10,7 @@ pub(super) const SUMMARY_VERSION: i64 = 2;
 
 pub(super) struct SafeHistory {
     pub name: Option<String>,
+    pub method: String,
     pub url: String,
     pub headers: String,
     pub query: String,
@@ -37,6 +38,7 @@ pub(super) fn sanitize_with_secrets(
     let (name, url) = safe_summary(input, &scrub);
     Ok(SafeHistory {
         name,
+        method: scrub(&input.method),
         url,
         headers: serde_json::to_string(&redacted_rows(
             &input.headers,
@@ -84,7 +86,7 @@ fn safe_summary(
 }
 
 fn scrub_secrets(input: &ApiRequestInput, variable_secrets: &[String]) -> AppResult<Vec<String>> {
-    let mut secrets = runtime_request_secret_values(input)?;
+    let mut secrets = super::domain::history_request_secret_values(input)?;
     secrets.extend(variable_secrets.iter().cloned());
     secrets.retain(|value| !value.is_empty() && value != REDACTED_VALUE);
     Ok(secrets)
@@ -206,9 +208,10 @@ impl ApiClientService {
             for row in rows {
                 let safe = safe_detail(&row)?;
                 sqlx::query(
-                    "UPDATE api_history SET name=?, url=?, request_headers_json=?, request_query_json=?, request_body=?, response_headers_json=?, response_body_preview=?, redaction_version=1 WHERE workspace_id=? AND id=? AND redaction_version=0",
+                    "UPDATE api_history SET name=?, method=?, url=?, request_headers_json=?, request_query_json=?, request_body=?, response_headers_json=?, response_body_preview=?, redaction_version=1 WHERE workspace_id=? AND id=? AND redaction_version=0",
                 )
                 .bind(safe.name)
+                .bind(safe.method)
                 .bind(safe.url)
                 .bind(safe.headers)
                 .bind(safe.query)
@@ -244,7 +247,7 @@ fn safe_detail_with_auth(
     let input = history_input(row, auth_json);
     sanitize(
         &input,
-        &serde_json::from_str::<Vec<KeyValue>>(&row.response_headers_json).unwrap_or_default(),
+        &history_rows(&row.response_headers_json).unwrap_or_default(),
         row.response_body_preview.as_deref().unwrap_or(""),
     )
 }
@@ -255,8 +258,8 @@ fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> ApiRequestI
         name: row.name.clone(),
         method: row.method.clone(),
         url: row.url.clone(),
-        headers: serde_json::from_str(&row.request_headers_json).unwrap_or_default(),
-        query: serde_json::from_str(&row.request_query_json).unwrap_or_default(),
+        headers: history_rows(&row.request_headers_json).unwrap_or_default(),
+        query: history_rows(&row.request_query_json).unwrap_or_default(),
         body: row.request_body.clone(),
         body_kind: row.request_body_kind.clone(),
         auth_json: auth_json.map(str::to_owned),
@@ -300,6 +303,7 @@ pub(super) fn sanitize_detail_with_auth(
 ) -> AppResult<()> {
     let safe = safe_detail_with_auth(row, auth_json)?;
     row.name = safe.name;
+    row.method = safe.method;
     row.url = safe.url;
     row.request_headers_json = safe.headers;
     row.request_query_json = safe.query;

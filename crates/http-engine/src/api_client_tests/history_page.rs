@@ -196,3 +196,71 @@ async fn history_page_matches_only_redacted_summary_fields_before_paginating() {
         assert!(rest.next_cursor.is_none());
     }
 }
+
+#[tokio::test]
+async fn legacy_credentials_stay_out_of_search_and_detail_before_and_after_repair() {
+    let service = service().await;
+    for version in [0, 1] {
+        sqlx::query(
+            r#"INSERT INTO api_history (
+                id, workspace_id, name, method, url, created_at, updated_at, redaction_version,
+                request_headers_json, request_query_json, request_body_kind, request_body,
+                response_body_preview
+            ) VALUES (?, 'workspace-a', 'Report auth-canary', 'METHOD-CANARY',
+                'https://example.test/header-canary/query-canary/form-canary/old-canary',
+                'now', 'now', ?,
+                '[{"key":"Authorization","value":"Bearer  auth-canary","enabled":true},
+                  {"key":"X-Api-Key","value":"METHOD-CANARY","enabled":true},
+                  {"key":"X-Company-Token","value":"header-canary","enabled":false}]',
+                '[{"key":"token","value":"query-canary","enabled":false},
+                  {"key":"password","value":"old-canary"},
+                  {"key":"page","value":"2","enabled":true}]',
+                'form-urlencoded', '[{"key":"password","value":"form-canary","enabled":false}]',
+                '{"echo":"auth-canary header-canary query-canary form-canary old-canary"}'
+            )"#,
+        )
+        .bind(format!("row-{version}"))
+        .bind(version)
+        .execute(service.db.pool())
+        .await
+        .unwrap();
+    }
+    for repaired in [false, true] {
+        if repaired {
+            service.redact_legacy_history().await.unwrap();
+        }
+        assert!(page(&service, search("canary")).await.items.is_empty());
+        let visible = page(&service, search("report")).await;
+        assert_eq!(visible.items.len(), 2);
+        for item in visible.items {
+            assert_eq!(item.method, "<redacted>");
+            let detail = service
+                .history_detail("workspace-a".into(), item.id)
+                .await
+                .unwrap();
+            assert!(!serde_json::to_string(&detail)
+                .unwrap()
+                .to_lowercase()
+                .contains("canary"));
+            let query: Vec<unfour_core::models::KeyValue> =
+                serde_json::from_str(&detail.request_query_json).unwrap();
+            assert_eq!(query.len(), 3);
+            assert!(!query[0].enabled && !query[1].enabled);
+            assert!(query[2].enabled);
+            assert_eq!(query[2].value, "2");
+        }
+        let stored: Vec<String> = sqlx::query_scalar("SELECT method FROM api_history ORDER BY id")
+            .fetch_all(service.db.pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            stored[0],
+            if repaired {
+                "<redacted>"
+            } else {
+                "METHOD-CANARY"
+            }
+        );
+        assert_eq!(stored[1], "METHOD-CANARY");
+    }
+}

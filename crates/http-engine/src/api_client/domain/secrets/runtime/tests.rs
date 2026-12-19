@@ -41,6 +41,27 @@ fn runtime_values_cover_nested_json_and_enabled_rows_without_ordinary_data() {
 }
 
 #[test]
+fn authorization_whitespace_does_not_hide_repeated_credentials_from_redaction() {
+    for key in ["Authorization", "Proxy-Authorization"] {
+        for value in [
+            "Bearer  credential",
+            " Bearer\tcredential  ",
+            "Basic   credential",
+            " credential ",
+        ] {
+            let mut input = request();
+            input.headers.push(KeyValue {
+                key: key.into(),
+                value: value.into(),
+                enabled: true,
+            });
+            let secrets = runtime_request_secret_values(&input).unwrap();
+            assert!(secrets.iter().any(|v| v == "credential"));
+        }
+    }
+}
+
+#[test]
 fn runtime_custom_auth_slots_and_encoded_url_values() {
     let mut input = request();
     input.auth_json = Some(

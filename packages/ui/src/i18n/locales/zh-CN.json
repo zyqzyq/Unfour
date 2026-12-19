@@ -375,9 +375,9 @@
   "app": {
     "leave": {
       "title": "有未保存的更改",
-      "active": "有活动会话或任务",
+      "active": "有进行中的请求、会话或任务",
       "description": "继续将丢弃这些更改。可逐项返回编辑器检查并保存。",
-      "interrupt": "离开可能中断会话、任务或传输，远端操作可能仍会继续。",
+      "interrupt": "离开可能中断请求、会话、任务或传输，远端操作可能仍会继续。",
       "leaveWorkspace": "离开工作区",
       "running": "活动中",
       "variables": "工作区变量",
@@ -828,6 +828,7 @@
       "save": "保存",
       "saving": "保存中",
       "duplicateName": "该位置已存在名为 \"{name}\" 的请求。",
+      "locationMissing": "原保存位置不可用，请重新选择集合或目录。",
       "saveFailed": "保存失败"
     },
     "variablePreview": {
@@ -1008,6 +1009,7 @@
       "dirty": "未保存的更改",
       "openRequests": "已打开的 API 请求",
       "leaveRequest": "API 请求 · 第 {number} 个标签页",
+      "leaveSending": "API 请求 · 第 {number} 个标签页正在发送。关闭后将无法停止请求或查看结果。",
       "unsaved": "未保存的请求"
     },
     "history": {
@@ -1022,8 +1024,10 @@
       "open": "打开历史快照",
       "saveAsRequest": "从快照创建请求",
       "snapshotNotice": "这是脱敏快照，不是原始请求模板，无法恢复 Auth、脚本和变量引用。重新执行模板请打开对应的已保存请求并检查当前环境；在此创建请求只使用编辑后的快照。",
-      "reviewRequired": "请检查 Auth、脚本、变量及当前环境，确认将快照作为新请求后再发送或保存。",
-      "reviewConfirmed": "我已检查 Auth、脚本、变量和当前环境，允许保存或发送此新请求。",
+      "reviewRequired": "请检查 Auth、脚本、变量、当前环境和网络路由，确认将快照作为新请求后再发送或保存。",
+      "reviewConfirmed": "我已检查 Auth、脚本、变量、当前环境和网络路由，允许保存或发送此新请求。",
+      "variablesUnavailable": "无法核对工作区变量，请重新加载后再发送。",
+      "variablesChanged": "变量已发生变化，请重新检查请求后再发送。",
       "redactedBlocked": "发送或保存前请替换或移除全部 <redacted> 值，无法重放已隐藏的凭据。",
       "authMissing": "认证配置不完整，请补全凭据或明确选择无认证。",
       "sendNew": "发送新请求",

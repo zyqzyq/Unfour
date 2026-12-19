@@ -18,6 +18,7 @@ export function ApiRequestWorkspace({
   idleContent,
   workspaceId,
   routing,
+  reviewVariables,
   environmentId,
   environmentName,
   collectionStatus,
@@ -37,6 +38,7 @@ export function ApiRequestWorkspace({
   idleContent?: ReactNode;
   workspaceId: string;
   routing: ApiRouteControls;
+  reviewVariables?: { isSuccess: boolean; isError: boolean; refetch: () => unknown };
   environmentId: string | null | undefined;
   environmentName?: string;
   collectionStatus: string | null;
@@ -54,6 +56,7 @@ export function ApiRequestWorkspace({
   const { t } = useI18n();
   const splitHostRef = useRef<HTMLDivElement>(null);
   const [stacked, setStacked] = useState(false);
+  const variablesReady = activeTab.source !== "history" || !reviewVariables || reviewVariables.isSuccess;
   useLayoutEffect(() => {
     const host = splitHostRef.current;
     if (!host || typeof ResizeObserver === "undefined") return;
@@ -72,7 +75,7 @@ export function ApiRequestWorkspace({
     <RequestVariablePreview active={active} workspaceId={workspaceId} environmentId={environmentId} tab={activeTab}>
       <ApiRequestBar
         key={`${workspaceId}:${activeTab.id}`}
-        routeReady={routing.ready && !(activeTab.draft.temporaryHandle && activeTab.draft.temporaryExecutionMode === "terminalCurl" && !activeTab.draft.terminalConfirmed)}
+        routeReady={routing.ready && variablesReady && !(activeTab.draft.temporaryHandle && activeTab.draft.temporaryExecutionMode === "terminalCurl" && !activeTab.draft.terminalConfirmed)}
         routeControl={active && <ApiRoutePicker key={workspaceId} routing={routing} environmentName={environmentName} draft={activeTab.draft.route}
           temporaryExecutionMode={activeTab.draft.temporaryExecutionMode}
           disabled={activeTab.sending || activeTab.saving} onChange={(route, temporaryHandle, temporaryExecutionMode) => onUpdateDraft(activeTab.id, { route, temporaryHandle, temporaryExecutionMode })} />}
@@ -85,6 +88,12 @@ export function ApiRequestWorkspace({
         tab={activeTab}
         urlInputRef={urlInputRef}
       />
+      {activeTab.source === "history" && reviewVariables?.isError && (
+        <div role="alert" className="flex items-center gap-2 px-4 text-xs">
+          {t("api.history.variablesUnavailable")}
+          <Button variant="ghost" size="sm" onClick={() => void reviewVariables.refetch()}>{t("api.route.retry")}</Button>
+        </div>
+      )}
       <ApiTerminalExecutionNotice active={active} tab={activeTab} routing={routing} onUpdate={(patch) => onUpdateDraft(activeTab.id, patch)} />
       {activeTab.externalChange && (
         <div role="status" className="flex shrink-0 items-center gap-2 border-b border-[var(--u-color-border)] px-3 py-1 text-[12px] text-[var(--u-color-text-muted)]">

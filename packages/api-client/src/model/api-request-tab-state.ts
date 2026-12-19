@@ -18,6 +18,7 @@ import {
   openHistoryRequest,
   openSavedRequest,
   reconcileSavedRequests,
+  rememberSaveIdentity,
   reloadSavedRequest,
   setActiveApiTab,
   setApiSplitDirection,
@@ -28,6 +29,7 @@ import {
   startTabSend,
   updateTabDraft,
   type ApiTabsState,
+  type SaveIdentity,
 } from "./request-tabs";
 import type {
   ApiSplitDirection,
@@ -62,6 +64,7 @@ type ApiTabStore = {
   openHistory: (workspaceId: string, history: ApiHistoryDetail) => void;
   openSaved: (workspaceId: string, saved: ApiSavedRequest) => void;
   reconcileSaved: (workspaceId: string, saved: ApiSavedRequest[]) => void;
+  rememberSaveIdentity: (workspaceId: string, tabId: string, identity: SaveIdentity) => void;
   reloadSaved: (workspaceId: string, tabId: string, saved: ApiSavedRequest) => void;
   setNameEditing: (workspaceId: string, tabId: string, editing: boolean) => void;
   setActiveTab: (workspaceId: string, tabId: string) => void;
@@ -132,20 +135,15 @@ export const useApiRequestTabStore = create<ApiTabStore>((set) => ({
   reloadSaved: (workspaceId, tabId, saved) => set((state) => withWorkspace(state, workspaceId, (slice) => ({
     ...reloadSavedRequest(slice, tabId, saved), nextNewIndex: slice.nextNewIndex,
   }))),
-  closeTab: (workspaceId, tabId) =>
-    set((state) =>
-      withWorkspace(state, workspaceId, (slice) => ({
-        ...closeApiTab(slice, tabId),
-        nextNewIndex: slice.nextNewIndex,
-      })),
-    ),
-  closeTabs: (workspaceId, tabIds) =>
-    set((state) =>
-      withWorkspace(state, workspaceId, (slice) => ({
-        ...closeApiTabs(slice, tabIds),
-        nextNewIndex: slice.nextNewIndex,
-      })),
-    ),
+  rememberSaveIdentity: (workspaceId, tabId, identity) => set((state) => withWorkspace(state, workspaceId, (slice) => ({
+    ...rememberSaveIdentity(slice, tabId, identity), nextNewIndex: slice.nextNewIndex,
+  }))),
+  closeTab: (workspaceId, tabId) => set((state) => withWorkspace(state, workspaceId, (slice) => ({
+    ...closeApiTab(slice, tabId), nextNewIndex: slice.nextNewIndex,
+  }))),
+  closeTabs: (workspaceId, tabIds) => set((state) => withWorkspace(state, workspaceId, (slice) => ({
+    ...closeApiTabs(slice, tabIds), nextNewIndex: slice.nextNewIndex,
+  }))),
   completeTabSave: (workspaceId, tabId, saved) =>
     set((state) =>
       withWorkspace(state, workspaceId, (slice) => ({
