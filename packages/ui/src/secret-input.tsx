@@ -19,16 +19,20 @@ export function SecretInput({ className, renderInput, ...props }: Omit<SecretFie
     if (input) selection.current = [input.selectionStart, input.selectionEnd, input.selectionDirection ?? undefined];
     setRevealed(!revealed);
   }
-  // Chromium resets selection after the type change commits. Restore it on the next frame.
+  // Chromium may reset the range after changing the input type. A newer
+  // keystroke or pointer selection takes precedence over the deferred restore.
+  const cancelRestore = () => { selection.current = null; };
   useLayoutEffect(() => {
-    const range = selection.current;
-    selection.current = null;
-    if (!range) return;
-    const frame = requestAnimationFrame(() => container.current?.querySelector("input")?.setSelectionRange(...range));
+    if (!selection.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (selection.current) container.current?.querySelector("input")?.setSelectionRange(...selection.current);
+      selection.current = null;
+    });
     return () => cancelAnimationFrame(frame);
   }, [revealed]);
   const field = { ...props, autoComplete: "off", className: cn("min-w-0 flex-1", className, "pr-8"), type: revealed ? "text" : "password" };
-  return <div ref={container} className="relative flex min-w-0 items-center">
+  return <div ref={container} className="relative flex min-w-0 items-center"
+    onKeyDownCapture={cancelRestore} onPointerDownCapture={cancelRestore} onInputCapture={cancelRestore}>
     {renderInput ? renderInput(field) : <Input {...field} />}
     <Button aria-label={t(revealed ? "variables.hideSecret" : "variables.showSecret")} title={t(revealed ? "variables.hideSecret" : "variables.showSecret")}
       className="absolute right-0 h-7 w-7" disabled={props.disabled}

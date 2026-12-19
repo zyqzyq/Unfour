@@ -6,6 +6,18 @@ import { SecretInput, SavedSecretInput } from "./secret-input";
 
 afterEach(cleanup);
 
+it("does not restore an old selection over a caret moved just after revealing", async () => {
+  render(<SecretInput aria-label="Token" value="{{token}}" onChange={vi.fn()} />);
+  const input = screen.getByLabelText<HTMLInputElement>("Token");
+  input.focus();
+  input.setSelectionRange(0, 1);
+  fireEvent.click(screen.getByRole("button", { name: "Show secret value" }));
+  fireEvent.keyDown(input, { key: "ArrowRight" });
+  input.setSelectionRange(1, 1);
+  await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+  expect([input.selectionStart, input.selectionEnd]).toEqual([1, 1]);
+});
+
 it("changes visibility without changing a secret or invoking the editor callback", () => {
   const change = vi.fn();
   render(<SecretInput aria-label="Token" value="{{token}}" onChange={change} />);

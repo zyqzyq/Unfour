@@ -1,6 +1,41 @@
 import { expect, test } from "@playwright/test";
 import { prepareWorkbenchScene } from "./workbench-fixtures";
 
+// Monaco's real undo stack can retain the previous controlled value even
+// though a textarea stand-in displays the new document correctly.
+for (const target of ["SQL tab", "script phase"]) {
+  test(`undo cannot copy another ${target}'s text into a new execution`, async ({ page }) => {
+    await prepareWorkbenchScene(page, "light");
+    await page.goto("/");
+    const newQuery = page.getByRole("button", { name: "New Query", exact: true });
+    if (target === "SQL tab") {
+      await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "Database", exact: true }).click();
+      await newQuery.click();
+    } else {
+      await page.getByRole("button", { name: "Scripts", exact: true }).click();
+    }
+    const editor = page.locator(".monaco-editor:visible").first();
+    const focus = () => editor.click({ position: { x: 105, y: 23 } });
+    await focus();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText("original_marker");
+    await expect(editor).toContainText("original_marker");
+    await page.keyboard.press("Control+z");
+    await expect(editor).not.toContainText("original_marker");
+    await page.keyboard.press("Control+y");
+    await expect(editor).toContainText("original_marker");
+    if (target === "SQL tab") await newQuery.click();
+    else await page.getByRole("button", { name: "Post-response", exact: true }).click();
+    await expect(editor).not.toContainText("original_marker");
+    await focus();
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText(" next_marker");
+    await expect(editor).toContainText("next_marker");
+    await expect(editor).not.toContainText("original_marker");
+  });
+}
+
 // All executions below use disposable browser command-bus fixtures. No native
 // database, SSH connection, production workspace or external HTTP is accessed.
 test("API failure stays actionable on Tests and retry sends the edited draft", async ({ page }, testInfo) => {

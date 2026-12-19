@@ -57,6 +57,7 @@ export function RequestScriptEditors({
       )}
       <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
         <Editor
+          key={active}
           beforeMount={configureEditorThemes}
           language="javascript"
           onChange={(next) => onChange(next ?? "")}
