@@ -198,6 +198,28 @@ pub struct ApiHistoryItem {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiHistoryCursor {
+    pub created_at: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiHistoryPageQuery {
+    pub search: Option<String>,
+    pub cursor: Option<ApiHistoryCursor>,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiHistoryPage {
+    pub items: Vec<ApiHistoryItem>,
+    pub next_cursor: Option<ApiHistoryCursor>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiHistoryDetail {

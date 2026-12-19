@@ -6,8 +6,8 @@ use unfour_core::{
     models::{
         ApiClientPreferences, ApiCollection, ApiCollectionExportFormat, ApiCollectionExportResult,
         ApiCollectionFolder, ApiCollectionImportResult, ApiEnvironment, ApiHistoryDetail,
-        ApiHistoryItem, ApiRequestInput, ApiResponse, ApiSavedRequest, KeyValue,
-        RequestExecutionResult,
+        ApiHistoryItem, ApiHistoryPage, ApiHistoryPageQuery, ApiRequestInput, ApiResponse,
+        ApiSavedRequest, KeyValue, RequestExecutionResult,
     },
     AppError, AppResult,
 };
@@ -388,6 +388,18 @@ pub async fn api_history_list(
     state
         .command_bus
         .list_api_history(workspace_id, limit)
+        .await
+}
+
+#[tauri::command]
+pub async fn api_history_page(
+    workspace_id: String,
+    query: ApiHistoryPageQuery,
+    state: State<'_, AppState>,
+) -> AppResult<ApiHistoryPage> {
+    state
+        .command_bus
+        .list_api_history_page(workspace_id, query)
         .await
 }
 

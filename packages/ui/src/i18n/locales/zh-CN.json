@@ -795,6 +795,8 @@
     },
     "sidebar": {
       "collections": "集合",
+      "recent": "最近修改的请求",
+      "show": "显示集合和历史",
       "historyEmptyCompact": "发送请求后会生成历史记录",
       "history": "历史",
       "expandHistory": "展开请求历史",
@@ -807,7 +809,7 @@
       "noSavedRequests": "暂无已保存请求",
       "restClient": "REST 客户端",
       "searchAria": "搜索 API 请求",
-      "searchPlaceholder": "搜索请求"
+      "searchPlaceholder": "搜索请求和历史"
     },
     "save": {
       "title": "保存请求",
@@ -1009,6 +1011,14 @@
       "unsaved": "未保存的请求"
     },
     "history": {
+      "search": "搜索请求历史",
+      "scope": "本工作区全部历史 · 方法、状态码、名称或 URL",
+      "searchFailed": "搜索失败",
+      "today": "今天",
+      "yesterday": "昨天",
+      "previousDays": "过去 7 天",
+      "moreAvailable": "已加载 {count} 条 · 还有更多记录",
+      "loadMore": "加载更多",
       "open": "打开历史快照",
       "saveAsRequest": "从快照创建请求",
       "snapshotNotice": "这是脱敏快照，不是原始请求模板，无法恢复 Auth、脚本和变量引用。重新执行模板请打开对应的已保存请求并检查当前环境；在此创建请求只使用编辑后的快照。",
@@ -1186,6 +1196,12 @@
     }
   },
   "database": {
+    "recent": {
+      "title": "最近 SQL",
+      "hint": "在新标签页中打开，不会执行 SQL 或连接数据库。",
+      "all": "查看查询历史",
+      "saved": "已保存 · {name}"
+    },
     "leaveTable": "表格更改 · 第 {number} 个标签页",
     "leaveQuery": "SQL 查询 · 第 {number} 个标签页",
     "leaveRunning": "正在执行 SQL",
@@ -1700,6 +1716,7 @@
       }
     },
     "sidebar": {
+      "show": "显示连接和任务",
       "searchAria": "搜索 SSH 连接",
       "searchPlaceholder": "过滤连接",
       "noMatches": "没有匹配的 SSH 连接"
@@ -2135,6 +2152,7 @@
         "loading": "正在加载 SSH Tasks...",
         "loadFailed": "无法加载 SSH Tasks。",
         "noDescription": "无描述",
+        "openRecent": "打开任务“{name}”",
         "reorderFailed": "无法保存 SSH Task 顺序，已恢复之前的顺序。",
         "selectTask": "选择一个 Task 以查看或编辑。",
         "selectTitle": "打开一个 Task",
@@ -2271,6 +2289,17 @@
     "title": "SSH 终端"
   },
   "flow": {
+    "recent": {
+      "title": "最近的 Flow",
+      "failed": "无法加载最近的运行记录。",
+      "changed": "上次运行使用 r{previous}，当前定义为 r{current}。",
+      "view": "查看上次",
+      "edit": "编辑定义",
+      "editName": "编辑定义 · {name}",
+      "viewName": "查看上次 · {name}",
+      "edited": "最近编辑",
+      "hint": "查看上次运行的只读快照，或编辑当前定义。两项操作均不会运行 Flow。"
+    },
     "redis": "Redis 键检查",
     "redisKeyRequired": "请输入 Redis 键或引用。",
     "redisInvalidArguments": "key、field、equals 仅接受字符串或引用。键和字段各限 64 KiB，预期值限 16 KiB。",
@@ -2402,6 +2431,23 @@
     "capability": "能力",
     "resource": "引用资源",
     "selectResource": "选择资源",
+    "selectSavedRequest": "选择已保存请求",
+    "refreshResources": "刷新资源",
+    "openApi": "前往 API",
+    "chooseResource": {
+      "api": "请为此步骤选择已保存的 API 请求。",
+      "database": "请为此步骤选择数据库连接。",
+      "redis": "请为此步骤选择 Redis 连接。",
+      "ssh": "请为此步骤选择已保存的 SSH 任务。",
+      "connections": "请为此任务选择 SSH 连接。"
+    },
+    "emptyResource": {
+      "api": "暂无已保存的请求。请先在 API 中保存请求，再返回此处刷新资源。",
+      "database": "暂无数据库连接。请先在数据库中保存连接，再返回此处刷新资源。",
+      "redis": "暂无 Redis 连接。请先在数据库中保存 Redis 连接，再返回此处刷新资源。",
+      "ssh": "暂无已保存的 SSH 任务。请先在 SSH 中保存任务，再返回此处刷新资源。",
+      "connections": "暂无 SSH 连接。请先在 SSH 中保存连接，再返回此处刷新资源。"
+    },
     "connection": "SSH 连接",
     "selectConnection": "选择 SSH 连接",
     "arguments": "参数（JSON）",
@@ -2494,6 +2540,20 @@
     "runCanvasHelp": "点击节点查看运行详情。当前为只读模式。",
     "inputPreview": "输入预览（已脱敏）",
     "recordedNode": "历史运行节点",
+    "results": {
+      "execution": "执行",
+      "conditions": "判断结果",
+      "none": "未设置核对条件",
+      "noBranch": "未设置分支条件",
+      "met": "条件满足",
+      "unmet": "条件未满足",
+      "unknown": "条件结果不可判断",
+      "notRun": "条件未执行",
+      "status": "条件 · {status}",
+      "unknownTarget": "去向未知",
+      "notReached": "未到达",
+      "counts": "条件 · {met} 个满足 · {unmet} 个未满足 · {other} 个无结果"
+    },
     "selectRecordedNode": "选择历史运行节点",
     "viewingRun": "正在查看运行记录",
     "backToEditor": "返回编辑态",

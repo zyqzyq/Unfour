@@ -11,6 +11,7 @@ import { DatabaseModuleToolbar } from "./components/DatabaseModuleToolbar";
 import { DatabaseConnectionErrorBanner } from "./components/DatabaseConnectionErrorBanner";
 import { DatabaseConnectionEditor } from "./components/DatabaseConnectionEditor";
 import { DatabaseWorkspace } from "./components/DatabaseWorkspace";
+import { RecentSql } from "./components/RecentSql";
 import { DatabaseStart } from "./components/DatabaseStart";
 import { useDatabaseConnections } from "./hooks/useDatabaseConnections";
 import { useDatabaseConnectionMutations } from "./hooks/useDatabaseConnectionMutations";
@@ -72,7 +73,10 @@ export function DatabasePage({
   const connectionsQuery = useDatabaseConnections(workspaceId, { active });
   const queryHistoryQuery = useQueryHistory(workspaceId, MAX_HISTORY_ENTRIES, { active });
   const savedSqlQuery = useSavedSql(workspaceId, { active });
-  const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data]);
+  const connections = useMemo(
+    () => (connectionsQuery.data ?? []).filter((item) => item.workspaceId === workspaceId && !item.deletedAt),
+    [connectionsQuery.data, workspaceId],
+  );
   const activeTab = databaseTabs.activeTab;
   const redis = useRedisWorkspace(workspaceId, active);
   const activeRedis = activeTab?.kind === "redis" ? redis.connections.find((c) => c.id === activeTab.connectionId) : undefined;
@@ -365,6 +369,12 @@ export function DatabasePage({
     updateTableTab: databaseTabs.updateTableTab,
   });
 
+  const recent = active && <RecentSql key={workspaceId}
+    entries={queryHistoryQuery.isError ? [] : queryHistoryQuery.entries}
+    saved={savedSqlQuery.saved}
+    onHistory={loadHistoryEntry} onSaved={openSavedSql} onShowHistory={showQueryHistory}
+  />;
+
   // Only replace an unused initial workspace. Existing drafts, results, errors
   // and multiple tabs must remain reachable even when connections disappear.
   const showConnectionStart = connections.length === 0 && redis.connections.length === 0 && databaseTabs.tabs.length <= 1 &&
@@ -376,6 +386,7 @@ export function DatabasePage({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--u-color-surface)]">
       {showConnectionStart ? <DatabaseStart
+        recent={recent}
         pending={connectionsQuery.isPending || redis.query.isPending}
         failed={connectionsQuery.isError || redis.query.isError}
         refreshing={connectionsQuery.isFetching || redis.query.isFetching}
@@ -383,6 +394,7 @@ export function DatabasePage({
         onCreate={handleNewConnection}
       /> : <>
       {activeTab?.kind !== "redis" && <DatabaseModuleToolbar
+        recent={recent}
         connectionStatus={context.toolbarConnectionStatus}
         onNewQuery={startNewQuery}
         selectedConnectionName={context.toolbarConnection?.name ?? null}

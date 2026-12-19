@@ -10,7 +10,7 @@ import {
   type SshHostFingerprintInfo,
   type SshTestResult,
 } from "@unfour/command-client";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { useSshConnectionSelection } from "./useSshConnections";
 import { useFeedback, useFeedbackErrorHandler, useI18n } from "@unfour/ui";
 import {
   defaultSshConnectionInput,
@@ -23,10 +23,12 @@ import { sshConnectionsQueryKey } from "./sshWorkspaceQueries";
 /** Owns connection drafts and trust dialogs; session execution stays with orchestration. */
 export function useSshConnectionManagement({
   connections,
+  connectionsLoaded,
   connectMutation,
   workspaceId,
 }: {
   connections: SshConnection[];
+  connectionsLoaded: boolean;
   connectMutation: { error: unknown; reset: () => void; mutate: (connectionId: string) => void };
   workspaceId: string;
 }) {
@@ -34,7 +36,8 @@ export function useSshConnectionManagement({
   const queryClient = useQueryClient();
   const feedback = useFeedback();
   const handleError = useFeedbackErrorHandler();
-  const { selectedSshConnectionId: selectedConnectionId, setSelectedSshConnection } = useWorkspaceStore();
+  const { selectedSshConnectionId: selectedConnectionId, setSelectedSshConnection } = useSshConnectionSelection(workspaceId);
+  const initializedWorkspace = useRef<string | null>(null);
   const [dialogMode, setDialogMode] = useState<"new" | "edit" | null>(null);
   const dialogOpen = dialogMode !== null;
   const editorBusy = useRef(false);
@@ -64,21 +67,16 @@ export function useSshConnectionManagement({
   const [previousSelectedConnectionId, setPreviousSelectedConnectionId] = useState(selectedConnectionId);
 
   useEffect(() => {
-    if (!connections.length) {
-      if (selectedConnectionId) {
-        setSelectedSshConnection(null);
-      }
-      return;
-    }
-
-    if (dialogOpen) {
-      return;
-    }
-
-    if (!selectedConnectionId || !connections.some((connection) => connection.id === selectedConnectionId)) {
+    if (selectedConnectionId === undefined || !connectionsLoaded || dialogOpen) return;
+    // A missing restored ID must leave the choice to the user, even after a refetch.
+    const firstLoad = initializedWorkspace.current !== workspaceId;
+    initializedWorkspace.current = workspaceId;
+    if (selectedConnectionId && !selectedConnection) {
+      setSelectedSshConnection(null);
+    } else if (firstLoad && !selectedConnectionId && connections.length) {
       setSelectedSshConnection(connections[0].id);
     }
-  }, [connections, selectedConnectionId, setSelectedSshConnection, dialogOpen]);
+  }, [connections, connectionsLoaded, dialogOpen, selectedConnection, selectedConnectionId, setSelectedSshConnection, workspaceId]);
 
   const latestFormConnection = connections.find((item) => item.id === form.id) ?? null;
   const formBaseline = form.expectedSnapshot;
@@ -174,7 +172,7 @@ export function useSshConnectionManagement({
   }
 
   function newConnection() {
-    setSelectedSshConnection(null);
+    // A new draft doesn't replace the saved selection until it is saved.
     openEditor(null);
   }
 
@@ -196,7 +194,7 @@ export function useSshConnectionManagement({
       secret: form.secret ? form.secret : null,
     }, {
       onSuccess: (connection) => {
-        setSelectedSshConnection(connection.id);
+        if (connection.workspaceId === workspaceId) setSelectedSshConnection(connection.id);
         setDialogMode(null);
       },
       onSettled: finishEditorAction,

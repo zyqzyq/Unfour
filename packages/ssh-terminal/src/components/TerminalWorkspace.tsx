@@ -39,6 +39,7 @@ import { TerminalSplitView, type TerminalPaneModel } from "./TerminalSplitView";
 import { useTerminalSplit } from "../hooks/useTerminalSplit";
 import { useSshClipboardWrite } from "../hooks/useSshClipboardWrite";
 import { SftpWorkspace } from "./SftpWorkspace";
+import { SshSidebarButton } from "./SshSidebarButton";
 
 export function TerminalWorkspace({
   activeSession,
@@ -213,6 +214,7 @@ export function TerminalWorkspace({
           ) : error ? (
             <ErrorState className="h-full min-h-0 flex-1 rounded-none border-0">
               {formatTerminalError(error, t)}
+              <SshSidebarButton />
             </ErrorState>
           ) : primaryModel ? (
             <TerminalSplitView
@@ -239,10 +241,13 @@ export function TerminalWorkspace({
                   </div>
                   <div>{emptyMessage}</div>
                 </div>
-                <Button onClick={onNewConnection} size="sm" type="button" variant="outline">
-                  <FilePlus2 size={14} />
-                  {t("ssh.actions.newConnection")}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <SshSidebarButton />
+                  <Button onClick={onNewConnection} size="sm" type="button" variant="outline">
+                    <FilePlus2 size={14} />
+                    {t("ssh.actions.newConnection")}
+                  </Button>
+                </div>
               </div>
             </EmptyState>
           )}
@@ -324,6 +329,7 @@ function ReadyToConnectState({
           </div>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
+          <SshSidebarButton />
           <Button
             disabled={connecting}
             onClick={onEditConnection}

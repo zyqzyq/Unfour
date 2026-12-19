@@ -39,7 +39,7 @@ import {
   useI18n,
   type TreeViewItem,
 } from "@unfour/ui";
-import { useSshConnections } from "../hooks/useSshConnections";
+import { useSshConnectionSelection, useSshConnections } from "../hooks/useSshConnections";
 import { useSshClipboardWrite } from "../hooks/useSshClipboardWrite";
 import { useTerminalSessions } from "../hooks/useTerminalSessions";
 import { formatTerminalError } from "../model/errors";
@@ -82,7 +82,7 @@ function SshConnectionTreeContent({
   const feedback = useFeedback();
   const copyText = useSshClipboardWrite();
   const queryClient = useQueryClient();
-  const { selectedSshConnectionId, setSelectedSshConnection } = useWorkspaceStore();
+  const { selectedSshConnectionId, setSelectedSshConnection } = useSshConnectionSelection(workspaceId);
   const appendTerminalEvents = useTerminalStore((state) => state.appendTerminalEvents);
   const addFrontendFailedSession = useTerminalStore(
     (state) => state.addFrontendFailedSession,
@@ -201,7 +201,7 @@ function SshConnectionTreeContent({
   const deleteMutation = useMutation({
     mutationFn: (connectionId: string) => deleteSshConnection(workspaceId, connectionId),
     onSuccess: (_result, connectionId) => {
-      if (selectedSshConnectionId === connectionId) {
+      if (mounted.current && useWorkspaceStore.getState().selectedSshConnectionId === connectionId) {
         setSelectedSshConnection(null);
       }
       setConfirm(null);
@@ -221,7 +221,7 @@ function SshConnectionTreeContent({
         name: t("ssh.tree.copyName", { name: connection.name }),
       }),
     onSuccess: (created) => {
-      setSelectedSshConnection(created.id);
+      if (mounted.current && created.workspaceId === workspaceId) setSelectedSshConnection(created.id);
       queryClient.invalidateQueries({ queryKey: ["ssh-connections", workspaceId] });
     },
   });

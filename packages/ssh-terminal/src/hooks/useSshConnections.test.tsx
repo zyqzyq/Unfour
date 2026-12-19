@@ -28,7 +28,7 @@ afterEach(() => vi.resetAllMocks());
 
 describe("useSshConnections", () => {
   it("loads connections for the workspace", async () => {
-    listMock.mockResolvedValue([{ id: "conn-1" } as SshConnection]);
+    listMock.mockResolvedValue([{ id: "conn-1", workspaceId: "ws-1" } as SshConnection]);
 
     const { result } = renderHook(() => useSshConnections("ws-1"), {
       wrapper: createWrapper(),

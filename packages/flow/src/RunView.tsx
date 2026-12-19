@@ -3,14 +3,20 @@ import type { FlowRun } from "@unfour/command-client";
 import { Button, Select, useI18n } from "@unfour/ui";
 import { flowDisplayStatus, formatFlowRunError } from "./runStatus";
 import { AttemptHistory } from "./AttemptHistory";
+import { ConditionResults } from "./ConditionResults";
+import { recordedStepName } from "./runConditions";
 
 export function RunView({ active = true, run, cancel, selectedStep, onSelectStep, onEditStep, editableStepIds = [] }: { active?: boolean; run: FlowRun; cancel?: () => void; selectedStep?: string | null; onSelectStep?: (id: string) => void; onEditStep?: (id: string) => void; editableStepIds?: string[] }) {
   const { t } = useI18n();
   return <section className="flow-run-view space-y-3 break-words">
-    <div className="flex items-center gap-2 rounded-[var(--u-radius-md)] bg-[var(--u-color-surface-subtle)] p-3">
-      <RunStatusBadge status={flowDisplayStatus(run)} />
-      <code>r{run.definition.revision}</code>
-      {run.status === "running" && cancel && <Button variant="secondary" onClick={cancel}>{t("flow.cancel")}</Button>}
+    <div className="space-y-2 rounded-[var(--u-radius-md)] bg-[var(--u-color-surface-subtle)] p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span>{t("flow.results.execution")}</span>
+        <RunStatusBadge status={flowDisplayStatus(run)} />
+        <code>r{run.definition.revision}</code>
+        {run.status === "running" && cancel && <Button variant="secondary" onClick={cancel}>{t("flow.cancel")}</Button>}
+      </div>
+      <ConditionResults run={run} onSelectStep={onSelectStep} />
     </div>
     <code className="break-all text-xs">{run.id}</code>
     <p className="text-xs">{t("flow.recordedEnvironment")}: {run.context.environmentId ?? t("flow.workspaceOnly")}</p>
@@ -20,7 +26,11 @@ export function RunView({ active = true, run, cancel, selectedStep, onSelectStep
     {onSelectStep && <label className="grid gap-1 text-xs">{t("flow.recordedNode")}
       <Select value={run.steps.some((step) => step.stepId === selectedStep) ? selectedStep ?? "" : ""} onChange={(event) => { if (event.target.value) onSelectStep(event.target.value); }} options={[
         { value: "", label: t("flow.selectRecordedNode") },
-        ...run.steps.map((step) => ({ value: step.stepId, label: `${run.definition.steps.find((definition) => definition.id === step.stepId)?.name ?? step.stepId} · ${t(`flow.status.${flowDisplayStatus(step)}`)}` })),
+        ...run.steps.map((step) => {
+          const definition = run.definition.steps.find((candidate) => candidate.id === step.stepId);
+          const name = definition ? recordedStepName(run, definition) : step.stepId;
+          return { value: step.stepId, label: `${name} · ${t(`flow.status.${flowDisplayStatus(step)}`)}` };
+        }),
       ]} />
     </label>}
     {selectedStep !== undefined && !run.steps.some((step) => step.stepId === selectedStep) && <p className="text-xs text-[var(--u-color-text-muted)]">{t("flow.selectRunNode")}</p>}

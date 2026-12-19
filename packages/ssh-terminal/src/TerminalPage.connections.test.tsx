@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   useTerminalStore.setState({ workspaceId: null, workspaceOrder: [], byWorkspace: {} });
   useTerminalStore.getState().resetTerminalEvents();
-  useWorkspaceStore.setState({ selectedSshConnectionId: connection.id });
+  useWorkspaceStore.setState({ activeWorkspaceId: "ws", layoutWorkspaceId: "ws", selectedSshConnectionId: connection.id });
   mocks.listConnections.mockResolvedValue([connection]);
   mocks.listSessions.mockResolvedValue([]);
   mocks.history.mockResolvedValue([]);
@@ -105,6 +105,57 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+it("waits for the connection list and restores the saved ID without connecting", async () => {
+  let finish!: (items: SshConnection[]) => void;
+  mocks.listConnections.mockReturnValueOnce(new Promise<SshConnection[]>((resolve) => { finish = resolve; }));
+  renderPage();
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(connection.id);
+  await act(async () => finish([{ ...connection, id: "first", name: "First" }, connection]));
+  expect(await screen.findByText("Fixture")).toBeVisible();
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(connection.id);
+  expect(mocks.connect).not.toHaveBeenCalled();
+  expect(mocks.fingerprint).not.toHaveBeenCalled();
+});
+
+it("keeps a failed selection until a successful read and never substitutes a same-name connection", async () => {
+  mocks.listConnections.mockRejectedValueOnce(new Error("offline")).mockResolvedValue([
+    { ...connection, workspaceId: "other" }, { ...connection, id: "same-name" },
+  ]);
+  const { client } = renderPage();
+  const queryKey = ["ssh-connections", "ws"];
+  await waitFor(() => expect(client.getQueryState(queryKey)?.status).toBe("error"));
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(connection.id);
+  await client.refetchQueries({ queryKey });
+  await waitFor(() => expect(useWorkspaceStore.getState().selectedSshConnectionId).toBeNull());
+  await client.refetchQueries({ queryKey });
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBeNull();
+  expect(screen.queryByText("Fixture")).toBeNull();
+  expect(mocks.connect).not.toHaveBeenCalled();
+});
+
+it("only defaults to the first connection once this workspace's empty selection is known", async () => {
+  useWorkspaceStore.setState({ layoutWorkspaceId: "previous", selectedSshConnectionId: "previous-id" });
+  const { client } = renderPage();
+  await waitFor(() => expect(client.getQueryState(["ssh-connections", "ws"])?.status).toBe("success"));
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("previous-id");
+  act(() => useWorkspaceStore.setState({ layoutWorkspaceId: "ws", selectedSshConnectionId: null }));
+  expect(await screen.findByText("Fixture")).toBeVisible();
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(connection.id);
+  expect(mocks.connect).not.toHaveBeenCalled();
+});
+
+it("keeps the restored selection when a new connection draft is cancelled", async () => {
+  mocks.listConnections.mockResolvedValue([{ ...connection, id: "first", name: "First" }, connection]);
+  renderPage();
+  await screen.findByText("Fixture");
+  fillNewConnection();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(connection.id);
+  expect(screen.getByText("Fixture")).toBeVisible();
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.connect).not.toHaveBeenCalled();
+});
 
 it("creates a connection with the entered secret intact and selects the saved record", async () => {
   renderPage();
@@ -120,6 +171,21 @@ it("creates a connection with the entered secret intact and selects the saved re
   expect(mocks.save.mock.calls[0][0].id).toBeUndefined();
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("connection-new");
+});
+
+it("does not select a late save after the layout has switched but before the page unmounts", async () => {
+  let finish!: (saved: SshConnection) => void;
+  mocks.save.mockReturnValueOnce(new Promise<SshConnection>((resolve) => { finish = resolve; }));
+  renderPage();
+  await screen.findByText("Fixture");
+  fillNewConnection();
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "example" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  act(() => useWorkspaceStore.setState({ activeWorkspaceId: "other", layoutWorkspaceId: "other", selectedSshConnectionId: "next" }));
+  await act(async () => finish({ ...connection, id: "created" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("next");
 });
 
 it("trims a private-key path while preserving the passphrase", async () => {
@@ -276,11 +342,12 @@ it("updates the old workspace cache after unmount without closing the new worksp
   const otherConnection = { ...connection, workspaceId: "other", id: "other-connection", name: "Other fixture" };
   mocks.listConnections.mockImplementation(async (workspaceId) => workspaceId === "other" ? [otherConnection] : [connection]);
   switchWorkspace("other");
+  act(() => useWorkspaceStore.setState({ activeWorkspaceId: "other", layoutWorkspaceId: "other", selectedSshConnectionId: null }));
   await screen.findByText("Other fixture");
   fillNewConnection();
   await act(async () => { completeSave({ ...connection, name: "Saved later" }); });
   await waitFor(() => expect(client.getQueryData<SshConnection[]>(["ssh-connections", "ws"])?.[0].name).toBe("Saved later"));
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("New fixture");
-  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBeNull();
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe(otherConnection.id);
   expect(client.getQueryData<SshConnection[]>(["ssh-connections", "other"])).toEqual([otherConnection]);
 });

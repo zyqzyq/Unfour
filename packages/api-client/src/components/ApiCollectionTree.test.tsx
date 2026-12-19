@@ -22,7 +22,7 @@ vi.mock("@unfour/command-client", () => ({
   previewApiCollectionImport: vi.fn(),
   listApiCollections: vi.fn(),
   listApiCollectionFolders: vi.fn(),
-  listApiHistory: vi.fn(),
+  listApiHistoryPage: vi.fn(),
   listSavedApiRequests: vi.fn(),
   moveApiCollectionFolder: vi.fn(),
   moveApiRequest: vi.fn(),
@@ -46,7 +46,7 @@ import {
   previewApiCollectionImport,
   listApiCollections,
   listApiCollectionFolders,
-  listApiHistory,
+  listApiHistoryPage,
   listSavedApiRequests,
   moveApiCollectionFolder,
   moveApiRequest,
@@ -61,7 +61,7 @@ import {
 const listCollectionsMock = vi.mocked(listApiCollections);
 const listFoldersMock = vi.mocked(listApiCollectionFolders);
 const listSavedMock = vi.mocked(listSavedApiRequests);
-const listHistoryMock = vi.mocked(listApiHistory);
+const listHistoryMock = vi.mocked(listApiHistoryPage);
 const duplicateMock = vi.mocked(duplicateApiRequest);
 const exportMock = vi.mocked(exportApiCollection);
 const importMock = vi.mocked(importApiCollection);
@@ -206,7 +206,7 @@ beforeEach(() => {
   listCollectionsMock.mockResolvedValue([collection()]);
   listFoldersMock.mockResolvedValue([]);
   listSavedMock.mockResolvedValue([savedRequest()]);
-  listHistoryMock.mockResolvedValue([]);
+  listHistoryMock.mockResolvedValue({ items: [], nextCursor: null });
   duplicateMock.mockResolvedValue(savedRequest({ id: "req-2", name: "Get Users Copy" }));
   exportMock.mockResolvedValue({ saved: true });
   importMock.mockResolvedValue({
@@ -869,26 +869,26 @@ describe("ApiCollectionTree state and action regressions", () => {
   });
 
   it("filters history by status and keeps the existing history open intent", async () => {
-    listHistoryMock.mockResolvedValue([{
+    listHistoryMock.mockResolvedValueOnce({ items: [{
       id: "history-1", workspaceId: "ws-1", name: "Past request", method: "POST", url: "https://history.test",
       status: 201, durationMs: 12, createdAt: "2026-09-30T00:00:00Z", updatedAt: "2026-09-30T00:00:00Z",
-      deletedAt: null, remoteId: null, revision: 1, syncStatus: "local",
-    }]);
+    }], nextCursor: null });
     const { props } = renderTree();
     const toggle = screen.getByRole("button", { name: "Expand request history" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.change(screen.getByRole("textbox", { name: "Search API requests" }), { target: { value: " 201 " } });
     expect(await screen.findByText("Matches: 1")).toBeVisible();
-    expect(screen.getByText("Past request")).not.toBeVisible();
+    expect(listHistoryMock).toHaveBeenCalledWith("ws-1", { search: "201", cursor: null, limit: 50 });
+    expect(screen.queryByText("Past request")).toBeNull();
     fireEvent.click(toggle);
     expect(await treeRow("Past request")).toBeVisible();
     expect(screen.queryByText("Get Users")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Past request").closest("button")!);
     expect(props.onOpenIntent).toHaveBeenCalledWith({ historyId: "history-1", kind: "history", nonce: expect.any(Number) });
     fireEvent.change(screen.getByRole("textbox", { name: "Search API requests" }), { target: { value: "absent" } });
-    expect(screen.getByText("No matching requests in history")).toBeVisible();
+    expect(await screen.findByText("No matching requests in history")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Collapse request history" }));
-    expect(screen.getByText("No matching requests in history")).not.toBeVisible();
+    expect(screen.queryByText("No matching requests in history")).toBeNull();
   });
 
   it.each(["rename", "delete", "move"])("preserves dirty draft, tab panels and active selection after request %s", async (action) => {

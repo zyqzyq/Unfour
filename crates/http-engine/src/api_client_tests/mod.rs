@@ -1,6 +1,7 @@
 mod collections;
 mod exchange;
 mod execution;
+mod history_page;
 mod lifecycle;
 mod multipart;
 mod openapi_auth_history;

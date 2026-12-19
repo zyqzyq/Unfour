@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  getApiHistoryDetail, listApiHistory, listSavedApiRequests, saveApiRequest, sendApiRequest, updateApiRequest,
+  getApiHistoryDetail, listApiHistoryPage, listSavedApiRequests, saveApiRequest, sendApiRequest, updateApiRequest,
   type ApiHistoryDetail, type ApiSavedRequest,
 } from "@unfour/command-client";
 import { FeedbackProvider, I18nProvider } from "@unfour/ui";
@@ -16,7 +16,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => ({
   listApiCollections: vi.fn().mockResolvedValue([]),
   listApiCollectionFolders: vi.fn().mockResolvedValue([]),
   listSavedApiRequests: vi.fn().mockResolvedValue([]),
-  listApiHistory: vi.fn(),
+  listApiHistoryPage: vi.fn(),
   getApiHistoryDetail: vi.fn(),
   listWorkspaceEnvironments: vi.fn().mockResolvedValue([]),
   getApiRoutes: vi.fn().mockResolvedValue({ request: { mode: "inherit" }, environment: { mode: "direct" }, effective: { mode: "direct" }, environmentId: null }),
@@ -51,7 +51,11 @@ async function openSnapshot(url = "https://example.test/status") {
     createdAt: "2026-06-15T00:00:00Z", updatedAt: "2026-06-15T00:00:00Z",
     deletedAt: null, revision: 1, syncStatus: "local", remoteId: null,
   };
-  vi.mocked(listApiHistory).mockResolvedValue([snapshot]);
+  const { id, workspaceId, name, method, status, durationMs, createdAt, updatedAt } = snapshot;
+  vi.mocked(listApiHistoryPage).mockResolvedValue({
+    items: [{ id, workspaceId, name, method, url, status, durationMs, createdAt, updatedAt }],
+    nextCursor: null,
+  });
   vi.mocked(getApiHistoryDetail).mockResolvedValue(snapshot);
   const guards = new Set<Parameters<RegisterLeaveGuard>[0]>();
   const register: RegisterLeaveGuard = (guard) => {
@@ -70,7 +74,9 @@ async function openSnapshot(url = "https://example.test/status") {
   );
   const page = render(workspace("ws-1"));
   fireEvent.click(screen.getByRole("button", { name: "History" }));
-  fireEvent.contextMenu(await screen.findByText("Status"));
+  const entry = await screen.findByText("Status");
+  expect(getApiHistoryDetail).not.toHaveBeenCalled();
+  fireEvent.contextMenu(entry);
   fireEvent.click(screen.getByRole("menuitem", { name: "Create Request from Snapshot" }));
   const review = await screen.findByRole("checkbox", { name: /Auth, scripts/ });
   return {
@@ -95,6 +101,46 @@ it("does not reopen a late snapshot over a new request, and reports read failure
   expect(await screen.findByText("Failed to load request history.")).toBeVisible();
   expect(screen.queryByText(/token=private/)).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each([{ workspaceId: "ws-2" }, { id: "other" }])("rejects mismatched snapshot details %j", async (mismatch) => {
+  const { snapshot } = await openSnapshot();
+  fireEvent.click(screen.getByRole("button", { name: "Close Status" }));
+  vi.mocked(getApiHistoryDetail).mockResolvedValueOnce({ ...snapshot, ...mismatch });
+  fireEvent.click(screen.getByText("Status"));
+  expect(await screen.findByText("Failed to load request history.")).toBeVisible();
+  expect(screen.queryByRole("checkbox", { name: /Auth, scripts/ })).toBeNull();
+  expect(sendApiRequest).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("keeps a new request when the first page finishes late (history visible=%s)", async (visible) => {
+  const { snapshot } = await openSnapshot();
+  fireEvent.click(screen.getByRole("button", { name: "Close Status" }));
+  const url = "https://example.test/orders";
+  fireEvent.change(screen.getByLabelText("Request URL"), { target: { value: url } });
+  let finish!: () => void;
+  vi.mocked(listApiHistoryPage)
+    .mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ items: [], nextCursor: null });
+    }))
+    .mockResolvedValueOnce({ items: [{ ...snapshot, id: "order", name: "Orders", url }], nextCursor: null });
+  fireEvent.change(screen.getByRole("textbox", { name: "Search request history" }), { target: { value: "order" } });
+  await waitFor(() => expect(finish).toBeDefined());
+  if (!visible) fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+  const skipped = { status: "skipped" as const, console: [], tests: [], durationMs: 0, error: null };
+  vi.mocked(sendApiRequest).mockResolvedValueOnce({
+    response: { historyId: "order", status: 200, statusText: "OK", headers: [], body: "{}", durationMs: 1 },
+    httpError: null, httpErrorCode: null, preRequest: skipped, postResponse: skipped,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sendApiRequest).toHaveBeenCalledOnce());
+  await act(async () => finish());
+  if (!visible) {
+    expect(listApiHistoryPage).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+  }
+  expect(await screen.findByText("Orders")).toBeVisible();
+  expect(sendApiRequest).toHaveBeenCalledOnce();
 });
 
 it("protects the name of a blank request and never transfers it to another workspace's new:1", async () => {

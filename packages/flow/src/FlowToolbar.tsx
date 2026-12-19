@@ -15,7 +15,7 @@ export function FlowToolbar({ active, draft, editor, execution, validation, runT
   const { t } = useI18n();
   const { busy, dirty, contextRevision, update, setConfirm } = editor;
   const { viewingRun, runs, selectedRun, setHistoryOpen } = execution;
-  const { invalidEditor, resourceProblems } = validation;
+  const { invalidEditor, definitionBlocked } = validation;
   const runBlockedReason = execution.blockedReason(validation);
   return (
     <div className="flow-toolbar flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--u-color-border)] px-4 py-2">
@@ -40,7 +40,7 @@ export function FlowToolbar({ active, draft, editor, execution, validation, runT
       <Button
         ref={runTrigger}
         title={runBlockedReason || undefined}
-        disabled={busy || viewingRun || dirty || !draft.id || invalidEditor || resourceProblems.length > 0}
+        disabled={busy || viewingRun || dirty || !draft.id || definitionBlocked}
         onClick={editor.openRun}
       >
         <Play aria-hidden="true" size={14} />{t("flow.run")}

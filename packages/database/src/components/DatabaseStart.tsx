@@ -1,7 +1,8 @@
 import { Database, Plus } from "lucide-react";
 import { Button, EmptyState, ErrorState, LoadingState, useI18n } from "@unfour/ui";
 
-export function DatabaseStart({ pending, failed, refreshing, onRetry, onCreate }: {
+export function DatabaseStart({ pending, failed, refreshing, onRetry, onCreate, recent }: {
+  recent?: React.ReactNode;
   pending: boolean;
   failed: boolean;
   refreshing: boolean;
@@ -24,7 +25,10 @@ export function DatabaseStart({ pending, failed, refreshing, onRetry, onCreate }
         <h2 className="text-[14px] font-semibold text-[var(--u-color-text)]">{t("database.start.title")}</h2>
         <p className="leading-5">{t("database.start.description")}</p>
       </div>
-      <Button size="sm" onClick={onCreate}><Plus aria-hidden="true" size={14} />{t("database.start.create")}</Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" onClick={onCreate}><Plus aria-hidden="true" size={14} />{t("database.start.create")}</Button>
+        {recent}
+      </div>
     </div>
   </EmptyState>;
 }

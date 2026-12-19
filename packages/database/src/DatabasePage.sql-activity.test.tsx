@@ -99,6 +99,8 @@ it("keeps edited rows on rename and detaches them when the local SQLite file cha
       </I18nProvider>
     </QueryClientProvider>,
   );
+  // A slow mount can refetch the seeded record. Let that read settle before simulating a rename.
+  await waitFor(() => expect(client.isFetching({ queryKey: databaseConnectionsQueryKey("ws") })).toBe(0));
   const store = useDatabaseTabStore.getState();
   const queryId = store.byWorkspace.ws.activeTabId;
   let id = "";

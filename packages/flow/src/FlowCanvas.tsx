@@ -11,6 +11,7 @@ import { useCanvasViewport } from "./useCanvasViewport";
 import { newStep, type Resources } from "./model";
 import { nodeSummary } from "./nodeSummary";
 import { flowDisplayStatus } from "./runStatus";
+import { conditionRoute, runConditions } from "./runConditions";
 import "@xyflow/react/dist/style.css";
 import "./flowCanvas.css";
 
@@ -69,6 +70,8 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
   const connectedEdges = viewingConnections ? graph.edges.filter((edge) => edge.source === selected || edge.target === selected) : [];
   const connectedNodes = new Set([selected, ...connectedEdges.flatMap((edge) => [edge.source, edge.target])]);
   const insertionEdge = graph.edges.find((edge) => edge.id === selectedEdge) ?? graph.edges[graph.edges.length - 1];
+  const branchResults = new Map(projectedRun && runConditions(projectedRun)
+    .map((condition) => [condition.definition.id, conditionRoute(projectedRun, condition, t)]));
   const nodes = graph.nodes.map((node) => {
     const previous = presentation.find((item) => item.id === node.id);
     const recordedStep = projectedRun?.steps.find((step) => step.stepId === node.id);
@@ -78,7 +81,7 @@ export function FlowCanvas({ definition, onChange, disabled = false, readOnly = 
       position: Object.prototype.hasOwnProperty.call(layout, node.id) ? layout[node.id] : node.position,
       data: {
         ...node.data,
-        summary: node.data.step ? nodeSummary(node.data.step, definition.steps, resources, t) : undefined,
+        summary: branchResults.get(node.id) ?? (node.data.step ? nodeSummary(node.data.step, definition.steps, resources, t) : undefined),
         status: recordedStep && flowDisplayStatus(recordedStep),
       },
       measured: previous?.measured,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeSshSession, connectSshSession, deleteSshConnection, listSshConnections, listSshSessions, saveSshConnection, type SshConnection, type SshSessionSummary } from "@unfour/command-client";
 import { useWorkspaceStore } from "@unfour/workspace-core";
@@ -106,6 +106,37 @@ describe("SSH connection local search", () => {
     expect(onEditConnection).toHaveBeenCalledExactlyOnceWith(local);
     fireEvent.doubleClick(screen.getByRole("button", { name: "Local" }));
     await waitFor(() => expect(connectSshSession).toHaveBeenCalledExactlyOnceWith({ workspaceId: "ws", connectionId: "local", cols: 120, rows: 32 }));
+  });
+
+  it.each(["Duplicate", "Delete"])("ignores late %s selections after a workspace switch", async (action) => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    if (action === "Delete") vi.mocked(deleteSshConnection).mockReturnValueOnce(pending.then(() => [local]));
+    else vi.mocked(saveSshConnection).mockReturnValueOnce(pending.then(() => ({ ...production, id: "copy" })));
+    const { rerender, node } = setup();
+    fireEvent.keyDown(await screen.findByRole("button", { name: "SSH actions for Production" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: action + " Connection" }));
+    if (action === "Delete") fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(action === "Delete" ? deleteSshConnection : saveSshConnection).toHaveBeenCalledOnce());
+    rerender(node("ws-2"));
+    act(() => useWorkspaceStore.getState().setSelectedSshConnection("next"));
+    await screen.findByRole("button", { name: "Next workspace" });
+    await act(async () => finish());
+    expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("next");
+  });
+
+  it("offers only live connections from the requested workspace", async () => {
+    vi.mocked(listSshConnections).mockResolvedValueOnce([
+      { ...local, workspaceId: "foreign", name: "Foreign" },
+      { ...production, deletedAt: "now" },
+      local,
+    ]);
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Local" }));
+    expect(screen.queryByRole("button", { name: "Production" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Foreign" })).toBeNull();
+    expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("local");
+    expect(connectSshSession).not.toHaveBeenCalled();
   });
 
   it("supports Chinese search and no-result labels", async () => {

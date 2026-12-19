@@ -45,6 +45,14 @@ pub async fn flow_runs_list(
 }
 
 #[tauri::command]
+pub async fn flow_recent_runs(
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<RecentFlowRun>> {
+    state.command_bus.list_recent_flow_runs(workspace_id).await
+}
+
+#[tauri::command]
 pub async fn flow_run_get(
     workspace_id: String,
     run_id: String,

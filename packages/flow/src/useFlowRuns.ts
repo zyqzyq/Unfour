@@ -92,7 +92,9 @@ export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boo
   const attentionStep = currentRun?.steps.find((step) => ["running", "failed", "timedOut", "interrupted"].includes(step.status));
   const projection = !dirty && currentRun?.flowId === draft?.id && currentRun?.definition.revision === draft?.revision ? currentRun : undefined;
   function blockedReason(validation: FlowPageValidation) {
+    const selection = validation.resourceProblems.find((problem) => problem.needsSelection);
     return busy ? t("flow.operationPending") : viewingRun ? t("flow.backToEditor")
+      : selection ? t(selection.key)
       : dirty || !draft?.id ? t("flow.saveBeforeRun")
         : validation.invalidEditor || validation.resourceProblems.length > 0 ? t("flow.invalidEditors") : "";
   }

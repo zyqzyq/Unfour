@@ -32,17 +32,31 @@ export function environmentInputErrors(definition: FlowDefinition, resources: Re
   return resourceErrors(definition, resources, defaults).filter((problem) => problem.key === "flow.sshMissingInputs" && !saved.has(`${problem.name}\0${problem.key}`));
 }
 
+type ResourceProblem = { stepId: string; name: string; key: string; needsSelection?: boolean };
+
+function selectionKey(resources: Resources, kind: keyof Resources) {
+  return `flow.${resources[kind].length ? "chooseResource" : "emptyResource"}.${kind}`;
+}
+
 export function resourceErrors(definition: FlowDefinition, resources: Resources, defaults?: Map<string, string>) {
-  return definition.steps.flatMap((step) => {
+  return definition.steps.flatMap<ResourceProblem>((step) => {
     const probe = step.kind === "poll" || step.kind === "waitUntil";
     const action = step.kind === "action" ? step.action : probe ? step.probe : null;
     if (!action) return [];
-    // A missing resource is the only error for this step; downstream checks
-    // require its metadata. Preserve both step order and capability error order.
-    const keys = resources[action.capability].some((resource) => resource.id === action.resourceId)
-      ? actionResourceErrors(action, resources, probe, defaults)
-      : ["flow.missingResource"];
-    return keys.map((key) => ({ stepId: step.id, name: step.name, key }));
+    const node = { stepId: step.id, name: step.name };
+    // Both an unconfigured step and a stale reference block execution. Only
+    // report a missing resource if an ID was actually selected.
+    if (!action.resourceId?.trim()) {
+      return [{ ...node, key: selectionKey(resources, action.capability), needsSelection: true }];
+    }
+    if (!resources[action.capability].some((resource) => resource.id === action.resourceId)) {
+      return [{ ...node, key: "flow.missingResource" }];
+    }
+    const problems: ResourceProblem[] = actionResourceErrors(action, resources, probe, defaults).map((key) => ({ ...node, key }));
+    if (action.capability === "ssh" && !action.connectionId?.trim()) {
+      problems.unshift({ ...node, key: selectionKey(resources, "connections"), needsSelection: true });
+    }
+    return problems;
   });
 }
 
@@ -100,7 +114,7 @@ function databaseResourceErrors(action: FlowAction, resources: Resources, probe:
 
 function sshResourceErrors(action: FlowAction, resources: Resources, probe: boolean, defaults?: Map<string, string>): string[] {
   const errors: string[] = [];
-  if (!resources.connections.some((connection) => connection.id === action.connectionId)) errors.push("flow.missingConnection");
+  if (action.connectionId?.trim() && !resources.connections.some((connection) => connection.id === action.connectionId)) errors.push("flow.missingConnection");
   if (sshInputsMissing(action, resources, defaults)) errors.push("flow.sshMissingInputs");
   if (probe) errors.push("flow.probeSshUnsupported");
   return errors;

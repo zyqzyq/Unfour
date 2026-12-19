@@ -1,8 +1,38 @@
 import { isSensitiveUrlKey as credentialField } from "../../sensitive-url";
-import type { ApiRequestInput, KeyValue } from "../../types";
+import type {
+  ApiHistoryCursor, ApiHistoryItem, ApiHistoryPage, ApiHistoryPageQuery, ApiRequestInput, KeyValue,
+} from "../../types";
 import { resolveInput, resolveTemplate } from "./helpers";
 
 const masked = "<redacted>";
+
+function newestFirst(left: ApiHistoryCursor, right: ApiHistoryCursor) {
+  if (left.createdAt !== right.createdAt) return left.createdAt > right.createdAt ? -1 : 1;
+  return left.id === right.id ? 0 : left.id > right.id ? -1 : 1;
+}
+
+export function mockHistoryPage(
+  history: ApiHistoryItem[],
+  workspaceId: string,
+  { search, cursor, limit = 50 }: ApiHistoryPageQuery = {},
+): ApiHistoryPage {
+  const size = Math.max(1, Math.min(200, limit));
+  const term = search?.trim().toLowerCase();
+  const matches = history.filter(item =>
+    item.workspaceId === workspaceId && (!cursor || newestFirst(item, cursor) > 0)
+    && (!term || [item.method, item.status, item.name, item.url].some(value =>
+      value != null && String(value).toLowerCase().includes(term))),
+  ).sort(newestFirst);
+  const items = matches.slice(0, size).map(
+    ({ id, workspaceId, name, method, url, status, durationMs, createdAt, updatedAt }) =>
+      ({ id, workspaceId, name, method, url, status, durationMs, createdAt, updatedAt }),
+  );
+  const last = items[items.length - 1];
+  return {
+    items,
+    nextCursor: matches.length > size ? { createdAt: last.createdAt, id: last.id } : null,
+  };
+}
 
 /** The browser preview has no Rust backend. Mask its history at the mock command boundary. */
 export function mockHistoryRequest(
@@ -13,9 +43,10 @@ export function mockHistoryRequest(
     variable.isSecret || credentialField(variable.key) ? { ...variable, value: masked } : variable,
   );
   const safe = resolveInput(request, displayVariables);
-  const apiKey = mockApiKeySlot(request.authJson, displayVariables);
-  const sensitiveRow = (row: KeyValue, location: "header" | "query") => {
-    const key = location === "header" ? row.key.trim().toLowerCase() : row.key;
+  const credentials = variables.filter(v => v.isSecret || credentialField(v.key)).map(v => v.value);
+  const apiKey = mockAuthCredentials(request.authJson, displayVariables, credentials);
+  const sensitiveKey = (raw: string, location: "header" | "query") => {
+    const key = location === "header" ? raw.trim().toLowerCase() : raw;
     return credentialField(key) || (apiKey?.location === location && apiKey.key === key);
   };
   // A masked variable in the authority or port can make a valid sent URL unparsable.
@@ -25,25 +56,39 @@ export function mockHistoryRequest(
     url.searchParams.forEach((value, key) => query.push({ key, value, enabled: true }));
     url.search = "";
     url.hash = "";
-    if (url.password) url.password = masked;
+    if (url.password) {
+      credentials.push(url.password);
+      url.password = masked;
+    }
   }
   query.push(...safe.query.filter(row => row.enabled && row.key));
   const headers = safe.headers.filter(row => row.enabled && row.key);
-  const credentials = variables.filter(v => v.isSecret || credentialField(v.key)).map(v => v.value);
-  for (const header of headers.filter(row => sensitiveRow(row, "header"))) {
+  for (const header of headers.filter(row => sensitiveKey(row.key, "header"))) {
     credentials.push(header.value);
     if (/^(proxy-)?authorization$/i.test(header.key.trim())) {
       credentials.push(header.value.replace(/^\S+\s+/, ""));
     }
   }
-  credentials.push(...query.filter(row => sensitiveRow(row, "query")).map(row => row.value));
+  credentials.push(...query.filter(row => sensitiveKey(row.key, "query")).map(row => row.value));
   const scrub = historyValueScrubber(credentials);
   const mask = (row: KeyValue, location: "header" | "query") => ({
     ...row,
     key: scrub(row.key),
-    value: sensitiveRow(row, location) ? masked : scrub(row.value),
+    value: sensitiveKey(row.key, location) ? masked : scrub(row.value),
   });
+  function historyName(name: string | undefined) {
+    if (name == null) return null;
+    // Old titles can contain a relative or templated URL after the request changes.
+    const title = name.trim().replace(/^[a-z]+\s+/i, "");
+    const base = "https://example.invalid";
+    if (!URL.canParse(title, base)) return title.includes("://") ? masked : scrub(name);
+    const parsed = new URL(title, base);
+    if (parsed.password || Array.from(parsed.searchParams.keys()).some(key => sensitiveKey(key, "query"))) return masked;
+    return scrub(name);
+  }
   return {
+    name: historyName(request.name),
+    method: scrub(request.method),
     url: scrub(url?.toString() ?? masked),
     requestHeadersJson: JSON.stringify(headers.map(row => mask(row, "header"))),
     requestQueryJson: JSON.stringify(query.map(row => mask(row, "query"))),
@@ -68,9 +113,15 @@ function historyValueScrubber(credentials: string[]) {
   };
 }
 
-function mockApiKeySlot(authJson: string | undefined, variables: KeyValue[]) {
+function mockAuthCredentials(authJson: string | undefined, variables: KeyValue[], credentials: string[]) {
   try {
     const auth = JSON.parse(authJson ?? "null");
+    // Mirror the native auth allowlist even though the preview doesn't execute Auth.
+    for (const [field, value] of Object.entries(auth ?? {})) {
+      if (typeof value === "string" && !["type", "addTo", "key", "username"].includes(field)) {
+        credentials.push(resolveTemplate(value, variables));
+      }
+    }
     if (auth?.type === "api-key" && typeof auth.key === "string") {
       const key = resolveTemplate(auth.key, variables).trim();
       return auth.addTo === "query" ? { location: "query", key } : { location: "header", key: key.toLowerCase() };

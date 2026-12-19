@@ -1,5 +1,5 @@
 import { useFeedback, useI18n, createTranslator, type TFunction } from "@unfour/ui";
-import { LOCAL_DATA_LIST_STALE_TIME_MS } from "@unfour/command-client/local-data-policy";
+import { useSavedApiRequests } from "./useSavedApiRequests";
 import { multipartRuntimeInput, multipartValidation } from "../model/multipart";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,8 +9,6 @@ import {
   duplicateApiRequest,
   getApiHistoryDetail,
   listWorkspaceEnvironments,
-  listApiHistory,
-  listSavedApiRequests,
   saveApiRequest,
   sendApiRequest,
   updateApiRequest,
@@ -53,20 +51,7 @@ export function useApiRequestTabs(workspaceId: string) {
     (s) => s.byWorkspace[workspaceId] ?? DEFAULT_API_TAB_STATE,
   );
 
-  const savedQuery = useQuery({
-    networkMode: "always",
-    enabled: Boolean(workspaceId),
-    queryKey: ["api-saved", workspaceId],
-    meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["api-requests"] },
-    staleTime: LOCAL_DATA_LIST_STALE_TIME_MS,
-    queryFn: () => listSavedApiRequests(workspaceId),
-  });
-  const historyQuery = useQuery({
-    networkMode: "always",
-    enabled: Boolean(workspaceId),
-    queryKey: ["api-history", workspaceId],
-    queryFn: () => listApiHistory(workspaceId),
-  });
+  const savedQuery = useSavedApiRequests(workspaceId);
   const environmentsQuery = useQuery({
     networkMode: "always",
     enabled: Boolean(workspaceId),
@@ -131,7 +116,10 @@ export function useApiRequestTabs(workspaceId: string) {
       if (execution.postResponse.error?.code === "API_POST_RESPONSE_FINALIZATION_FAILED") {
         feedback.info(t("feedback.apiPostResponseFailed"));
       }
-      queryClient.invalidateQueries({ queryKey: ["api-history", workspaceId] });
+      // A pending first page may have read history before this send. Invalidation
+      // alone would reuse that promise and leave the new request out of view.
+      const history = { queryKey: ["api-history", workspaceId] };
+      void queryClient.cancelQueries(history).then(() => queryClient.invalidateQueries(history));
       if (variables.temporaryHandle) void queryClient.invalidateQueries({ queryKey: ["api-live-sessions", workspaceId] });
     },
     onError: (error, variables) => {
@@ -257,7 +245,12 @@ export function useApiRequestTabs(workspaceId: string) {
       store.initializeWorkspace(workspaceId);
       try {
         const detail = await getApiHistoryDetail(workspaceId, historyId);
-        if (isCurrent()) store.openHistory(workspaceId, detail);
+        if (!isCurrent()) return;
+        if (detail.workspaceId !== workspaceId || detail.id !== historyId) {
+          feedback.error(t("api.sidebar.historyError"));
+          return;
+        }
+        store.openHistory(workspaceId, detail);
       } catch {
         if (isCurrent()) feedback.error(t("api.sidebar.historyError"));
       }
@@ -385,7 +378,6 @@ export function useApiRequestTabs(workspaceId: string) {
     deleteMutation,
     duplicateMutation,
     environments,
-    historyItems: historyQuery.data ?? [],
     loadedSavedRequests: savedQuery.isSuccess && savedQuery.fetchStatus === "idle" ? savedQuery.data : undefined,
     savedRequests: savedQuery.data ?? [],
     state,

@@ -67,10 +67,10 @@ export function getFlowPageValidation(draft: FlowDefinition, editor: ValidationE
   const inputProblems = inputErrors(draft.inputs, resolvedInputs);
   const manualSecrets = editor.secretInputNames.split(",").map((name) => name.trim()).filter(Boolean);
   const manualSecretErrors = manualSecrets.filter((name) => !Object.prototype.hasOwnProperty.call(resolvedInputs, name));
-  const invalidRun = environment.invalidEnvironment || manualSecretErrors.length > 0 || editing.invalidEditor
-    || inputProblems.length > 0 || editing.resourceProblems.length > 0 || Object.values(editor.invalid).some(Boolean)
-    || !data.resourcesQuery.data || data.resourcesQuery.isError;
-  return { ...editing, ...environment, resolvedInputs, inputProblems, manualSecrets, manualSecretErrors, invalidRun };
+  const definitionBlocked = editing.invalidEditor || editing.resourceProblems.length > 0 || !data.resourcesQuery.isSuccess;
+  const invalidRun = definitionBlocked || environment.invalidEnvironment || manualSecretErrors.length > 0
+    || inputProblems.length > 0 || Object.values(editor.invalid).some(Boolean);
+  return { ...editing, ...environment, resolvedInputs, inputProblems, manualSecrets, manualSecretErrors, definitionBlocked, invalidRun };
 }
 
 export type FlowPageValidation = ReturnType<typeof getFlowPageValidation>;

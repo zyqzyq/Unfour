@@ -1,5 +1,5 @@
 import { redactHeaders, redactJsonBody, resolveInput } from "./helpers";
-import { mockHistoryRequest } from "./api-history";
+import { mockHistoryPage, mockHistoryRequest } from "./api-history";
 import { mockApiRoutes, requireDirectBrowserRoute, writeMockRequestRoute, updateMockRequestRoute } from "./api-routes";
 import {
   assertMockCollection,
@@ -14,6 +14,7 @@ import {
 import { UNHANDLED } from "./types";
 import type {
   ApiClientPreferences,
+  ApiHistoryPageQuery,
   ApiRoute, ApiRouteEdit, ApiRoutingInput,
   ApiRequestInput,
   ApiResponse,
@@ -48,7 +49,14 @@ export async function handleApiRequestMock<T>(
   }
 
   if (command === "api_history_list") {
-    return mockStore.history as T;
+    const limit = Math.max(1, Math.min(200, Number(args?.limit ?? 50)));
+    return mockStore.history.filter(item => item.workspaceId === args?.workspaceId).slice(0, limit) as T;
+  }
+
+  if (command === "api_history_page") {
+    return mockHistoryPage(
+      mockStore.history, String(args?.workspaceId ?? ""), args?.query as ApiHistoryPageQuery,
+    ) as T;
   }
 
   if (command === "api_history_detail") {
@@ -261,8 +269,8 @@ export async function handleApiRequestMock<T>(
         {
           id: result.historyId,
           workspaceId: input.workspaceId,
-          name: input.name ?? null,
-          method: resolved.method,
+          name: historyRequest.name,
+          method: historyRequest.method,
           url: historyRequest.url,
           status: result.status,
           durationMs: result.durationMs,
@@ -279,8 +287,6 @@ export async function handleApiRequestMock<T>(
         {
           id: result.historyId,
           workspaceId: input.workspaceId,
-          name: input.name ?? null,
-          method: resolved.method,
           ...historyRequest,
           requestBodyKind: input.bodyKind,
           requestBody: redactJsonBody(input.body),

@@ -91,6 +91,12 @@ export type FlowRunSummary = Pick<FlowRun, "id" | "flowId" | "status" | "started
   outcomeUncertain?: boolean;
 };
 
+export type RecentFlowRun = FlowRunSummary & {
+  definitionRevision: number;
+  conditions: (boolean | null)[] | null;
+  otherChecks: boolean;
+};
+
 export type FlowRun = {
   id: string;
   workspaceId: string;

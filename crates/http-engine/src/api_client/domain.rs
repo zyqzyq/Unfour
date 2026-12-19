@@ -7,6 +7,7 @@ pub(crate) use collections::resolve_collection_import_name_on;
 mod external_apply;
 mod multipart_secrets;
 mod portable;
+pub(super) use portable::portable_name;
 pub use portable::{saved_request_preview, saved_request_summary, SavedRequestPreview};
 mod requests;
 mod scripts;

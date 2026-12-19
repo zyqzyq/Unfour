@@ -23,7 +23,8 @@ export function useQueryHistoryEntries(workspaceId: string, limit: number, searc
     enabled: Boolean(active && workspaceId),
     networkMode: "always",
     queryKey: [...dbQueryHistoryQueryKey(workspaceId), limit, term],
-    queryFn: () => listDatabaseQueryHistory(workspaceId, limit, term || undefined),
+    queryFn: async () => (await listDatabaseQueryHistory(workspaceId, limit, term || undefined))
+      .filter((entry) => entry.workspaceId === workspaceId),
     select: historyEntries,
   });
 }

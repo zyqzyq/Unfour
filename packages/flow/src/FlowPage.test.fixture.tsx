@@ -10,6 +10,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@unfour/command-client")>()),
   listFlows: vi.fn(),
   listFlowRuns: vi.fn(),
+  listRecentFlowRuns: vi.fn(),
   getFlowRun: vi.fn(),
   saveFlow: vi.fn(),
   deleteFlow: vi.fn(),
@@ -82,8 +83,9 @@ const run: commands.FlowRun = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  vi.mocked(commands.listFlows).mockResolvedValue([structuredClone(flow)]);
+  vi.mocked(commands.listFlows).mockImplementation(async (workspaceId) => [{ ...structuredClone(flow), workspaceId }]);
   vi.mocked(commands.listFlowRuns).mockResolvedValue([summary(run)]);
+  vi.mocked(commands.listRecentFlowRuns).mockResolvedValue([]);
   vi.mocked(commands.getFlowRun).mockResolvedValue(structuredClone(run));
   vi.mocked(commands.runFlow).mockResolvedValue(run);
   vi.mocked(commands.saveFlow).mockImplementation(async (input) => ({
@@ -104,13 +106,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-type HarnessProps = { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void; onSavingChange?: (saving: boolean) => void };
-function Harness({ workspaceId = "ws", active = true, onDirtyChange, onSavingChange }: HarnessProps) {
+type HarnessProps = { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void; onSavingChange?: (saving: boolean) => void; onOpenApi?: () => void; onExpandSidebar?: () => void };
+function Harness({ workspaceId = "ws", active = true, onDirtyChange, onSavingChange, onOpenApi, onExpandSidebar }: HarnessProps) {
   const [sidebar, setSidebar] = useState<ReactNode>(null);
   return (
     <>
       {sidebar}
-      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} />
+      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} onOpenApi={onOpenApi} onExpandSidebar={onExpandSidebar} />
     </>
   );
 }

@@ -6,6 +6,23 @@ use serde_json::Value;
 use sqlx::Row;
 use unfour_core::{models::*, AppError, AppResult};
 
+mod recent;
+
+fn stale_cutoff() -> String {
+    (chrono::Utc::now() - chrono::Duration::seconds(30)).to_rfc3339()
+}
+
+fn run_summary(row: &sqlx::sqlite::SqliteRow) -> AppResult<FlowRunSummary> {
+    Ok(FlowRunSummary {
+        id: row.try_get("id")?,
+        flow_id: row.try_get("flow_id")?,
+        status: serde_json::from_value(Value::String(row.try_get("status")?))?,
+        outcome_uncertain: row.try_get("outcome_uncertain")?,
+        started_at: row.try_get("started_at")?,
+        finished_at: row.try_get("finished_at")?,
+    })
+}
+
 impl FlowService {
     async fn require_workspace(&self, workspace: &str) -> AppResult<()> {
         crate::definitions::require_workspace_on(&mut *self.db.pool().acquire().await?, workspace)
@@ -76,19 +93,8 @@ impl FlowService {
             .bind(cursor_start.as_deref()).bind(cursor)
             .bind(i64::from(limit) + 1)
             .fetch_all(self.db.pool()).await?;
-        let mut runs: Vec<FlowRunSummary> = rows
-            .iter()
-            .map(|row| {
-                Ok(FlowRunSummary {
-                    id: row.try_get("id")?,
-                    flow_id: row.try_get("flow_id")?,
-                    status: serde_json::from_value(Value::String(row.try_get("status")?))?,
-                    outcome_uncertain: row.try_get("outcome_uncertain")?,
-                    started_at: row.try_get("started_at")?,
-                    finished_at: row.try_get("finished_at")?,
-                })
-            })
-            .collect::<AppResult<_>>()?;
+        let mut runs: Vec<FlowRunSummary> =
+            rows.iter().map(run_summary).collect::<AppResult<_>>()?;
         let has_more = runs.len() > limit as usize;
         runs.truncate(limit as usize);
         let next_cursor = has_more.then(|| runs.last().unwrap().id.clone());
@@ -97,14 +103,20 @@ impl FlowService {
     pub async fn get_run(&self, workspace: &str, id: &str) -> AppResult<FlowRun> {
         self.require_workspace(workspace).await?;
         self.recover_stale(workspace).await?;
-        let row: String =
-            sqlx::query_scalar("SELECT run_json FROM flow_runs WHERE workspace_id = ? AND id = ?")
-                .bind(workspace)
-                .bind(id)
-                .fetch_optional(self.db.pool())
-                .await?
-                .ok_or_else(|| AppError::NotFound("flow run".into()))?;
-        decode_run(&row)
+        let row = sqlx::query(
+            "SELECT flow_id, run_json FROM flow_runs WHERE workspace_id = ? AND id = ?",
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(self.db.pool())
+        .await?
+        .ok_or_else(|| AppError::NotFound("flow run".into()))?;
+        decode_run(
+            row.try_get("run_json")?,
+            workspace,
+            row.try_get("flow_id")?,
+            id,
+        )
     }
     pub async fn cancel(&self, workspace: &str, id: &str) -> AppResult<FlowRun> {
         self.require_workspace(workspace).await?;
@@ -117,7 +129,7 @@ impl FlowService {
     }
     async fn recover_stale(&self, workspace: &str) -> AppResult<()> {
         // A per-run heartbeat is safe across desktop and future satellite processes.
-        let cutoff = (chrono::Utc::now() - chrono::Duration::seconds(30)).to_rfc3339();
+        let cutoff = stale_cutoff();
         let finished_at = chrono::Utc::now().to_rfc3339();
         sqlx::query("UPDATE flow_runs SET finished_at = ?, status = 'interrupted', run_json = json_set(run_json, '$.status', 'interrupted', '$.error', 'FLOW_INTERRUPTED', '$.finishedAt', ?) WHERE workspace_id = ? AND status = 'running' AND updated_at < ?").bind(&finished_at).bind(&finished_at).bind(workspace).bind(cutoff).execute(self.db.pool()).await?;
         Ok(())
@@ -144,8 +156,20 @@ impl FlowService {
         self.persistence.extend(secrets);
     }
 }
-fn decode_run(row: &str) -> AppResult<FlowRun> {
+fn decode_run(row: &str, workspace: &str, flow: &str, id: &str) -> AppResult<FlowRun> {
     let mut run: FlowRun = serde_json::from_str(row)?;
+    // Both navigation summaries and on-demand details must belong to the
+    // selected row, including its embedded definition and invocation.
+    if run.id != id
+        || run.workspace_id != workspace
+        || run.flow_id != flow
+        || run.definition.workspace_id != workspace
+        || run.definition.id != flow
+        || run.context.workspace_id != workspace
+        || run.context.flow_id != flow
+    {
+        return Err(AppError::NotFound("flow run".into()));
+    }
     if run.status == FlowRunStatus::Interrupted {
         for step in &mut run.steps {
             if step.status == FlowStepRunStatus::Running {

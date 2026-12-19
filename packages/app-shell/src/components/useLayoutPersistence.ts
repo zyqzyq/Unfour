@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { updateWorkspaceLayout } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
@@ -21,22 +21,32 @@ export function useLayoutPersistence(activeWorkspaceId: string | null) {
   const handleError = useFeedbackErrorHandler();
 
   const layoutMutation = useMutation({
-    mutationFn: (workspaceId: string) =>
-      updateWorkspaceLayout(workspaceId, snapshotLayout(workspaceId)),
+    mutationKey: ["workspace-layout", activeWorkspaceId],
+    scope: { id: `workspace-layout:${activeWorkspaceId}` },
+    mutationFn: (layout: ReturnType<typeof snapshotLayout>) => updateWorkspaceLayout(layout.workspaceId, layout),
     onError: (error) => handleError(error, { key: "feedback.layout.saveFailed" }),
   });
 
   // React Query's mutate function is stable; the result object is not.
   const persistLayout = layoutMutation.mutate;
+  const previous = useRef<{ workspaceId: string; requestId: string | null; sshId: string | null } | null>(null);
 
   useEffect(() => {
     if (!activeWorkspaceId || layoutWorkspaceId !== activeWorkspaceId) {
       return;
     }
 
-    const timeout = window.setTimeout(() => {
-      persistLayout(activeWorkspaceId);
-    }, 350);
+    // Snapshot before queuing a write. Switching workspaces must not drop
+    // the last API/SSH choice or replace it with another workspace's layout.
+    const save = () => persistLayout(snapshotLayout(activeWorkspaceId));
+    const selectionChanged = previous.current?.workspaceId === activeWorkspaceId
+      && (previous.current.requestId !== selectedApiRequestId || previous.current.sshId !== selectedSshConnectionId);
+    previous.current = { workspaceId: activeWorkspaceId, requestId: selectedApiRequestId, sshId: selectedSshConnectionId };
+    if (selectionChanged) {
+      save();
+      return;
+    }
+    const timeout = window.setTimeout(save, 350);
 
     return () => window.clearTimeout(timeout);
   }, [
@@ -44,6 +54,7 @@ export function useLayoutPersistence(activeWorkspaceId: string | null) {
     activeWorkspaceId,
     layoutWorkspaceId,
     persistLayout,
+    snapshotLayout,
     selectedApiRequestId,
     selectedDatabaseConnectionId,
     selectedSshConnectionId,

@@ -1,6 +1,121 @@
 use super::*;
 
 #[tokio::test]
+async fn flow_history_recent_distinct_live_flows_project_only_recorded_decisions() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let other = bus
+        .create_workspace("Other flow runs".into())
+        .await
+        .unwrap();
+    let service = FlowService::new(bus.db.clone());
+    assert!(bus.list_recent_flow_runs("missing".into()).await.is_err());
+    let mut flows = Vec::new();
+    for scope in [
+        &workspace, &workspace, &workspace, &workspace, &workspace, &other.id,
+    ] {
+        let flow = service
+            .save(definition(
+                scope,
+                json!([{"id":"wait","name":"wait","kind":"wait","durationMs":20,"timeoutMs":1000}]),
+            ))
+            .await
+            .unwrap();
+        flows.push(flow);
+    }
+    service.save(flows[0].clone()).await.unwrap();
+    let branch = |id: &str| {
+        json!({
+            "id":id, "name":id, "timeoutMs":1000, "kind":"condition",
+            "predicate":{"left":false,"op":"eq","right":true}, "ifTrue":"$end", "ifFalse":"$end"
+        })
+    };
+    for (id, index, started) in [
+        ("z-old", 0, "01"),
+        ("a", 0, "03"),
+        ("b", 0, "03"),
+        ("c", 1, "03"),
+        ("d", 2, "02"),
+        ("e", 3, "01"),
+        ("deleted", 4, "04"),
+        ("foreign", 5, "05"),
+    ] {
+        let flow = &flows[index];
+        let mut snapshot = json!({
+            "id":id, "flowId":flow.id, "workspaceId":flow.workspace_id,
+            "definition":flow, "context":request(&flow.workspace_id, &flow.id),
+            "resources":{"large":"private-resource"}, "status":"succeeded",
+            "startedAt":started, "finishedAt":"done", "steps":[]
+        });
+        if id == "b" {
+            snapshot["definition"]["steps"] = json!([
+                branch("yes"),
+                branch("old"),
+                branch("failed"),
+                branch("error"),
+                branch("invalid"),
+                branch("missing"),
+                action("redis", "redis", "resource", json!({}))
+            ]);
+            snapshot["steps"] = json!([
+                {"stepId":"old","status":"succeeded","durationMs":0,
+                 "attempts":[{"number":1,"durationMs":0,"input":"private-input","output":{"matched":false}}]},
+                {"stepId":"yes","status":"succeeded","durationMs":0,"attempts":[],"output":{"matched":true}},
+                {"stepId":"failed","status":"failed","durationMs":0,"attempts":[],"output":{"matched":true}},
+                {"stepId":"error","status":"succeeded","durationMs":0,"output":{"matched":true},
+                 "attempts":[{"number":1,"durationMs":0,"input":{},"error":"fail"}]},
+                {"stepId":"invalid","status":"succeeded","durationMs":0,"attempts":[],"output":{"matched":"true"}},
+                {"stepId":"redis","status":"succeeded","durationMs":0,"attempts":[],"output":{"matched":true}}
+            ]);
+        } else if id == "c" {
+            snapshot["definition"]["steps"] = json!([]);
+        }
+        sqlx::query("INSERT INTO flow_runs(id,workspace_id,flow_id,status,run_json,started_at,updated_at,finished_at)
+            VALUES (?,?,?,'succeeded',?,?,?,'done')")
+            .bind(id).bind(&flow.workspace_id).bind(&flow.id).bind(snapshot.to_string())
+            .bind(started).bind(started).execute(bus.db.pool()).await.unwrap();
+    }
+    service.delete(&workspace, &flows[4].id, 1).await.unwrap();
+    let result = bus.list_recent_flow_runs(workspace.clone()).await.unwrap();
+    assert_eq!(
+        result
+            .iter()
+            .map(|row| row.summary.id.as_str())
+            .collect::<Vec<_>>(),
+        ["c", "b", "d"]
+    );
+    let wire = serde_json::to_value(&result).unwrap();
+    assert!(wire[0]["conditions"].is_null());
+    assert_eq!(wire[1]["definitionRevision"], 1);
+    assert_eq!(
+        wire[1]["conditions"],
+        json!([true, false, null, null, null, null])
+    );
+    assert_eq!(wire[1]["otherChecks"], true);
+    assert_eq!(wire[2]["conditions"], json!([]));
+    assert_eq!(wire[2]["otherChecks"], false);
+    assert_eq!(wire[1].as_object().unwrap().len(), 8);
+    assert!(!wire.to_string().contains("private-"));
+    assert_eq!(bus.list_recent_flow_runs(other.id).await.unwrap().len(), 1);
+
+    // Never expose a bad target or silently substitute a previous success.
+    sqlx::query("UPDATE flow_runs SET run_json='invalid' WHERE id='b'")
+        .execute(bus.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE flow_runs SET run_json=json_set(run_json, '$.definition.workspaceId','wrong') WHERE id='c'")
+        .execute(bus.db.pool()).await.unwrap();
+    // A user may have already opened the list when the row changed.
+    assert!(bus
+        .get_flow_run(workspace.clone(), "c".into())
+        .await
+        .is_err());
+    let result = bus.list_recent_flow_runs(workspace).await.unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].summary.id, "d");
+}
+
+#[tokio::test]
 async fn flow_history_reads_columns_without_decoding_snapshots_and_limits_scope() {
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;

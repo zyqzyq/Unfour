@@ -176,14 +176,13 @@ it("restores the saved definition after persisting the selection and restarting 
   expect(readSavedRequests.mock.calls.filter(([id]) => id === alpha)).toHaveLength(2);
 });
 
-it("keeps the selected tab across refreshes and clears the saved selection for a new or closed tab", async () => {
+it("keeps the last saved definition behind a scratch tab until explicitly closed", async () => {
   const { client } = boot();
   const restored = await screen.findByRole("tab", { name: /Alpha request/, selected: true });
   await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
   expect(restored).toHaveAttribute("aria-selected", "true");
-  const cleared = nextSavedSelection(alpha, null);
   fireEvent.click(screen.getByRole("button", { name: "New Request" }));
-  await cleared;
+  expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
   await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
   expect(requestUrl()).toHaveValue("");
   fireEvent.click(restored);
@@ -191,6 +190,41 @@ it("keeps the selected tab across refreshes and clears the saved selection for a
   fireEvent.click(screen.getByRole("button", { name: "Close Alpha request" }));
   expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
   expect(readSavedRequests.mock.calls.filter(([id]) => id === alpha)).toHaveLength(3);
+});
+
+it("restores the saved definition, never a scratch tab or response, after restart", async () => {
+  layouts.set(alpha, persistedLayout(alpha, null));
+  const first = boot();
+  const saved = nextSavedSelection(alpha, alphaRequest.id);
+  await openRequest(alphaRequest);
+  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+  fireEvent.change(requestUrl(), { target: { value: "https://private.test/draft" } });
+  await saved;
+  expect(JSON.stringify(layouts.get(alpha))).not.toContain("private.test");
+
+  first.unmount();
+  first.client.clear();
+  resetProcessStores();
+  boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  expect(useApiRequestTabStore.getState().byWorkspace[alpha].tabs).toMatchObject([
+    { savedRequestId: alphaRequest.id, response: null },
+  ]);
+});
+
+it("does not reopen a saved request closed from a background tab", async () => {
+  const first = boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+  const cleared = nextSavedSelection(alpha, null);
+  fireEvent.click(screen.getByRole("button", { name: "Close Alpha request" }));
+  await cleared;
+  first.unmount();
+  first.client.clear();
+  resetProcessStores();
+  boot();
+  await waitFor(() => expect(useApiRequestTabStore.getState().byWorkspace[alpha]?.tabs).toHaveLength(1));
+  expect(requestUrl()).toHaveValue("");
 });
 
 it.each(["layout", "requests"])("waits for both reads in the %s-first order", async (first) => {
@@ -244,7 +278,7 @@ it.each(["new", "edit"])("keeps a user's %s draft while the saved list is pendin
   await waitFor(() => expect(client.getQueryState(["api-saved", alpha])?.status).toBe("success"));
   expect(requestUrl()).toHaveValue(action === "new" ? "" : "https://my-draft.test");
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
-  expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
+  expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
 });
 
 it("keeps an explicitly opened request when the older layout selection arrives", async () => {
@@ -306,7 +340,7 @@ it("keeps the active scratch tab and saved-request edits across module and works
   await screen.findByDisplayValue(betaRequest.url);
   await switchWorkspace("Beta", "Alpha");
   await screen.findByDisplayValue("https://alpha-scratch.test");
-  expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
+  expect(useWorkspaceStore.getState().selectedApiRequestId).toBe(alphaRequest.id);
   fireEvent.click(screen.getByRole("tab", { name: /Alpha request/ }));
   expect(requestUrl()).toHaveValue("https://alpha-draft.test");
 });
@@ -342,6 +376,42 @@ it.each(["deleted", "other workspace"])("clears the selection after a successful
   expect(layouts.get(alpha)?.selectedApiRequestId).toBeNull();
   expect(requestUrl()).toHaveValue("");
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
+});
+
+it.each(["deleted", "foreign"])("does not replace an open request with a %s row of the same ID", async (reason) => {
+  const { client } = boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  const invalid = {
+    ...alphaRequest, name: "Unavailable request", url: "https://unavailable.test", revision: 2,
+    ...(reason === "deleted" ? { deletedAt: date } : { workspaceId: beta }),
+  };
+  const queryKey = ["api-saved", alpha];
+  if (reason === "foreign") {
+    act(() => { client.setQueryData(queryKey, [invalid]); });
+  } else {
+    readSavedRequests.mockResolvedValue([invalid]);
+    await act(() => client.invalidateQueries({ queryKey }));
+  }
+  await waitFor(() => expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull());
+  expect(requestUrl()).toHaveValue(alphaRequest.url);
+  expect(screen.queryByText("Unavailable request")).toBeNull();
+});
+
+it("does not persist a deleted selection again on a failed refresh behind a scratch tab", async () => {
+  const { client } = boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+  const cleared = nextSavedSelection(alpha, null);
+  readSavedRequests.mockResolvedValue([]);
+  await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
+  await cleared;
+  layoutSaved.mockClear();
+  readSavedRequests.mockRejectedValueOnce(new Error("offline"));
+  await act(() => client.invalidateQueries({ queryKey: ["api-saved", alpha] }));
+  await waitFor(() => expect(client.getQueryState(["api-saved", alpha])?.status).toBe("error"));
+  expect(useWorkspaceStore.getState().selectedApiRequestId).toBeNull();
+  expect(layoutSaved).not.toHaveBeenCalledWith(alpha, expect.objectContaining({ selectedApiRequestId: alphaRequest.id }));
+  expect(requestUrl()).toHaveValue("");
 });
 
 it("retains the saved ID after a list error and restores it after a successful retry", async () => {

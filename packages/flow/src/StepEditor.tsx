@@ -76,7 +76,7 @@ export function StepEditor({
               update({ ...action, resourceId: e.target.value, ...(action.capability === "ssh" && !action.resourceId ? { connectionId: action.connectionId ?? detail?.localBinding?.defaultConnectionId ?? null, arguments: { ...action.arguments, workspaceDefaults: true } } : {}) });
             }}
             options={[
-              { value: "", label: t("flow.selectResource") },
+              { value: "", label: t(action.capability === "api" ? "flow.selectSavedRequest" : "flow.selectResource") },
               ...resources[action.capability].map((r) => ({
                 value: r.id,
                 label: r.name,

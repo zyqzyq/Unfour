@@ -64,7 +64,8 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
     const normalized = { ...flow, inputs: normalizeInputs(flow.inputs) };
     setDraft(normalized);
     setSavedDefinition(flow.id ? normalized : undefined);
-    setSelectedNode(START);
+    const first = flow.steps[0];
+    setSelectedNode(!flow.id && first?.kind === "action" && !first.action.resourceId ? first.id : START);
     setRemovingNode(null);
     setInputs({});
     setSecretInputNames("");

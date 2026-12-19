@@ -20,16 +20,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("sends integer dimensions through command-client after fractional panel resizes", async () => {
+function mountLayout(workspaceId: string) {
   vi.useFakeTimers();
+  mocks.invoke.mockClear();
   window.__TAURI_INTERNALS__ = {};
   const store = useWorkspaceStore.getState();
-  store.hydrateLayout(store.snapshotLayout("ws-resized"));
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  store.hydrateLayout(store.snapshotLayout(workspaceId));
+  const client = new QueryClient();
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
-  const { unmount } = renderHook(() => useLayoutPersistence("ws-resized"), { wrapper: Wrapper });
+  const view = renderHook((id: string) => useLayoutPersistence(id), { initialProps: workspaceId, wrapper: Wrapper });
+  return { store, client, ...view };
+}
+
+it("sends integer dimensions through command-client after fractional panel resizes", async () => {
+  const { store, client, unmount } = mountLayout("ws-resized");
 
   act(() => {
     store.setModuleSidebarWidth("api", 350.75);
@@ -51,6 +57,43 @@ it("sends integer dimensions through command-client after fractional panel resiz
     }),
   });
   expect(mocks.error).not.toHaveBeenCalled();
+  unmount();
+  client.clear();
+});
+
+it("records a saved request and explicit close without waiting for the panel resize debounce", async () => {
+  const { store, client, unmount } = mountLayout("orders");
+  act(() => store.setSelectedApiRequest("request"));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  act(() => store.setSelectedApiRequest(null));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(mocks.invoke.mock.calls.map((args) => args[1].layout.selectedApiRequestId)).toEqual(["request", null]);
+  unmount();
+  client.clear();
+});
+
+it("saves a quick SSH selection independently of an earlier workspace's queued request writes", async () => {
+  const { store, client, rerender, unmount } = mountLayout("orders");
+  const other = store.snapshotLayout("other");
+  let finish!: () => void;
+  mocks.invoke.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+  act(() => store.setSelectedApiRequest("request"));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  act(() => store.setSelectedApiRequest(null));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(mocks.invoke).toHaveBeenCalledOnce();
+
+  act(() => store.hydrateLayout(other));
+  rerender("other");
+  act(() => store.setSelectedSshConnection("server"));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const writes = () => mocks.invoke.mock.calls.map(([, { layout }]) => [
+    layout.workspaceId, layout.selectedApiRequestId, layout.selectedSshConnectionId,
+  ]);
+  expect(writes()).toEqual([["orders", "request", null], ["other", null, "server"]]);
+  finish();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(writes()).toEqual([["orders", "request", null], ["other", null, "server"], ["orders", null, null]]);
   unmount();
   client.clear();
 });

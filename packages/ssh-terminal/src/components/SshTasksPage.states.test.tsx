@@ -13,6 +13,7 @@ vi.mock("@unfour/command-client", async (original) => ({
   ...await original<typeof import("@unfour/command-client")>(),
   listSshTasks: vi.fn(),
   getSshTask: vi.fn(),
+  runSshTask: vi.fn(),
   saveSshTask: vi.fn(),
   listSshTaskRuns: vi.fn(),
   readSshTaskRunLog: vi.fn(),
@@ -54,6 +55,40 @@ function mount(locale: Locale, registerLeaveGuard?: RegisterLeaveGuard) {
   render(<QueryClientProvider client={client}><I18nProvider initialLocale={locale}><Harness registerLeaveGuard={registerLeaveGuard} /></I18nProvider></QueryClientProvider>);
   return client;
 }
+
+it("opens one of the three most recently updated local tasks in the editor without running it", async () => {
+  vi.mocked(commands.listSshTasks).mockResolvedValue([
+    { ...task, id: "other", name: "Other workspace", workspaceId: "other", updatedAt: "2026-12-10" },
+    { ...task, id: "gone", name: "Deleted", deletedAt: "2026-12-11", updatedAt: "2026-12-10" },
+    { ...task, id: "old", name: "Old", updatedAt: "2026-06-01" },
+    task,
+    { ...task, id: "new", name: "New", updatedAt: "2026-11-01" },
+    { ...task, id: "third", name: "Third", updatedAt: "2026-10-01" },
+  ]);
+  mount("en");
+  const recent = within(await screen.findByRole("group", { name: "Recently updated" }));
+  expect(recent.getAllByRole("button").map((button) => button.textContent)).toEqual(["New", "Deploy", "Third"]);
+  expect(commands.getSshTask).not.toHaveBeenCalled();
+  fireEvent.click(recent.getByRole("button", { name: "Open task “Deploy”" }));
+  expect(await screen.findByDisplayValue(task.name)).toBeVisible();
+  expect(commands.getSshTask).toHaveBeenCalledExactlyOnceWith("workspace", task.id);
+  expect(commands.runSshTask).not.toHaveBeenCalled();
+  expect(commands.listSshTaskRuns).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it.each([{ workspaceId: "other" }, { id: "other" }, { deletedAt: "now" }])("rejects a recent task detail that no longer matches the selection %o", async (patch) => {
+  vi.mocked(commands.getSshTask).mockResolvedValueOnce({
+    task: { ...task, name: "Wrong task", ...patch }, steps: [], localBinding: null, detectedInputs: [],
+  });
+  mount("en");
+  fireEvent.click(await screen.findByRole("button", { name: "Open task “Deploy”" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load this SSH task.");
+  expect(screen.queryByDisplayValue("Wrong task")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByDisplayValue(task.name)).toBeVisible();
+  expect(commands.runSshTask).not.toHaveBeenCalled();
+});
 
 it("guards each edited task until saved or reverted and reviews the requested tab without saving", async () => {
   const guards = new Set<Parameters<RegisterLeaveGuard>[0]>();

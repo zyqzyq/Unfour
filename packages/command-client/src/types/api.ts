@@ -131,7 +131,7 @@ export type ApiResponse = {
 /** Backend-sanitized initial HTTP request; never a replayable template. */
 export type ApiExecutedRequestSnapshot = Pick<ApiRequestInput, "method" | "url" | "headers" | "query" | "bodyKind"> & { body?: string | null };
 
-export type ApiHistoryItem = {
+export type ApiHistorySummary = {
   id: string;
   workspaceId: string;
   name: string | null;
@@ -141,6 +141,22 @@ export type ApiHistoryItem = {
   durationMs: number | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type ApiHistoryCursor = Pick<ApiHistorySummary, "createdAt" | "id">;
+
+export type ApiHistoryPageQuery = {
+  search?: string;
+  cursor?: ApiHistoryCursor | null;
+  limit?: number;
+};
+
+export type ApiHistoryPage = {
+  items: ApiHistorySummary[];
+  nextCursor: ApiHistoryCursor | null;
+};
+
+export type ApiHistoryItem = ApiHistorySummary & {
   deletedAt: string | null;
   revision: number;
   syncStatus: string;

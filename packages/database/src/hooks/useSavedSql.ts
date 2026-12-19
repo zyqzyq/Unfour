@@ -53,7 +53,7 @@ export function useSavedSql(
   // which is pushed up to the shell via onShellSidebarChange) would otherwise
   // loop forever. Memoizing on query.data keeps the same reference until the
   // query result actually changes.
-  const saved = useMemo(() => query.data ?? [], [query.data]);
+  const saved = useMemo(() => query.data?.filter((sql) => sql.workspaceId === workspaceId) ?? [], [query.data, workspaceId]);
 
   return {
     saved,

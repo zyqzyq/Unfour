@@ -2,7 +2,10 @@
 
 use crate::{transaction::CommandActivity, CommandBus};
 use unfour_core::domain::CommandContext;
-use unfour_core::models::{ApiHistoryDetail, ApiHistoryItem, ApiRequestInput, ApiSavedRequest};
+use unfour_core::models::{
+    ApiHistoryDetail, ApiHistoryItem, ApiHistoryPage, ApiHistoryPageQuery, ApiRequestInput,
+    ApiSavedRequest,
+};
 use unfour_core::network::{ApiRoute, ApiRouteEdit};
 use unfour_core::AppResult;
 use unfour_http_engine::local_routes;
@@ -92,6 +95,14 @@ impl CommandBus {
         limit: Option<i64>,
     ) -> AppResult<Vec<ApiHistoryItem>> {
         self.api_client.list_history(workspace_id, limit).await
+    }
+
+    pub async fn list_api_history_page(
+        &self,
+        workspace_id: String,
+        query: ApiHistoryPageQuery,
+    ) -> AppResult<ApiHistoryPage> {
+        self.api_client.list_history_page(workspace_id, query).await
     }
 
     pub async fn api_history_detail(

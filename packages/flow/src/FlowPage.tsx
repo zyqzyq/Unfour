@@ -18,6 +18,8 @@ import { getFlowPageValidation } from "./flowPageValidation";
 
 type FlowPageProps = {
   active?: boolean;
+  onOpenApi?: () => void;
+  onExpandSidebar?: () => void;
   workspaceId: string; onSidebarContentChange: (node: ReactNode) => void; onDirtyChange?: (dirty: boolean) => void;
   onSavingChange?: (saving: boolean) => void;
   redisIntent?: RedisFlowIntent | null; onRedisIntentHandled?: () => void;
@@ -25,7 +27,7 @@ type FlowPageProps = {
 export function FlowPage(props: FlowPageProps) {
   return <WorkspaceFlowPage key={props.workspaceId} {...props} />;
 }
-function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange, onDirtyChange, onSavingChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
+function WorkspaceFlowPage({ active = true, onOpenApi, onExpandSidebar, workspaceId, onSidebarContentChange, onDirtyChange, onSavingChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
   const { t } = useI18n();
   const data = useFlowWorkspaceData(workspaceId);
   const editor = useFlowEditor(workspaceId, data.flows, data.environments);
@@ -82,7 +84,15 @@ function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange,
   if (!draft) return <FlowStart
     pending={isPending}
     failed={isError}
-    hasFlows={Boolean(definitions?.length)}
+    active={active}
+    workspaceId={workspaceId}
+    definitions={definitions}
+    onExpandSidebar={onExpandSidebar}
+    onOpen={(flow, runId) => {
+      if (busy) return;
+      resetSelection(flow);
+      if (runId) execution.selectRun(runId);
+    }}
     refreshing={data.flows.isFetching}
     onRetry={() => void refetch()}
     onCreate={() => select({ id: "", workspaceId, name: t("flow.new"), revision: 0, inputs: [], steps: [newStep("api", t("flow.api"))] })}
@@ -91,7 +101,7 @@ function WorkspaceFlowPage({ active = true, workspaceId, onSidebarContentChange,
   return (
     <div className="flow-page flex h-full min-h-0 min-w-0 flex-col text-[13px]">
       <FlowToolbar active={active} draft={draft} editor={editor} execution={execution} validation={validation} runTrigger={runTrigger} />
-      <FlowProblems draft={draft} editor={editor} execution={execution} validation={validation} resourcesQuery={data.resourcesQuery} />
+      <FlowProblems onOpenApi={onOpenApi} draft={draft} editor={editor} execution={execution} validation={validation} resourcesQuery={data.resourcesQuery} />
       <FlowRunToolbar active={active} editor={editor} execution={execution} validation={validation} backToEditor={backToEditor} />
       <div className="flow-workbench flex min-h-0 flex-1 overflow-hidden">
         <FlowCanvas resources={data.resources} key={editor.contextRevision} definition={draft} disabled={busy} readOnly={execution.viewingRun} selected={editor.selectedNode} onSelect={editor.setSelectedNode} onEditStep={execution.editStep} onRemove={editor.setRemovingNode} run={execution.viewingRun ? execution.projection : undefined} onChange={editor.update} />

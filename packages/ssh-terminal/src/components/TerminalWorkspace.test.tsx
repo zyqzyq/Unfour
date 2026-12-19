@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FeedbackProvider, I18nProvider } from "@unfour/ui";
+import { useWorkspaceStore } from "@unfour/workspace-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerminalWorkspace } from "./TerminalWorkspace";
 
@@ -47,6 +48,22 @@ function workspaceProps(
 }
 
 describe("TerminalWorkspace progressive loading", () => {
+  it.each(["selected", "empty", "failed"])("offers sidebar recovery when collapsed and %s", (state) => {
+    useWorkspaceStore.setState({ sidebarCollapsed: true });
+    const props = workspaceProps({ error: state === "failed" ? new Error("offline") : null, selectedConnection: state === "selected" ? {
+      id: "one", workspaceId: "ws", name: "First", host: "example.com", port: 22,
+      username: "demo", authKind: "password", keyPath: null, credentialRef: null,
+      createdAt: "2026-01-01", updatedAt: "2026-01-01", deletedAt: null, revision: 1,
+      syncStatus: "local", remoteId: null,
+    } : null });
+    render(<I18nProvider initialLocale="en"><TerminalWorkspace {...props} /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Show connections and tasks" }));
+    expect(useWorkspaceStore.getState().sidebarCollapsed).toBe(false);
+    expect(screen.queryByRole("button", { name: "Show connections and tasks" })).toBeNull();
+    expect(props.onNewSession).not.toHaveBeenCalled();
+    expect(props.onNewConnection).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["en", "Close Connection", "Close Others", "Close to the Right"],
     ["zh-CN", "关闭连接", "关闭其他", "关闭右边"],

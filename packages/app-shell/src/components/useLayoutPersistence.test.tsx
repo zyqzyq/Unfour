@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
     sidebarCollapsed: false,
     sidebarWidths: { api: 320, ssh: 248, database: 280 },
     tabs: [],
-    snapshotLayout: vi.fn(() => ({
+    snapshotLayout: vi.fn((workspaceId: string) => ({
+      workspaceId,
       sidebarWidths: { api: 320, ssh: 248, database: 280 },
     })),
   },
@@ -38,6 +39,7 @@ it("preserves the debounce across mutation rerenders and cancels unsaved timers 
   rerender();
   await act(() => vi.advanceTimersByTimeAsync(150));
   expect(mocks.save).toHaveBeenCalledExactlyOnceWith("ws", {
+    workspaceId: "ws",
     sidebarWidths: { api: 320, ssh: 248, database: 280 },
   });
   await act(() => vi.advanceTimersByTimeAsync(1000));

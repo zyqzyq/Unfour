@@ -6,7 +6,7 @@ import {
   type TreeViewItem,
   useI18n,
 } from "@unfour/ui";
-import type { ApiHistoryItem } from "@unfour/command-client";
+import type { ApiHistorySummary } from "@unfour/command-client";
 import {
   groupApiHistory,
   methodBadgeLabel,
@@ -20,17 +20,24 @@ import {
 import type { ApiOpenIntent } from "../model/types";
 
 export function ApiHistoryTree({
+  expandAll = false,
   items,
   onOpenIntent,
 }: {
-  items: ApiHistoryItem[];
+  expandAll?: boolean;
+  items: ApiHistorySummary[];
   onOpenIntent: (intent: ApiOpenIntent) => void;
 }) {
   const { t } = useI18n();
+  const labels: Record<string, string> = {
+    "history:today": t("api.history.today"),
+    "history:yesterday": t("api.history.yesterday"),
+    "history:previous-7-days": t("api.history.previousDays"),
+  };
   const treeItems: TreeViewItem[] = groupApiHistory(items).map((group) => ({
     id: group.id,
     icon: <Clock3 size={13} />,
-    label: group.label,
+    label: labels[group.id] ?? group.label,
     children: group.items.map((item) => ({
       id: `history-item:${item.id}`,
       label: <HistoryLabel item={item} />,
@@ -68,7 +75,7 @@ export function ApiHistoryTree({
   }));
   return (
     <TreeView
-      defaultExpandedIds={treeItems.slice(0, 2).map((item) => item.id)}
+      defaultExpandedIds={(expandAll ? treeItems : treeItems.slice(0, 2)).map((item) => item.id)}
       items={treeItems}
       onSelect={(item) => {
         if (item.id.startsWith("history-item:")) {
@@ -83,7 +90,7 @@ export function ApiHistoryTree({
   );
 }
 
-function HistoryMeta({ item }: { item: ApiHistoryItem }) {
+function HistoryMeta({ item }: { item: ApiHistorySummary }) {
   const time = formatHistoryTime(item.createdAt);
   return (
     <span className="flex min-w-0 items-center gap-1 text-[length:var(--u-font-size-caption)] text-[var(--u-color-text-muted)]">
@@ -103,7 +110,7 @@ function HistoryMeta({ item }: { item: ApiHistoryItem }) {
   );
 }
 
-function HistoryLabel({ item }: { item: ApiHistoryItem }) {
+function HistoryLabel({ item }: { item: ApiHistorySummary }) {
   const hasName = Boolean(apiHistoryRequestName(item));
   return (
     <span className="flex min-w-0 items-center gap-1.5">

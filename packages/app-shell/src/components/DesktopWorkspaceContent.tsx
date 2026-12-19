@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
 import type { RedisFlowIntent, WorkspaceTab } from "@unfour/command-client";
+import { useWorkspaceStore } from "@unfour/workspace-core";
 import { useWorkspaceBundleActions } from "@unfour/workspace-local";
 import { Button, EmptyState, ErrorState, LoadingState, MainWorkspace, useI18n } from "@unfour/ui";
 import type { DesktopAppExtensionContext, DesktopAppExtensions } from "../extensions";
@@ -61,6 +62,7 @@ export function DesktopWorkspaceContent({
   onDatabaseStatusBarChange, onActiveSavedRequestChange, restoreSavedRequestId, statusBarRightAccessory,
 }: DesktopWorkspaceContentProps) {
   const { activeWorkspace, workspaceQuery } = workspace;
+  const expandSidebar = useWorkspaceStore((state) => state.sidebarCollapsed ? state.toggleSidebar : undefined);
   const { variableManagerOpen, variableManagerRequest, closeVariableManager, setVariableManagerDirty } = navigation;
   const [redisFlowIntent, setRedisFlowIntent] = useState<RedisFlowIntent | null>(null);
   const clearIntent = useCallback(() => setRedisFlowIntent(null), []);
@@ -77,6 +79,8 @@ export function DesktopWorkspaceContent({
     {activeWorkspace && mounts.shouldMountFlow && <div className={activeTab.kind === "flow" && !variableManagerOpen ? "h-full" : "hidden"}>
       <FlowModule key={activeWorkspace.id} active={activeTab.kind === "flow" && !variableManagerOpen} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
         onSavingChange={navigation.setFlowSaving}
+        onExpandSidebar={expandSidebar}
+        onOpenApi={() => navigation.handleSelectModule("api-main")}
         redisIntent={activeTab.kind === "flow" && redisFlowIntent?.workspaceId === activeWorkspace.id ? redisFlowIntent : null}
         onRedisIntentHandled={clearIntent} />
     </div>}

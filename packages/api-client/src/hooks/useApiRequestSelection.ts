@@ -12,25 +12,20 @@ export function useApiRequestSelection({
   restoreSavedRequestId?: string | null;
   workspaceId: string;
 }) {
-  const selectedId = useApiRequestTabStore((store) => {
-    const state = store.byWorkspace[workspaceId];
-    if (state) return state.tabs.find((tab) => tab.id === state.activeTabId)?.savedRequestId ?? null;
-  });
+  const initialized = useApiRequestTabStore((store) => Boolean(store.byWorkspace[workspaceId]));
+  const selectedId = useApiRequestTabStore((store) => store.byWorkspace[workspaceId]?.lastSavedRequestId);
 
   useEffect(() => {
     if (restoreSavedRequestId === undefined) return;
 
-    if (selectedId !== undefined) {
-      // In-memory tabs take precedence when the layout arrives or the workspace is revisited.
-      if (selectedId !== restoreSavedRequestId) onActiveSavedRequestChange?.(selectedId);
-      return;
-    }
-
-    if (!active || !loadedSavedRequests) return;
-    const saved = loadedSavedRequests.find((request) =>
-      request.id === restoreSavedRequestId && request.workspaceId === workspaceId && !request.deletedAt,
-    );
+    const candidate = selectedId === undefined ? restoreSavedRequestId : selectedId;
+    const saved = loadedSavedRequests?.find((request) => request.id === candidate);
+    // A request list error is not evidence of deletion. A late layout read
+    // must never replace a tab the user has already started editing.
+    const nextId = loadedSavedRequests ? saved?.id ?? null : candidate;
+    if (nextId !== restoreSavedRequestId) onActiveSavedRequestChange?.(nextId);
+    if (initialized || !active || !loadedSavedRequests) return;
     // Initialization checks the live store too, in case an explicit open just ran.
     useApiRequestTabStore.getState().initializeWorkspace(workspaceId, saved);
-  }, [active, loadedSavedRequests, onActiveSavedRequestChange, restoreSavedRequestId, selectedId, workspaceId]);
+  }, [active, initialized, loadedSavedRequests, onActiveSavedRequestChange, restoreSavedRequestId, selectedId, workspaceId]);
 }

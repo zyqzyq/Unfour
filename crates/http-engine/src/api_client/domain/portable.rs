@@ -17,7 +17,13 @@ pub fn saved_request_summary(request: &ApiSavedRequest) -> (String, String) {
     (name, url)
 }
 
-pub(super) fn portable_name(name: &str, method: &str, raw: &str, safe: &str, auth: &str) -> String {
+pub(in crate::api_client) fn portable_name(
+    name: &str,
+    method: &str,
+    raw: &str,
+    safe: &str,
+    auth: &str,
+) -> String {
     if raw != safe {
         let derived = format!("{} {}", method.to_uppercase(), raw);
         let stem = name.trim_end_matches(" Copy");

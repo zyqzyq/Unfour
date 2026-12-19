@@ -1,5 +1,5 @@
 import type {
-  ApiHistoryItem,
+  ApiHistorySummary,
   ApiExecutedRequestSnapshot,
   ApiResponse,
   RequestExecutionResult,
@@ -48,7 +48,7 @@ export type ApiTabsState = {
 
 export type ApiHistoryGroup = {
   id: string;
-  items: ApiHistoryItem[];
+  items: ApiHistorySummary[];
   label: string;
 };
 

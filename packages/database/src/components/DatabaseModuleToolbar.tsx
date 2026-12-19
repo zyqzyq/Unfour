@@ -4,10 +4,12 @@ import type { DatabaseConnectionStatus } from "../model/types";
 
 export function DatabaseModuleToolbar({
   connectionStatus,
+  recent,
   onNewQuery,
   selectedConnectionName,
   temporaryHandle,
 }: {
+  recent?: React.ReactNode;
   onNewQuery: () => void;
   connectionStatus: DatabaseConnectionStatus;
   selectedConnectionName: string | null;
@@ -33,6 +35,7 @@ export function DatabaseModuleToolbar({
         {temporaryHandle && <span className="text-xs text-[var(--u-color-text-muted)]">{t("network.temporarySession", { id: temporaryHandle.slice(-8) })}</span>}
       </ToolbarGroup>
       <ToolbarGroup>
+        {recent}
         <Button
           onClick={() => onNewQuery()}
           size="sm"

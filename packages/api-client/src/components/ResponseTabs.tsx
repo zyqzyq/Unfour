@@ -1,5 +1,5 @@
 import { responseCookies } from "./response-tab-helpers";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, Ban, Check, Clock3, Copy, HardDrive, Send } from "lucide-react";
 import { Button, IconButton, useI18n } from "@unfour/ui";
 import { formatByteSize } from "../request-utils";
@@ -24,11 +24,13 @@ import {
 } from "./response-tab-views";
 
 export function ResponseTabs({
+  idleContent,
   onOpenAuthSettings,
   onResponseTabChange,
   onRetry,
   tab,
 }: {
+  idleContent?: ReactNode;
   onOpenAuthSettings: () => void;
   onResponseTabChange: (tab: ResponseTab) => void;
   onRetry: () => void;
@@ -105,31 +107,7 @@ export function ResponseTabs({
           responseTab={tab.responseTab}
         />
         {responseState === "idle" && tab.responseTab !== "request" && !isScriptTab && (
-          <ResponsePaneState
-            description={t("api.response.emptyDescription")}
-            icon={<Send size={24} />}
-            title={t("api.response.emptyTitle")}
-            tone="empty"
-          >
-            <Button
-              disabled={!canRetry}
-              onClick={onRetry}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              <Send size={13} />
-              {t("api.actions.send")}
-              <span className="ml-1 flex items-center gap-0.5">
-                <kbd className="rounded border border-[var(--u-color-border)] bg-[var(--u-color-surface-muted)] px-1 text-[10px]">
-                  Ctrl
-                </kbd>
-                <kbd className="rounded border border-[var(--u-color-border)] bg-[var(--u-color-surface-muted)] px-1 text-[10px]">
-                  Enter
-                </kbd>
-              </span>
-            </Button>
-          </ResponsePaneState>
+          <IdleResponse canRetry={canRetry} onRetry={onRetry}>{idleContent}</IdleResponse>
         )}
         {(responseState === "network" ||
           responseState === "timeout" ||
@@ -198,6 +176,38 @@ export function ResponseTabs({
         )}
       </div>
     </section>
+  );
+}
+
+function IdleResponse({ canRetry, children, onRetry }: {
+  canRetry: boolean;
+  children?: ReactNode;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  if (children) {
+    return <div className="flex h-full flex-col justify-center-safe overflow-y-auto p-3">{children}</div>;
+  }
+  return (
+    <ResponsePaneState
+      description={t("api.response.emptyDescription")}
+      icon={<Send size={24} />}
+      title={t("api.response.emptyTitle")}
+      tone="empty"
+    >
+      <Button disabled={!canRetry} onClick={onRetry} size="sm" type="button" variant="outline">
+        <Send size={13} />
+        {t("api.actions.send")}
+        <span className="ml-1 flex items-center gap-0.5">
+          <kbd className="rounded border border-[var(--u-color-border)] bg-[var(--u-color-surface-muted)] px-1 text-[10px]">
+            Ctrl
+          </kbd>
+          <kbd className="rounded border border-[var(--u-color-border)] bg-[var(--u-color-surface-muted)] px-1 text-[10px]">
+            Enter
+          </kbd>
+        </span>
+      </Button>
+    </ResponsePaneState>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, SplitPane, useI18n } from "@unfour/ui";
 
 import type { ApiRequestTab } from "../model/request-tabs";
@@ -15,6 +15,7 @@ import { useApiRequestTabStore } from "../model/api-request-tab-state";
 export function ApiRequestWorkspace({
   active = true,
   activeTab,
+  idleContent,
   workspaceId,
   routing,
   environmentId,
@@ -33,6 +34,7 @@ export function ApiRequestWorkspace({
 }: {
   active?: boolean;
   activeTab: ApiRequestTab;
+  idleContent?: ReactNode;
   workspaceId: string;
   routing: ApiRouteControls;
   environmentId: string | null | undefined;
@@ -136,6 +138,7 @@ export function ApiRequestWorkspace({
             timeoutMs={activeTab.draft.timeoutMs}
           />
           <ApiResponseViewer
+            idleContent={idleContent}
             onOpenAuthSettings={() => onRequestTabChange(activeTab.id, "auth")}
             onResponseTabChange={(tab) => onResponseTabChange(activeTab.id, tab)}
             onRetry={() => onSend(activeTab)}

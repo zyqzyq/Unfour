@@ -5,6 +5,7 @@ import { LiveElapsed, RunStatusBadge, RunTime } from "./RunMetadata";
 import type { FlowRuns } from "./useFlowRuns";
 import { AttemptHistory } from "./AttemptHistory";
 import { compactValue } from "./recordedValues";
+import { conditionRoute, runConditions } from "./runConditions";
 
 const preferredFields = ["reason", "message", "error", "code", "matched", "status", "exitCode", "method", "url", "sql", "affectedRows", "exists"];
 const envelopes = new Set(["body", "result", "error", "inputs"]);
@@ -60,6 +61,7 @@ export function RecentStepRun({ active, execution, saved, stepId }: {
   if (!run) return <p role="status" className={muted}>{t("flow.loading")}</p>;
   const step = run.steps.find((candidate) => candidate.stepId === stepId);
   const recordedDefinition = run.definition.steps.find((candidate) => candidate.id === stepId);
+  const condition = runConditions(run).find((item) => item.definition.id === stepId);
   const skipped = !step || step.status === "skipped" || (step.status === "pending" && run.status !== "running");
   const status = step ? flowDisplayStatus(step) : "skipped";
   const latestAttempt = step?.attempts[step.attempts.length - 1];
@@ -69,8 +71,10 @@ export function RecentStepRun({ active, execution, saved, stepId }: {
       <span className="font-medium">{t("flow.recordedRevision", { revision: run.definition.revision })}</span>
       <RunTime value={run.startedAt} />
     </div>
+    {condition && <p className="select-text text-xs font-semibold">{conditionRoute(run, condition, t)}</p>}
     {skipped ? <p className={muted}>{t(recordedDefinition ? "flow.stepNotExecuted" : "flow.stepAbsentFromRevision")}</p> : <>
       <div className="flex items-center gap-2.5">
+        <span className={muted}>{t("flow.results.execution")}</span>
         <RunStatusBadge status={status} />
         <span className={muted}>{t("flow.elapsed")} · {active && run.status === "running" && step.status === "running" && step.startedAt
           ? <LiveElapsed startedAt={step.startedAt} durationMs={step.durationMs} /> : step.durationMs} ms</span>

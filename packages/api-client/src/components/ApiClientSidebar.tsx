@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Clock, FolderOpen } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { listApiHistory, type ApiHistoryItem } from "@unfour/command-client";
-import { Button, cn, EmptyState, ErrorState, LoadingState, useI18n } from "@unfour/ui";
+import { cn, SidebarSearch, useI18n } from "@unfour/ui";
+import { useApiHistoryPages } from "../hooks/useApiHistoryPages";
 import type { ApiOpenIntent } from "../model/types";
 import { ApiCollectionTree } from "./ApiCollectionTree";
-import { ApiHistoryTree } from "./ApiHistoryTree";
+import { ApiHistoryResults } from "./ApiHistoryResults";
 
 type SidebarTab = "collections" | "history";
 
@@ -14,32 +13,23 @@ const sidebarTabs: Array<{ id: SidebarTab; icon: ReactNode; labelKey: string }> 
   { id: "history", icon: <Clock size={14} />, labelKey: "api.sidebar.history" },
 ];
 
-export function ApiClientSidebar({
-  onNewRequest,
-  onOpenIntent,
-  selectedId,
-  shellSlot = false,
-  workspaceId,
-}: {
+type ApiClientSidebarProps = {
   onNewRequest: () => void;
   onOpenIntent: (intent: ApiOpenIntent) => void;
   selectedId: string | null;
   shellSlot?: boolean;
   workspaceId: string;
-}) {
+};
+
+export function ApiClientSidebar(props: ApiClientSidebarProps) {
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<SidebarTab>("collections");
-  const historyQuery = useQuery({
-    enabled: Boolean(workspaceId),
-    queryKey: ["api-history", workspaceId],
-    queryFn: () => listApiHistory(workspaceId),
-  });
 
   return (
     <div
       className={cn(
         "flex h-full min-h-0 flex-col",
-        !shellSlot && "w-[248px] shrink-0 border-r border-[var(--u-color-border)] bg-[var(--u-color-surface)]",
+        !props.shellSlot && "w-[248px] shrink-0 border-r border-[var(--u-color-border)] bg-[var(--u-color-surface)]",
       )}
     >
       <div className="flex h-[var(--u-size-tabbar)] shrink-0 items-center gap-1 border-b border-[var(--u-color-border)] px-3">
@@ -67,85 +57,45 @@ export function ApiClientSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {activeTab === "collections" && (
-          <ApiCollectionTree
-            active
-            collapsed={false}
-            onOpenClient={onNewRequest}
-            onOpenIntent={onOpenIntent}
-            selectedId={selectedId}
-            workspaceId={workspaceId}
-          />
-        )}
-        {activeTab === "history" && (
-          <HistoryPanel
-            error={historyQuery.error}
-            isLoading={historyQuery.isLoading}
-            items={historyQuery.data}
-            onOpenIntent={onOpenIntent}
-            onRetry={() => {
-              void historyQuery.refetch();
-            }}
-          />
-        )}
+        <SidebarContent key={props.workspaceId} activeTab={activeTab} {...props} />
       </div>
     </div>
   );
 }
 
-function HistoryPanel({
-  error,
-  isLoading,
-  items,
-  onOpenIntent,
-  onRetry,
-}: {
-  error: unknown;
-  isLoading: boolean;
-  items: ApiHistoryItem[] | undefined;
-  onOpenIntent: (intent: ApiOpenIntent) => void;
-  onRetry: () => void;
-}) {
+function SidebarContent({
+  activeTab, onNewRequest, onOpenIntent, selectedId, workspaceId,
+}: ApiClientSidebarProps & { activeTab: SidebarTab }) {
   const { t } = useI18n();
-  const loadedItems = items ?? [];
-  const hasItems = loadedItems.length > 0;
+  const [collectionSearch, setCollectionSearch] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const history = useApiHistoryPages(workspaceId, historySearch, activeTab === "history");
 
-  if (isLoading && !hasItems) {
-    return <LoadingState className="m-2 min-h-[120px]" />;
-  }
-
-  if (error && !hasItems) {
+  if (activeTab === "collections") {
     return (
-      <ErrorState className="m-2 min-h-[120px]">
-        <div className="space-y-2">
-          <div>{t("api.sidebar.historyError")}</div>
-          <Button onClick={onRetry} size="sm" type="button">
-            {t("common.actions.retry")}
-          </Button>
-        </div>
-      </ErrorState>
+      <ApiCollectionTree
+        active
+        collapsed={false}
+        filter={{ value: collectionSearch, onChange: setCollectionSearch }}
+        onOpenClient={onNewRequest}
+        onOpenIntent={onOpenIntent}
+        selectedId={selectedId}
+        workspaceId={workspaceId}
+      />
     );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {error ? (
-        <ErrorState className="m-2 min-h-[48px]">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span>{t("api.sidebar.historyError")}</span>
-            <Button onClick={onRetry} size="sm" type="button">
-              {t("common.actions.retry")}
-            </Button>
-          </div>
-        </ErrorState>
-      ) : null}
-      {hasItems ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          <ApiHistoryTree items={loadedItems} onOpenIntent={onOpenIntent} />
-        </div>
-      ) : (
-        <EmptyState className="m-2 min-h-[120px]">{t("api.sidebar.historyEmpty")}</EmptyState>
-      )}
+    <div className="flex h-full min-h-0 flex-col px-1 pt-1">
+      <SidebarSearch
+        label={t("api.history.search")}
+        onChange={setHistorySearch}
+        placeholder={t("api.history.search")}
+        value={historySearch}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+        <ApiHistoryResults filtering={Boolean(historySearch.trim())} history={history} onOpenIntent={onOpenIntent} />
+      </div>
     </div>
   );
 }

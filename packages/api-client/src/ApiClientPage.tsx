@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, EmptyState, useI18n } from "@unfour/ui";
-import type { RegisterLeaveGuard } from "@unfour/workspace-core";
+import { useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
 import { formatError } from "./model/api-request-state";
 import { historyReplayBlock, historyReplayError } from "./model/history-replay";
 import { useApiLeaveGuard } from "./hooks/useApiLeaveGuard";
@@ -9,12 +9,13 @@ import { useApiRequestTabs } from "./hooks/useApiRequestTabs";
 import { useApiRequestSelection } from "./hooks/useApiRequestSelection";
 import { useApiCollections } from "./hooks/useApiCollections";
 import { useApiCollectionFolders } from "./hooks/useApiCollectionFolders";
-import { getTabSaveState, requestTabNeedsCloseConfirmation, type ApiRequestTab } from "./model/request-tabs";
+import { deriveTabResponseState, getTabSaveState, requestTabNeedsCloseConfirmation, type ApiRequestTab } from "./model/request-tabs";
 import type { ApiOpenIntent } from "./model/types";
 import { ApiRequestTabs } from "./components/ApiRequestTabs";
 import type { SaveIdentity } from "./components/ApiSaveDialog";
 import { findDuplicateRequestName } from "./request-utils";
 import { ApiClientSidebar } from "./components/ApiClientSidebar";
+import { ApiRecentRequests } from "./components/ApiRecentRequests";
 import { ApiClientDialogs } from "./components/ApiClientDialogs";
 import { ApiRequestWorkspace } from "./components/ApiRequestWorkspace";
 import { ApiCurlImport } from "./components/ApiCurlImport";
@@ -32,6 +33,12 @@ type ApiClientPageProps = {
 export function ApiClientPage(props: ApiClientPageProps) {
   // Drafts live in the store. Dialogs and close queues belong to just one workspace.
   return <WorkspaceApiClient key={props.workspaceId} {...props} />;
+}
+
+function isInitialBlankRequest(tab: ApiRequestTab) {
+  return tab.source === "new" && tab.id === "new:1" && !tab.nameEditing &&
+    !tab.draft.temporaryHandle && !tab.execution && !tab.lastRequest &&
+    deriveTabResponseState(tab) === "idle" && !requestTabNeedsCloseConfirmation(tab);
 }
 
 function WorkspaceApiClient({
@@ -383,6 +390,15 @@ function WorkspaceApiClient({
   }
 
   const usesShellSidebar = Boolean(onShellSidebarChange);
+  const expandSidebar = useWorkspaceStore((store) => store.sidebarCollapsed ? store.toggleSidebar : undefined);
+  const requestAccess = active && usesShellSidebar && expandSidebar && !saveDialogTabId && !closeDialogTabId &&
+    state.tabs.length <= 1 && (!activeTab || isInitialBlankRequest(activeTab)) ? (
+      <ApiRecentRequests
+        onExpandSidebar={expandSidebar}
+        onOpenIntent={handleOpenIntent}
+        requests={loadedSavedRequests ?? []}
+      />
+    ) : undefined;
   const sidebar = useMemo(
     () => (
       <ApiClientSidebar
@@ -428,9 +444,10 @@ function WorkspaceApiClient({
             tabs={state.tabs}
           />
           {!activeTab ? (
-            <EmptyState className="m-3 flex-1">
-              <div className="space-y-2">
+            <EmptyState className="m-3 flex-1 overflow-y-auto">
+              <div className="my-auto min-w-0 space-y-2">
                 <div>{t("api.empty.noRequestOpen")}</div>
+                {requestAccess}
                 <Button onClick={handleNewRequest} type="button">
                   {t("common.actions.newRequest")}
                 </Button>
@@ -439,6 +456,7 @@ function WorkspaceApiClient({
           ) : (
             <ApiRequestWorkspace
               active={active}
+              idleContent={requestAccess}
               environmentId={environmentId}
               routing={routing}
               environmentName={activeEnvironment?.name}

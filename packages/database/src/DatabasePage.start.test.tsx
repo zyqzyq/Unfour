@@ -14,7 +14,7 @@ vi.mock("@unfour/command-client", async (original) => ({
   ...await original<typeof import("@unfour/command-client")>(),
   listDatabaseConnections: vi.fn(), listDatabaseQueryHistory: vi.fn(), listSavedSql: vi.fn(),
   listRedisConnections: vi.fn(), listSshConnections: vi.fn(), listTemporaryRoutes: vi.fn(),
-  saveDatabaseConnection: vi.fn(), saveRedisConnection: vi.fn(),
+  saveDatabaseConnection: vi.fn(), saveRedisConnection: vi.fn(), executeDatabaseQuery: vi.fn(),
   testDatabaseConnectionInput: vi.fn(), testRedisConnectionInput: vi.fn(),
 }));
 vi.mock("./components/DatabaseWorkspace", () => ({ DatabaseWorkspace: () => <div>Existing database workspace</div> }));
@@ -346,4 +346,86 @@ it("does not hide a draft whose saved SQL has been cleared", async () => {
   await waitFor(() => expect(commands.listDatabaseConnections).toHaveBeenCalled());
   expect(screen.getByText("Existing database workspace")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Add connection" })).not.toBeInTheDocument();
+});
+
+function recentEntry(id: string, workspaceId = "ws"): commands.DbQueryHistoryEntry {
+  return { id, workspaceId, sql: "SELECT " + id, connectionName: "Orders", connectionId: "orders",
+    executedAt: "2026-01-01T00:00:00Z", classification: null, status: "success", rowCount: 1,
+    error: null, durationMs: null, affectedRows: null };
+}
+
+it.each([true, false])("opens a recent query in a new tab without execution, existing connection=%s", async (present) => {
+  vi.mocked(commands.listDatabaseConnections).mockResolvedValue(present ? [connection("orders", "sqlite")] : []);
+  vi.mocked(commands.listDatabaseQueryHistory).mockResolvedValue([
+    recentEntry("private", "other"), recentEntry("42"), recentEntry("43"), recentEntry("44"), recentEntry("45"),
+  ]);
+  const view = mount();
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Recent SQL" }), { key: "Enter" });
+  const target = await screen.findByRole("menuitem", { name: /SELECT 42/ });
+  expect(screen.queryByText("SELECT private")).toBeNull();
+  expect(screen.queryByText("SELECT 45")).toBeNull();
+  fireEvent.click(target);
+  const state = useDatabaseTabStore.getState().byWorkspace.ws;
+  expect(state.tabs.find((tab) => tab.id === state.activeTabId)).toMatchObject({
+    sql: "SELECT 42", connectionId: present ? "orders" : null,
+  });
+  expect(commands.executeDatabaseQuery).not.toHaveBeenCalled();
+  expectNoConnectionCommands();
+  vi.mocked(commands.listDatabaseQueryHistory).mockResolvedValue([]);
+  vi.mocked(commands.listDatabaseConnections).mockResolvedValue([]);
+  view.showWorkspace("other");
+  await screen.findByRole("button", { name: "Add connection" });
+  expect(screen.queryByRole("button", { name: "Recent SQL" })).toBeNull();
+});
+
+it.each([{ workspaceId: "other" }, { deletedAt: "now" }])("never restores a recent query onto a foreign or deleted connection %o", async (patch) => {
+  vi.mocked(commands.listDatabaseConnections).mockResolvedValue([
+    { ...connection("orders", "sqlite"), ...patch },
+    connection("replacement", "sqlite"),
+  ]);
+  vi.mocked(commands.listDatabaseQueryHistory).mockResolvedValue([recentEntry("42")]);
+  mount();
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Recent SQL" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /SELECT 42/ }));
+  const state = useDatabaseTabStore.getState().byWorkspace.ws;
+  expect(state.tabs.find((tab) => tab.id === state.activeTabId)).toMatchObject({ sql: "SELECT 42", connectionId: null });
+  expect(commands.executeDatabaseQuery).not.toHaveBeenCalled();
+  expectNoConnectionCommands();
+});
+
+it("keeps the saved query available without a live connection and never chooses a replacement by name", async () => {
+  vi.mocked(commands.listSavedSql).mockResolvedValue([{ id: "sql", name: "Daily orders", sql: "SELECT 1", connectionId: "gone",
+    workspaceId: "ws", createdAt: "2026-01-01", updatedAt: "2026-01-02" }]);
+  mount();
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Recent SQL" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Daily orders/ }));
+  const state = useDatabaseTabStore.getState().byWorkspace.ws;
+  expect(state.tabs.find((tab) => tab.id === state.activeTabId)).toMatchObject({ sql: "SELECT 1", connectionId: null });
+  expect(commands.executeDatabaseQuery).not.toHaveBeenCalled();
+  expectNoConnectionCommands();
+});
+
+it("fills only unused recent slots with local saved SQL and preserves the active draft", async () => {
+  vi.mocked(commands.listDatabaseQueryHistory).mockResolvedValue([recentEntry("42")]);
+  const saved = { id: "42", name: "Daily orders", sql: "SELECT 1", connectionId: null,
+    workspaceId: "ws", createdAt: "2026-01-01", updatedAt: "2026-01-05" };
+  vi.mocked(commands.listSavedSql).mockResolvedValue([
+    { ...saved, id: "other", workspaceId: "foreign", name: "Private" },
+    saved,
+    { ...saved, id: "43", name: "Totals", updatedAt: "2026-01-04" },
+    { ...saved, id: "44", name: "Older", updatedAt: "2026-01-03" },
+  ]);
+  useDatabaseTabStore.getState().updateQueryTab("ws", "database-query-1", { sql: "SELECT draft" });
+  mount();
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Recent SQL" }), { key: "Enter" });
+  const target = await screen.findByRole("menuitem", { name: /Daily orders/ });
+  expect(screen.getByRole("menuitem", { name: /SELECT 42/ })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: /Totals/ })).toBeVisible();
+  expect(screen.queryByRole("menuitem", { name: /Private|Older/ })).toBeNull();
+  fireEvent.click(target);
+  const state = useDatabaseTabStore.getState().byWorkspace.ws;
+  expect(state.tabs).toMatchObject([{ sql: "SELECT draft" }, { sql: "SELECT 1" }]);
+  expect(state.activeTabId).toBe(state.tabs[1].id);
+  expect(commands.executeDatabaseQuery).not.toHaveBeenCalled();
+  expectNoConnectionCommands();
 });

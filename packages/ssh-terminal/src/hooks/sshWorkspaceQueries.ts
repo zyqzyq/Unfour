@@ -18,7 +18,8 @@ export function sshConnectionsQueryOptions(workspaceId: string) {
   return queryOptions({
     queryKey: sshConnectionsQueryKey(workspaceId),
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["ssh-connections"] },
-    queryFn: () => listSshConnections(workspaceId),
+    queryFn: async () => (await listSshConnections(workspaceId))
+      .filter((connection) => connection.workspaceId === workspaceId && !connection.deletedAt),
     staleTime: SSH_WORKSPACE_STALE_TIME,
   });
 }

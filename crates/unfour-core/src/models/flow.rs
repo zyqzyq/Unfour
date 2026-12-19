@@ -146,6 +146,18 @@ pub struct FlowRunSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RecentFlowRun {
+    #[serde(flatten)]
+    pub summary: FlowRunSummary,
+    pub definition_revision: i64,
+    /// None means no recorded definition steps. Within the list None means
+    /// there is no reliable recorded decision for that branch.
+    pub conditions: Option<Vec<Option<bool>>>,
+    pub other_checks: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FlowRunPage {
     pub runs: Vec<FlowRunSummary>,
     pub next_cursor: Option<String>,

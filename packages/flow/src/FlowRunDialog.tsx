@@ -64,7 +64,7 @@ export function FlowRunDialog({ workspaceId, draft, editor, execution, data, val
         </label>
         </details>
         {manualSecretErrors.length > 0 && <p role="alert">{t("flow.unknownSecretInput")}: {manualSecretErrors.join(", ")}</p>}
-        {resourceProblems.map((problem, index) => <p key={index} role="alert">{problem.name}: {t(problem.key)}</p>)}
+        {resourceProblems.map((problem, index) => <p key={index} role={problem.needsSelection ? undefined : "alert"}>{problem.name}: {t(problem.key)}</p>)}
         {environmentInputProblems.map((problem) => <p key={`${problem.name}:${problem.key}`} role="alert">{problem.name}: {t(problem.key)}</p>)}
         {(resourcesQuery.isPending || environments.isPending || ((needsWorkspaceDefaults || hasApi) && workspaceVariables.isPending)) && <p>{t("flow.loading")}</p>}
         {(resourcesQuery.isError || environments.isError) && <div role="alert">{t("flow.loadFailed")} <Button size="sm" variant="secondary" onClick={() => { void resourcesQuery.refetch(); void environments.refetch(); void workspaceVariables.refetch(); }}>{t("flow.retry")}</Button></div>}

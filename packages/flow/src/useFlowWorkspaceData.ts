@@ -18,7 +18,7 @@ export function useFlowWorkspaceData(workspaceId: string) {
   const flows = useQuery({
     queryKey: ["flows", workspaceId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["flows"] },
-    queryFn: () => listFlows(workspaceId),
+    queryFn: async () => (await listFlows(workspaceId)).filter((flow) => flow.workspaceId === workspaceId),
   });
   const resourcesQuery = useQuery({
     queryKey: ["flow-resources", workspaceId],

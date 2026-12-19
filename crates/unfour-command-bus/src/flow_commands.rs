@@ -174,6 +174,12 @@ impl CommandBus {
     ) -> AppResult<Vec<FlowRunSummary>> {
         self.flow_service().list_runs(&workspace_id, &flow_id).await
     }
+    pub async fn list_recent_flow_runs(
+        &self,
+        workspace_id: String,
+    ) -> AppResult<Vec<RecentFlowRun>> {
+        self.flow_service().recent_runs(&workspace_id).await
+    }
     pub async fn list_flow_runs_page(
         &self,
         workspace_id: String,

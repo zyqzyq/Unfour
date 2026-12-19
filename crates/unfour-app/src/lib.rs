@@ -379,6 +379,7 @@ macro_rules! generate_handlers {
             unfour_app::commands::flow_delete,
             unfour_app::commands::flow_run,
             unfour_app::commands::flow_runs_list,
+            unfour_app::commands::flow_recent_runs,
             unfour_app::commands::flow_run_get,
             unfour_app::commands::flow_run_cancel,
 
@@ -452,6 +453,7 @@ macro_rules! generate_handlers {
             unfour_app::commands::workspace_set_default,
             unfour_app::commands::api_history_detail,
             unfour_app::commands::api_history_list,
+            unfour_app::commands::api_history_page,
             unfour_app::commands::api_request_delete,
             unfour_app::commands::api_request_duplicate,
             unfour_app::commands::api_request_save,

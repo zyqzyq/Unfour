@@ -795,6 +795,8 @@
     },
     "sidebar": {
       "collections": "Collections",
+      "recent": "Recently updated requests",
+      "show": "Show collections and history",
       "historyEmptyCompact": "Send a request to build history",
       "history": "History",
       "expandHistory": "Expand request history",
@@ -807,7 +809,7 @@
       "noSavedRequests": "No saved requests",
       "restClient": "REST Client",
       "searchAria": "Search API requests",
-      "searchPlaceholder": "Search requests"
+      "searchPlaceholder": "Search requests and history"
     },
     "save": {
       "title": "Save request",
@@ -1009,6 +1011,14 @@
       "unsaved": "Unsaved request"
     },
     "history": {
+      "search": "Search request history",
+      "scope": "All workspace history · Method, status code, name or URL",
+      "searchFailed": "Search failed",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "previousDays": "Previous 7 Days",
+      "moreAvailable": "Loaded {count} · More available",
+      "loadMore": "Load more",
       "open": "Open Snapshot",
       "saveAsRequest": "Create Request from Snapshot",
       "snapshotNotice": "This is a sanitized snapshot, not the original template. Auth, scripts and variable references cannot be restored. To rerun a template, open its saved request and check the current environment. Creating a request here uses only the edited snapshot.",
@@ -1187,6 +1197,12 @@
     }
   },
   "database": {
+    "recent": {
+      "title": "Recent SQL",
+      "hint": "Open in a new tab without running SQL or connecting.",
+      "all": "View query history",
+      "saved": "Saved · {name}"
+    },
     "leaveTable": "Table changes · tab {number}",
     "leaveQuery": "SQL query · Tab {number}",
     "leaveRunning": "SQL execution",
@@ -1701,6 +1717,7 @@
       }
     },
     "sidebar": {
+      "show": "Show connections and tasks",
       "searchAria": "Search SSH connections",
       "searchPlaceholder": "Filter connections",
       "noMatches": "No matching SSH connections"
@@ -2137,6 +2154,7 @@
         "loading": "Loading SSH tasks...",
         "loadFailed": "Unable to load SSH tasks.",
         "noDescription": "No description",
+        "openRecent": "Open task “{name}”",
         "reorderFailed": "Could not save the SSH task order. The previous order was restored.",
         "selectTask": "Select a task to view or edit it.",
         "selectTitle": "Open a task",
@@ -2273,6 +2291,17 @@
     "title": "SSH Terminal"
   },
   "flow": {
+    "recent": {
+      "title": "Recent Flows",
+      "failed": "Could not load recent runs.",
+      "changed": "Last run used r{previous}. The current definition is r{current}.",
+      "view": "View last run",
+      "edit": "Edit definition",
+      "editName": "Edit definition · {name}",
+      "viewName": "View last run · {name}",
+      "edited": "Recently edited",
+      "hint": "Open a recorded run or edit the current definition. Neither action runs the Flow."
+    },
     "redis": "Redis key check",
     "redisKeyRequired": "Enter a Redis key or a reference.",
     "redisInvalidArguments": "Use key, field, and equals with strings or references. Key and field allow 64 KiB each; equals allows 16 KiB.",
@@ -2404,6 +2433,23 @@
     "capability": "Capability",
     "resource": "Referenced resource",
     "selectResource": "Select resource",
+    "selectSavedRequest": "Select saved request",
+    "refreshResources": "Refresh resources",
+    "openApi": "Go to API",
+    "chooseResource": {
+      "api": "Choose a saved API request for this step.",
+      "database": "Choose a database connection for this step.",
+      "redis": "Choose a Redis connection for this step.",
+      "ssh": "Choose a saved SSH task for this step.",
+      "connections": "Choose an SSH connection for this task."
+    },
+    "emptyResource": {
+      "api": "No saved requests. Save a request in API, then return here and refresh resources.",
+      "database": "No database connections. Save a connection in Database, then return here and refresh resources.",
+      "redis": "No Redis connections. Save a Redis connection in Database, then return here and refresh resources.",
+      "ssh": "No saved SSH tasks. Save a task in SSH, then return here and refresh resources.",
+      "connections": "No SSH connections. Save a connection in SSH, then return here and refresh resources."
+    },
     "connection": "SSH connection",
     "selectConnection": "Select SSH connection",
     "arguments": "Arguments (JSON)",
@@ -2496,6 +2542,20 @@
     "runCanvasHelp": "Select a node to inspect its run details. This view is read-only.",
     "inputPreview": "Input preview (masked)",
     "recordedNode": "Recorded node",
+    "results": {
+      "execution": "Execution",
+      "conditions": "Condition results",
+      "none": "No check condition set",
+      "noBranch": "No branch condition set",
+      "met": "Condition met",
+      "unmet": "Condition not met",
+      "unknown": "Condition result unavailable",
+      "notRun": "Condition not evaluated",
+      "status": "Condition · {status}",
+      "unknownTarget": "Destination unavailable",
+      "notReached": "Not reached",
+      "counts": "Conditions · {met} met · {unmet} not met · {other} without a result"
+    },
     "selectRecordedNode": "Select a recorded node",
     "viewingRun": "Viewing run",
     "backToEditor": "Back to editor",

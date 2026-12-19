@@ -11,6 +11,8 @@ import type {
   ApiEnvironment,
   ApiHistoryDetail,
   ApiHistoryItem,
+  ApiHistoryPage,
+  ApiHistoryPageQuery,
   ApiRequestInput,
   ApiSavedRequest,
   KeyValue,
@@ -265,6 +267,10 @@ export function deleteApiRequest(workspaceId: string, requestId: string) {
 
 export function listApiHistory(workspaceId: string) {
   return call<ApiHistoryItem[]>("api_history_list", { workspaceId, limit: 50 });
+}
+
+export function listApiHistoryPage(workspaceId: string, query: ApiHistoryPageQuery = {}) {
+  return call<ApiHistoryPage>("api_history_page", { workspaceId, query });
 }
 
 export function getApiHistoryDetail(workspaceId: string, historyId: string) {

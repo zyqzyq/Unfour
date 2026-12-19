@@ -42,6 +42,8 @@ import type {
 // The store lives at module scope so the tabs survive `ApiClientPage` being
 // remounted or hidden when the user switches modules or workspaces.
 type ApiTabWorkspaceState = ApiTabsState & {
+  // Undefined until a saved tab is selected. Null means it was closed or deleted.
+  lastSavedRequestId?: string | null;
   // Per-workspace counter for generating `new:N` tab ids.
   nextNewIndex: number;
 };
@@ -98,7 +100,15 @@ function withWorkspace(
   updater: (slice: ApiTabWorkspaceState) => ApiTabWorkspaceState,
 ): Pick<ApiTabStore, "byWorkspace"> {
   const slice = state.byWorkspace[workspaceId] ?? createDefaultApiTabState(workspaceId);
-  return { byWorkspace: { ...state.byWorkspace, [workspaceId]: updater(slice) } };
+  const next = updater(slice);
+  const active = next.tabs.find((tab) => tab.id === next.activeTabId);
+  // Scratch and history tabs keep the last definition. A deleted tab may
+  // remain open for local edits, but must never re-enter the layout on retry.
+  const candidate = active?.savedRequestId ?? slice.lastSavedRequestId;
+  const lastSavedRequestId = candidate && !next.tabs.some(
+    (tab) => tab.savedRequestId === candidate && tab.externalChange !== "deleted",
+  ) ? null : candidate;
+  return { byWorkspace: { ...state.byWorkspace, [workspaceId]: { ...next, lastSavedRequestId } } };
 }
 
 export const useApiRequestTabStore = create<ApiTabStore>((set) => ({
@@ -106,7 +116,7 @@ export const useApiRequestTabStore = create<ApiTabStore>((set) => ({
   initializeWorkspace: (workspaceId, saved) => set((state) => {
     if (state.byWorkspace[workspaceId]) return state;
     const slice = saved
-      ? { ...openSavedRequest(emptyApiTabsState(workspaceId), saved), nextNewIndex: 1 }
+      ? { ...openSavedRequest(emptyApiTabsState(workspaceId), saved), nextNewIndex: 1, lastSavedRequestId: saved.id }
       : createDefaultApiTabState(workspaceId);
     return { byWorkspace: { ...state.byWorkspace, [workspaceId]: slice } };
   }),

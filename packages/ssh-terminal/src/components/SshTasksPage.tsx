@@ -36,6 +36,7 @@ import { TaskList } from "./TaskList";
 import { TaskRunDialog } from "./TaskRunDialog";
 import { TaskRunPanel } from "./TaskRunPanel";
 import { TaskWorkspaceEmpty } from "./TaskWorkspaceEmpty";
+import { SshSidebarButton } from "./SshSidebarButton";
 import { dockerImageExportTemplate, taskDetailToDraft } from "../model/task-template";
 import { useSshTaskRunSession } from "../hooks/useSshTaskRunSession";
 import { useSshTaskRunQueries } from "../hooks/useSshTaskRunQueries";
@@ -127,7 +128,10 @@ export function SshTasksPage({
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["ssh-tasks"] },
     queryFn: () => listSshTasks(workspaceId),
   });
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const tasks = useMemo(
+    () => (tasksQuery.data ?? []).filter((task) => task.workspaceId === workspaceId && !task.deletedAt),
+    [tasksQuery.data, workspaceId],
+  );
   const { refetch: refetchTasks } = tasksQuery;
   const activeTab =
     editorState.tabs.find((tab) => tab.id === editorState.activeTabId) ?? null;
@@ -138,7 +142,13 @@ export function SshTasksPage({
   const detailQuery = useQuery({
     queryKey: ["ssh-task", workspaceId, activeTaskId],
     meta: { cloudSyncWorkspaceId: workspaceId, localDataDomains: ["ssh-tasks"] },
-    queryFn: () => getSshTask(workspaceId, activeTaskId!),
+    queryFn: async () => {
+      const detail = await getSshTask(workspaceId, activeTaskId!);
+      if (detail.task.workspaceId !== workspaceId || detail.task.id !== activeTaskId || detail.task.deletedAt) {
+        throw new Error("Unexpected SSH task");
+      }
+      return detail;
+    },
     enabled: Boolean(active && activeTaskId),
   });
   const runsQuery = useSshTaskRunQueries({
@@ -505,6 +515,7 @@ export function SshTasksPage({
         <Button disabled={failedLoadQuery.isFetching} onClick={() => void failedLoadQuery.refetch()} size="sm" variant="secondary">
           {t("ssh.tasks.actions.retry")}
         </Button>
+        <SshSidebarButton />
       </ErrorState>
     ) : draft ? (
       <TaskEditor
@@ -520,10 +531,11 @@ export function SshTasksPage({
       />
     ) : (
       <TaskWorkspaceEmpty
-        hasTasks={tasks.length > 0}
         loading={Boolean(activeTab) || tasksQuery.isLoading}
         onExample={handleExample}
         onNew={() => newTask()}
+        onSelect={selectTask}
+        tasks={tasks}
       />
     );
 

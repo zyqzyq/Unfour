@@ -50,6 +50,7 @@ export function SshConnectionsPage({
 
   const connection = useSshConnectionManagement({
     connections,
+    connectionsLoaded: active && connectionsQuery.isSuccess && connectionsQuery.fetchStatus === "idle",
     connectMutation: terminal.connectMutation,
     workspaceId,
   });

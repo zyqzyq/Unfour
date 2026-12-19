@@ -67,10 +67,20 @@ fn safe_summary(
     input: &ApiRequestInput,
     scrub: &impl Fn(&str) -> String,
 ) -> (Option<String>, String) {
-    (
-        input.name.as_deref().map(scrub),
-        scrub(&super::domain::export_url(&scrub(&input.url))),
-    )
+    let url = scrub(&super::domain::export_url(&scrub(&input.url)));
+    // A generated name may still embed a previous URL after editing the request.
+    let name = input.name.as_deref().map(|value| {
+        let projected = super::domain::portable_name(
+            value,
+            &input.method,
+            &input.url,
+            &url,
+            input.auth_json.as_deref().unwrap_or(DEFAULT_AUTH_JSON),
+        );
+        // An explicit title can also be the old URL without a method prefix.
+        scrub(&super::domain::export_url(&projected))
+    });
+    (name, url)
 }
 
 fn scrub_secrets(input: &ApiRequestInput, variable_secrets: &[String]) -> AppResult<Vec<String>> {
@@ -261,13 +271,23 @@ fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> ApiRequestI
     }
 }
 
-pub(super) fn sanitize_summary(row: &mut ApiHistoryDetail) -> AppResult<()> {
+pub(super) fn sanitize_summary(row: ApiHistoryDetail) -> AppResult<ApiHistoryItem> {
     // Older rows still need credential extraction from the request, including
     // secrets repeated in the name or URL. Never render or serialize bodies here.
-    let input = history_input(row, None);
+    let input = history_input(&row, None);
     let secrets = scrub_secrets(&input, &[])?;
-    (row.name, row.url) = safe_summary(&input, &|value| scrub_values(value, &secrets));
-    Ok(())
+    let (name, url) = safe_summary(&input, &|value| scrub_values(value, &secrets));
+    Ok(ApiHistoryItem {
+        id: row.id,
+        workspace_id: row.workspace_id,
+        name,
+        method: scrub_values(&row.method, &secrets),
+        url,
+        status: row.status,
+        duration_ms: row.duration_ms,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+    })
 }
 
 pub(super) fn sanitize_detail(row: &mut ApiHistoryDetail) -> AppResult<()> {

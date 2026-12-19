@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Search, Send } from "lucide-react";
-import { SidebarRow, TreeView, useI18n } from "@unfour/ui";
+import { Send } from "lucide-react";
+import { SidebarRow, SidebarSearch, TreeView, useI18n } from "@unfour/ui";
 import { buildApiCollectionTree } from "../request-utils";
 import type { ApiOpenIntent } from "../model/types";
 import { useApiCollectionFolders } from "../hooks/useApiCollectionFolders";
@@ -18,6 +18,7 @@ import { collectExpandableIds, collectionTreeItems } from "./api-collection-tree
 export function ApiCollectionTree({
   active,
   collapsed,
+  filter,
   onOpenClient,
   onOpenIntent,
   selectedId,
@@ -25,18 +26,20 @@ export function ApiCollectionTree({
 }: {
   active: boolean;
   collapsed: boolean;
+  filter?: { value: string; onChange: (value: string) => void };
   onOpenClient: () => void;
   onOpenIntent: (intent: ApiOpenIntent) => void;
   selectedId: string | null;
   workspaceId: string;
 }) {
   const { t } = useI18n();
-  const [search, setSearch] = useState("");
+  const [localSearch, setLocalSearch] = useState("");
+  const { value: search, onChange: setSearch } = filter ?? { value: localSearch, onChange: setLocalSearch };
   const [importedId, setImportedId] = useState<string | null>(null);
   const collections = useApiCollections(workspaceId);
   const folderActions = useApiCollectionFolders(workspaceId);
   const requestActions = useApiCollectionRequestActions(workspaceId);
-  const { requests, visibleRequests, historyQuery } = useApiCollectionTreeData(
+  const { requests, visibleRequests } = useApiCollectionTreeData(
     workspaceId, search, folderActions.folders,
   );
   const dialogs = useApiCollectionTreeDialogs({
@@ -81,17 +84,13 @@ export function ApiCollectionTree({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="px-3 py-3">
-        <label className="flex h-[var(--u-size-input)] items-center gap-2 rounded-[var(--u-radius-md)] border border-[var(--u-color-border)] bg-[var(--u-color-canvas)] px-2.5 text-[12px] text-[var(--u-color-text-muted)] transition-colors focus-within:border-[var(--u-color-focus)]">
-          <Search size={14} />
-          <input
-            aria-label={t("api.sidebar.searchAria")}
-            className="min-w-0 flex-1 bg-transparent text-[12px] text-[var(--u-color-text)] outline-none placeholder:text-[var(--u-color-text-soft)]"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("api.sidebar.searchPlaceholder")}
-            value={search}
-          />
-        </label>
+      <div className="shrink-0 p-1">
+        <SidebarSearch
+          label={t("api.sidebar.searchAria")}
+          onChange={setSearch}
+          placeholder={t("api.sidebar.searchPlaceholder")}
+          value={search}
+        />
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2">
         <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--u-color-text-muted)]">
@@ -133,9 +132,9 @@ export function ApiCollectionTree({
         )}
       </div>
       <ApiCollectionHistorySection
-        filtering={Boolean(search.trim())}
-        history={historyQuery}
         onOpenIntent={onOpenIntent}
+        search={search}
+        workspaceId={workspaceId}
       />
       <ApiCollectionTreeDialogs dialogs={dialogs} workspaceId={workspaceId} />
     </div>

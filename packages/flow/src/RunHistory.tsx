@@ -20,9 +20,14 @@ export function RunHistory({ active, runs, loading, failed, disabled, selected, 
       {loading && <p className="py-2">{t("flow.loading")}</p>}
       {failed && <div role="alert">{t("flow.loadFailed")} <Button size="sm" variant="secondary" onClick={onRetry}>{t("flow.retry")}</Button></div>}
       {!loading && !failed && !runs.length && <p className="py-2">{t("flow.noRuns")}</p>}
+      {runs.length > 0 && <div className="mt-2 grid grid-cols-[7rem_1fr_auto] gap-2 px-3 text-xs text-[var(--u-color-text-muted)]">
+        <span>{t("flow.results.execution")}</span>
+        <span>{t("flow.startedAt")}</span>
+        <span>{t("flow.elapsed")}</span>
+      </div>}
       {[...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map((run) => (
         <Button key={run.id} variant="ghost" aria-pressed={selected === run.id}
-          className="mt-1 grid h-auto min-h-8 w-full grid-cols-[5rem_1fr_auto] gap-2 py-1.5 text-left text-xs tabular-nums aria-pressed:border-[var(--u-color-primary)] aria-pressed:bg-[var(--u-color-primary-soft)]"
+          className="mt-1 grid h-auto min-h-8 w-full grid-cols-[7rem_1fr_auto] gap-2 py-1.5 text-left text-xs tabular-nums aria-pressed:border-[var(--u-color-primary)] aria-pressed:bg-[var(--u-color-primary-soft)]"
           onClick={() => { onSelect(run.id); setOpen(false); onOpenChange(false); }}>
           <RunStatusBadge status={flowDisplayStatus(run)} />
           <RunTime value={run.startedAt} />

@@ -1,7 +1,7 @@
 import { attachMultipartBindings } from "./multipart";
 import type {
   ApiHistoryDetail,
-  ApiHistoryItem,
+  ApiHistorySummary,
   ApiRequestInput,
   ApiResponse,
   ApiSavedRequest,
@@ -459,7 +459,7 @@ export function setApiSplitDirection(
 }
 
 export function groupApiHistory(
-  items: ApiHistoryItem[],
+  items: ApiHistorySummary[],
   now = new Date(),
 ): ApiHistoryGroup[] {
   const groups = new Map<string, ApiHistoryGroup>();
