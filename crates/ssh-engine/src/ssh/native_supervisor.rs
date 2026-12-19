@@ -13,6 +13,7 @@ impl SshService {
     ) {
         let service = self.clone();
         tokio::spawn(async move {
+            let workspace_id = &connection.workspace_id;
             let mut native = initial_handle;
             let mut persist_interval = tokio::time::interval(PERSIST_FLUSH_INTERVAL);
             persist_interval.tick().await;
@@ -28,7 +29,7 @@ impl SshService {
                         changed = cancel_rx.changed() => {
                             if changed.is_err() || *cancel_rx.borrow() {
                                 native.zmodem.close();
-                                service.flush_emit_buffer(&session_id, &mut emit_buffer);
+                                service.flush_emit_buffer(workspace_id, &session_id, &mut emit_buffer);
                                 return;
                             }
                             continue;
@@ -46,12 +47,12 @@ impl SshService {
                         }
                         _ = emit_interval.tick(), if !emit_buffer.is_empty() => {
                             // Throttled flush of coalesced output to the frontend.
-                            service.flush_emit_buffer(&session_id, &mut emit_buffer);
+                            service.flush_emit_buffer(workspace_id, &session_id, &mut emit_buffer);
                             continue;
                         }
                         _ = native.zmodem.wait_display() => {
                             let bytes = native.zmodem.take_display();
-                            service.queue_visible(&session_id, &mut emit_buffer, &bytes);
+                            service.queue_visible(workspace_id, &session_id, &mut emit_buffer, &bytes);
                             continue;
                         }
                         message = async {
@@ -66,25 +67,34 @@ impl SshService {
                         Some(message) => {
                             if let Some(bytes) = channel_bytes(&message) {
                                 let visible = native.zmodem.route(bytes);
-                                service.queue_visible(&session_id, &mut emit_buffer, &visible);
+                                service.queue_visible(
+                                    workspace_id,
+                                    &session_id,
+                                    &mut emit_buffer,
+                                    &visible,
+                                );
                             } else if matches!(
                                 message,
                                 russh::ChannelMsg::Close | russh::ChannelMsg::Eof
                             ) {
-                                service.flush_emit_buffer(&session_id, &mut emit_buffer);
+                                service.flush_emit_buffer(
+                                    workspace_id,
+                                    &session_id,
+                                    &mut emit_buffer,
+                                );
                                 break true;
                             }
                         }
                         None => {
-                            service.flush_emit_buffer(&session_id, &mut emit_buffer);
+                            service.flush_emit_buffer(workspace_id, &session_id, &mut emit_buffer);
                             break true;
                         }
                     }
                 };
 
                 let tail = native.zmodem.close();
-                service.queue_visible(&session_id, &mut emit_buffer, &tail);
-                service.flush_emit_buffer(&session_id, &mut emit_buffer);
+                service.queue_visible(workspace_id, &session_id, &mut emit_buffer, &tail);
+                service.flush_emit_buffer(workspace_id, &session_id, &mut emit_buffer);
                 if !channel_closed || !service.session_should_reconnect(&session_id) {
                     return;
                 }
@@ -210,14 +220,14 @@ impl SshService {
     }
 
     #[cfg(feature = "ssh-native")]
-    fn queue_visible(&self, id: &str, buffer: &mut String, bytes: &[u8]) {
+    fn queue_visible(&self, workspace_id: &str, id: &str, buffer: &mut String, bytes: &[u8]) {
         if bytes.is_empty() {
             return;
         }
         let text = String::from_utf8_lossy(bytes);
         buffer.push_str(&text);
         if buffer.len() >= EMIT_FLUSH_BYTES {
-            self.flush_emit_buffer(id, buffer);
+            self.flush_emit_buffer(workspace_id, id, buffer);
         }
         if self.buffer_session_output(id, &text) {
             self.spawn_flush_session_history(id);
@@ -294,7 +304,7 @@ impl SshService {
         message: &str,
     ) {
         let now = Utc::now().to_rfc3339();
-        if let Ok(mut sessions) = self.sessions.lock() {
+        let workspace_id = if let Ok(mut sessions) = self.sessions.lock() {
             let Some(state) = sessions.get_mut(session_id) else {
                 return;
             };
@@ -318,24 +328,33 @@ impl SshService {
                 },
             );
             append_pending_output(&mut state.pending_output, message);
-        }
-        self.emit_terminal_payload(session_id, message, Some(status), attempt);
+            state.summary.workspace_id.clone()
+        } else {
+            return;
+        };
+        self.emit_terminal_payload(&workspace_id, session_id, message, Some(status), attempt);
     }
 
     /// Emit any coalesced output accumulated since the last flush, then clear
     /// the buffer. A no-op when the buffer is empty.
     #[cfg(feature = "ssh-native")]
-    pub(super) fn flush_emit_buffer(&self, session_id: &str, emit_buffer: &mut String) {
+    pub(super) fn flush_emit_buffer(
+        &self,
+        workspace_id: &str,
+        session_id: &str,
+        emit_buffer: &mut String,
+    ) {
         if emit_buffer.is_empty() {
             return;
         }
-        self.emit_terminal_payload(session_id, emit_buffer, None, 0);
+        self.emit_terminal_payload(workspace_id, session_id, emit_buffer, None, 0);
         emit_buffer.clear();
     }
 
     #[cfg(feature = "ssh-native")]
     pub(super) fn emit_terminal_payload(
         &self,
+        workspace_id: &str,
         session_id: &str,
         data: &str,
         status: Option<&str>,
@@ -349,6 +368,7 @@ impl SshService {
         if let Some(callback) = callback {
             callback(
                 serde_json::json!({
+                    "workspaceId": workspace_id,
                     "sessionId": session_id,
                     "data": data,
                     "status": status,

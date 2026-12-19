@@ -1,7 +1,7 @@
 import { Activity, Check, Copy, Download, LoaderCircle, Minus } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { exportSshLog } from "@unfour/command-client";
+import { exportSshLog, type SshLogExportInput } from "@unfour/command-client";
 import {
   BottomPanel,
   EmptyState,
@@ -29,23 +29,28 @@ export function TerminalLogPanel({
   workspaceId: string;
 }) {
   const { t } = useI18n();
-  const activeSessionId = useTerminalStore((state) => state.activeSessionId);
-  const eventCount = useTerminalStore((state) => state.terminalEvents.length);
+  // The shell can switch workspaces before the terminal activates its new slice.
+  const activeSessionId = useTerminalStore((state) =>
+    state.workspaceId === workspaceId ? state.activeSessionId : null,
+  );
   // Collapsed by default in the shell. Skip rebuilding the full log string on
   // every PTY chunk while the panel is hidden (critical when Tasks keeps SSH
   // mounted with live sessions underneath).
-  const events = useTerminalStore((state) =>
-    collapsed ? EMPTY_EVENTS : state.terminalEvents,
+  const terminalEvents = useTerminalStore((state) =>
+    collapsed || state.workspaceId !== workspaceId ? EMPTY_EVENTS : state.terminalEvents,
   );
-  const exportedLog = useTerminalStore((state) => state.exportedLog);
+  const events = useMemo(() => terminalEvents.filter(
+    (event) => event.sessionId === activeSessionId && event.kind !== "input",
+  ), [activeSessionId, terminalEvents]);
+  const exportedLog = useTerminalStore((state) =>
+    state.workspaceId === workspaceId ? state.exportedLog : null,
+  );
   const setExportedLog = useTerminalStore((state) => state.setExportedLog);
   const visibleLog = useMemo(() => {
-    if (exportedLog) {
-      return redactTerminalLog(exportedLog);
-    }
     if (collapsed) {
       return "";
     }
+    if (exportedLog !== null) return redactTerminalLog(exportedLog);
     const logLines = events.map(
       (event) =>
         `[${event.createdAt}] ${event.kind} ${redactTerminalLog(event.data).trim()}`,
@@ -54,10 +59,24 @@ export function TerminalLogPanel({
   }, [collapsed, events, exportedLog]);
 
   const exportMutation = useMutation({
-    mutationFn: () => exportSshLog({ workspaceId, sessionId: activeSessionId ?? "" }),
-    onSuccess: (log) => setExportedLog(log.content),
+    mutationKey: ["ssh-log-export", workspaceId, activeSessionId],
+    gcTime: 0,
+    mutationFn: async (owner: SshLogExportInput) => {
+      const log = await exportSshLog(owner);
+      if (log.sessionId !== owner.sessionId) throw new Error("Unexpected SSH log session");
+      return redactTerminalLog(log.content);
+    },
   });
+  function exportLog() {
+    if (!activeSessionId) return;
+    // Per-call callbacks detach when the panel unmounts or changes session.
+    exportMutation.mutate({ workspaceId, sessionId: activeSessionId }, {
+      onSuccess: (content, owner) => setExportedLog(owner, content),
+    });
+  }
   const copyMutation = useMutation({
+    mutationKey: ["ssh-log-copy", workspaceId, activeSessionId],
+    gcTime: 0,
     mutationFn: async (content: string) => {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(content);
@@ -84,7 +103,7 @@ export function TerminalLogPanel({
           <span className="text-[12px] font-semibold text-[var(--u-color-text)]">
             {t("ssh.logs.title")}
           </span>
-          <StatusBadge>{eventCount}</StatusBadge>
+          <StatusBadge>{events.length}</StatusBadge>
         </ToolbarGroup>
         <ToolbarGroup>
           <IconButton
@@ -97,7 +116,7 @@ export function TerminalLogPanel({
           <IconButton
             disabled={!activeSessionId || exportMutation.isPending}
             label={t(exportMutation.isPending ? "ssh.logs.exporting" : "ssh.logs.export")}
-            onClick={() => exportMutation.mutate()}
+            onClick={exportLog}
           >
             {exportMutation.isPending ? <LoaderCircle className="animate-spin" size={14} /> : <Download size={14} />}
           </IconButton>

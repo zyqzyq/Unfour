@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SshSessionEvent, SshSessionSummary } from "@unfour/command-client";
+import type { SshLogExportInput, SshSessionEvent, SshSessionSummary } from "@unfour/command-client";
 import type { TerminalSplitMode } from "./types";
 
 // Search text and the pane displaying it belong to the current workspace.
@@ -33,13 +33,13 @@ type TerminalStore = {
   workspaceOrder: string[];
   activateWorkspace: (workspaceId: string) => void;
   addFrontendFailedSession: (session: SshSessionSummary) => void;
-  appendTerminalEvents: (events: SshSessionEvent[]) => void;
+  appendTerminalEvents: (events: SshSessionEvent[], workspaceId?: string) => void;
   clearTerminalSessionEvents: (sessionId: string | null) => void;
   dismissSession: (sessionId: string) => void;
   hydrateTerminalSession: (sessionId: string, events: SshSessionEvent[]) => void;
   resetTerminalEvents: () => void;
   setActiveSessionId: (sessionId: string | null) => void;
-  setExportedLog: (content: string | null) => void;
+  setExportedLog: (owner: SshLogExportInput, content: string) => void;
   setSearchPaneId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
   setSplitMode: (mode: TerminalSplitMode) => void;
@@ -153,10 +153,18 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
       next[session.sessionId] = session;
       return { frontendFailedSessions: next };
     }),
-  appendTerminalEvents: (events) =>
-    set((state) => ({
-      terminalEvents: appendBoundedTerminalEvents(state.terminalEvents, events),
-    })),
+  appendTerminalEvents: (events, workspaceId) =>
+    set((state) => {
+      if (!workspaceId || state.workspaceId === workspaceId) {
+        return { terminalEvents: appendBoundedTerminalEvents(state.terminalEvents, events) };
+      }
+      // Keep background output with its original pane. Evicted workspaces
+      // will hydrate from history when reopened, never from a partial tail.
+      const archived = state.byWorkspace[workspaceId];
+      if (!archived) return state;
+      const terminalEvents = appendBoundedTerminalEvents(archived.terminalEvents, events);
+      return { byWorkspace: { ...state.byWorkspace, [workspaceId]: { ...archived, terminalEvents } } };
+    }),
   clearTerminalSessionEvents: (sessionId) =>
     set((state) => ({
       exportedLog: null,
@@ -173,6 +181,7 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
       delete nextFailed[sessionId];
       return {
         activeSessionId: state.activeSessionId === sessionId ? null : state.activeSessionId,
+        exportedLog: state.activeSessionId === sessionId ? null : state.exportedLog,
         dismissedSessionIds: [
           ...state.dismissedSessionIds.filter((id) => id !== sessionId),
           sessionId,
@@ -199,8 +208,12 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
       terminalEvents: [],
       terminalInput: defaultTerminalInput(),
     }),
-  setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
-  setExportedLog: (exportedLog) => set({ exportedLog }),
+  setActiveSessionId: (activeSessionId) =>
+    set((state) => state.activeSessionId === activeSessionId ? state : { activeSessionId, exportedLog: null }),
+  setExportedLog: (owner, exportedLog) =>
+    set((state) => state.workspaceId === owner.workspaceId && state.activeSessionId === owner.sessionId
+      ? { exportedLog }
+      : state),
   setSearchPaneId: (searchPaneId) => set({ searchPaneId }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSplitMode: (splitMode) => set({ splitMode }),

@@ -27,13 +27,14 @@ afterEach(() => vi.resetAllMocks());
 
 describe("useTerminalSessions", () => {
   it("loads sessions for the workspace", async () => {
-    listMock.mockResolvedValue([{ sessionId: "s1" } as SshSessionSummary]);
+    const local = { sessionId: "s1", workspaceId: "ws-1" } as SshSessionSummary;
+    listMock.mockResolvedValue([local, { ...local, workspaceId: "ws-2", sessionId: "other" }]);
 
     const { result } = renderHook(() => useTerminalSessions("ws-1"), {
       wrapper: createWrapper(),
     });
 
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    await waitFor(() => expect(result.current.data).toEqual([local]));
     expect(listMock).toHaveBeenCalledWith("ws-1");
   });
 

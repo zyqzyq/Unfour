@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   closeSshSession,
   connectSshSession,
-  exportSshLog,
   type SshConnection,
   type SshSessionEvent,
   type SshSessionSummary,
@@ -14,6 +13,7 @@ import { useSshTerminalChannel } from "./useSshTerminalChannel";
 import { useTerminalSessionActions } from "./useTerminalSessionActions";
 import { useTerminalSessions } from "./useTerminalSessions";
 import { useSftpStore } from "../model/sftp-state";
+import { recordSessionResult } from "../model/live-ssh-work";
 import { useTerminalStore } from "../model/terminal-state";
 import { buildTerminalSessionTabs, shouldShowTerminalSessionTab } from "../model/terminal-tabs";
 import { formatTerminalError } from "../model/errors";
@@ -51,7 +51,6 @@ export function useTerminalSessionOrchestration({
     (state) => state.hydrateTerminalSession,
   );
   const setActiveSessionId = useTerminalStore((state) => state.setActiveSessionId);
-  const setExportedLog = useTerminalStore((state) => state.setExportedLog);
   const startTerminalSession = useTerminalStore((state) => state.startTerminalSession);
   // While Tasks keeps this page mounted but hidden, freeze the events snapshot so
   // live PTY traffic does not re-render the Connections tree / xterm panes.
@@ -106,10 +105,7 @@ export function useTerminalSessionOrchestration({
     [connections, visibleSessions],
   );
 
-  useSshTerminalChannel({
-    appendTerminalEvents,
-    workspaceId,
-  });
+  useSshTerminalChannel(appendTerminalEvents);
   const markSessionHistoryHydrated = useActiveSessionHistory({
     active,
     hydrate: hydrateTerminalSession,
@@ -124,8 +120,8 @@ export function useTerminalSessionOrchestration({
       return typeof request === "string" ? connectSshSession(input) : connectSshSession(input, request.sourceSessionId);
     },
     onSuccess: (session) => {
+      recordSessionResult(queryClient, session);
       if (workspaceScope.current !== session.workspaceId) {
-        void queryClient.invalidateQueries({ queryKey: ["ssh-sessions", session.workspaceId] });
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -143,14 +139,6 @@ export function useTerminalSessionOrchestration({
           createdAt: session.createdAt,
         },
       ]);
-      queryClient.setQueryData<SshSessionSummary[]>(
-        ["ssh-sessions", workspaceId],
-        (current = []) => [
-          ...current.filter((item) => item.sessionId !== session.sessionId),
-          session,
-        ],
-      );
-      queryClient.invalidateQueries({ queryKey: ["ssh-sessions", workspaceId] });
     },
     onError: (error, request) => {
       if (workspaceScope.current !== workspaceId) return;
@@ -192,8 +180,8 @@ export function useTerminalSessionOrchestration({
   const closeMutation = useMutation({
     mutationFn: (sessionId: string) => closeSshSession({ workspaceId, sessionId }),
     onSuccess: (session) => {
+      recordSessionResult(queryClient, session);
       if (workspaceScope.current !== session.workspaceId) {
-        void queryClient.invalidateQueries({ queryKey: ["ssh-sessions", session.workspaceId] });
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -210,13 +198,7 @@ export function useTerminalSessionOrchestration({
           createdAt: session.updatedAt,
         },
       ]);
-      queryClient.invalidateQueries({ queryKey: ["ssh-sessions", workspaceId] });
     },
-  });
-
-  const exportMutation = useMutation({
-    mutationFn: (sessionId: string) => exportSshLog({ workspaceId, sessionId }),
-    onSuccess: (log) => setExportedLog(log.content),
   });
 
   function openFromSession(connectionId: string, sourceSessionId: string) {
@@ -238,7 +220,7 @@ export function useTerminalSessionOrchestration({
     ...actions,
     activeSession,
     activeSessionId,
-    actionError: connectMutation.error ?? closeMutation.error ?? exportMutation.error,
+    actionError: connectMutation.error ?? closeMutation.error,
     clearTerminalSessionEvents,
     closeMutation,
     connectMutation,

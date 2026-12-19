@@ -6,14 +6,9 @@ import {
   type SshSessionSummary,
   type SshTerminalDataPayload,
 } from "@unfour/command-client";
+import { isLiveSession, liveSshWork, trackActivity } from "../model/live-ssh-work";
 
-export function useSshTerminalChannel({
-  appendTerminalEvents,
-  workspaceId,
-}: {
-  appendTerminalEvents: (events: SshSessionEvent[]) => void;
-  workspaceId: string;
-}) {
+export function useSshTerminalChannel(appendTerminalEvents: (events: SshSessionEvent[], workspaceId: string) => void) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -23,23 +18,21 @@ export function useSshTerminalChannel({
     // over a Tauri IPC channel (not the event system, which stalls under a
     // full-screen-redraw emit burst on WebView2/Windows) and is batched here so
     // a keystroke echo does not force a full re-render per chunk.
-    let pending: SshSessionEvent[] = [];
+    const pending = new Map<string, SshSessionEvent[]>();
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const flushPending = () => {
       flushTimer = null;
-      if (!pending.length) {
-        return;
-      }
-      const batch = pending;
-      pending = [];
-      appendTerminalEvents(batch);
+      for (const [owner, batch] of pending) appendTerminalEvents(batch, owner);
+      pending.clear();
     };
     const handlePayload = (payload: SshTerminalDataPayload) => {
-      if (!payload?.sessionId) {
+      if (disposed || !payload?.sessionId || !payload.workspaceId) {
         return;
       }
       if (payload.data) {
-        pending.push({
+        const batch = pending.get(payload.workspaceId) ?? [];
+        pending.set(payload.workspaceId, batch);
+        batch.push({
           sessionId: payload.sessionId,
           kind:
             payload.status === "disconnected" || payload.status === "failed"
@@ -53,20 +46,21 @@ export function useSshTerminalChannel({
         }
       }
       if (payload.status) {
-        queryClient.setQueryData<SshSessionSummary[]>(
-          ["ssh-sessions", workspaceId],
-          (current = []) =>
-            current.map((session) =>
-              session.sessionId === payload.sessionId
-                ? {
-                    ...session,
-                    status: payload.status!,
-                    reconnectAttempt: payload.reconnectAttempt ?? 0,
-                    updatedAt: new Date().toISOString(),
-                  }
-                : session,
-            ),
-        );
+        const { workspaceId, sessionId, status } = payload;
+        const queryKey = ["ssh-sessions", workspaceId];
+        // A poll may have captured the old status before awaiting disk history.
+        void queryClient.cancelQueries({ queryKey });
+        const rows = queryClient.getQueryData<SshSessionSummary[]>(queryKey);
+        if (rows?.some((session) => session.sessionId === sessionId)) {
+          queryClient.setQueryData(queryKey, rows.map((session) =>
+            session.sessionId === sessionId
+              ? { ...session, status, reconnectAttempt: payload.reconnectAttempt ?? 0, updatedAt: new Date().toISOString() }
+              : session,
+          ));
+        } else {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+        trackActivity(liveSshWork(queryClient).sessions, workspaceId, sessionId, isLiveSession(status));
       }
     };
     registerSshTerminalChannel(handlePayload)
@@ -88,5 +82,5 @@ export function useSshTerminalChannel({
       flushPending();
       dispose?.();
     };
-  }, [appendTerminalEvents, queryClient, workspaceId]);
+  }, [appendTerminalEvents, queryClient]);
 }

@@ -191,7 +191,7 @@ impl SshService {
             self.insert_task_run(&run).await?;
             let started_event = run_event(&run.id, &run.task_id, "running", None);
             log.write_event(&started_event);
-            self.emit_task_run_event(&started_event);
+            self.emit_task_run_event(&run.workspace_id, false, &started_event);
 
             let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
             self.task_runs
@@ -288,7 +288,7 @@ impl SshService {
                     let event =
                         task_run_event_from_runner(&run_id, &task_id, runner_event, &secret_values);
                     log.write_event(&event);
-                    self.emit_task_run_event(&event);
+                    self.emit_task_run_event(&run.workspace_id, false, &event);
                 })
                 .await;
                 driver.disconnect().await;
@@ -315,7 +315,7 @@ impl SshService {
         }
         let final_event = run_event(&run.id, &run.task_id, &outcome.status, outcome.error);
         log.write_event(&final_event);
-        self.emit_task_run_event(&final_event);
+        self.emit_task_run_event(&run.workspace_id, false, &final_event);
         let _ = self
             .cleanup_task_retention(&run.workspace_id, &run.task_id)
             .await;

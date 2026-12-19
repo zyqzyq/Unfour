@@ -122,7 +122,7 @@ impl SshService {
             .flatten()
             .is_some();
         if retained {
-            self.emit_task_run_event(event);
+            self.emit_task_run_event(workspace, true, event);
         }
     }
 

@@ -250,11 +250,37 @@ export function listSftpTransfers(input: SftpSessionInput) {
 }
 
 export type SshTerminalDataPayload = {
+  workspaceId: string;
   sessionId: string;
   data: string;
   status?: SshSessionSummary["status"] | null;
   reconnectAttempt?: number;
 };
+
+// The desktop has a single sink per channel. Keep it registered across keyed
+// workspace remounts so a finish event cannot land in a detached IPC channel.
+function desktopChannel<T>(command: string) {
+  let sink: { channel: Channel<T>; ready: Promise<void> } | undefined;
+  return async (onMessage: (payload: T) => void) => {
+    if (!isTauriRuntime()) return () => {};
+    if (!sink) {
+      const channel = new Channel<T>();
+      const ready = invoke<void>(command, { channel }).catch(() => {
+        if (sink?.channel === channel) sink = undefined;
+      });
+      sink = { channel, ready };
+    }
+    const { channel, ready } = sink;
+    // Consecutive mounts can subscribe the same store function. An older
+    // disposer must only release its own registration.
+    const listener = (payload: T) => onMessage(payload);
+    channel.onmessage = listener;
+    await ready;
+    return () => {
+      if (channel.onmessage === listener) channel.onmessage = () => {};
+    };
+  };
+}
 
 /**
  * Subscribe to live SSH terminal output over a Tauri IPC `Channel` (the same
@@ -264,53 +290,8 @@ export type SshTerminalDataPayload = {
  * do not have that failure mode. Returns a disposer that detaches the handler.
  * A no-op outside the Tauri runtime (browser mock mode polls history instead).
  */
-export function registerSshTerminalChannel(
-  onMessage: (payload: SshTerminalDataPayload) => void,
-): Promise<() => void> {
-  if (!isTauriRuntime()) {
-    return Promise.resolve(() => {});
-  }
-  const channel = new Channel<SshTerminalDataPayload>();
-  channel.onmessage = onMessage;
-  return invoke<void>("ssh_register_terminal_channel", { channel })
-    .then(() => () => {
-      channel.onmessage = () => {};
-    })
-    .catch(() => () => {
-      channel.onmessage = () => {};
-    });
-}
+export const registerSshTerminalChannel = desktopChannel<SshTerminalDataPayload>("ssh_register_terminal_channel");
 
-export function registerSftpTransferChannel(
-  onMessage: (payload: SftpTransferState) => void,
-): Promise<() => void> {
-  if (!isTauriRuntime()) {
-    return Promise.resolve(() => {});
-  }
-  const channel = new Channel<SftpTransferState>();
-  channel.onmessage = onMessage;
-  return invoke<void>("ssh_register_sftp_transfer_channel", { channel })
-    .then(() => () => {
-      channel.onmessage = () => {};
-    })
-    .catch(() => () => {
-      channel.onmessage = () => {};
-    });
-}
+export const registerSftpTransferChannel = desktopChannel<SftpTransferState>("ssh_register_sftp_transfer_channel");
 
-export function registerSshTaskRunChannel(
-  onMessage: (payload: SshTaskRunEvent) => void,
-): Promise<() => void> {
-  if (!isTauriRuntime()) {
-    return Promise.resolve(() => {});
-  }
-  const channel = new Channel<SshTaskRunEvent>();
-  channel.onmessage = onMessage;
-  return invoke<void>("ssh_register_task_run_channel", { channel })
-    .then(() => () => {
-      channel.onmessage = () => {};
-    })
-    .catch(() => () => {
-      channel.onmessage = () => {};
-    });
-}
+export const registerSshTaskRunChannel = desktopChannel<SshTaskRunEvent>("ssh_register_task_run_channel");

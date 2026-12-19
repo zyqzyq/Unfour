@@ -4,6 +4,7 @@ import { getSshTask, listSshTaskRuns, listTemporaryRoutes, listWorkspaceEnvironm
   type SshTaskDetail, type SshTaskRun, type TemporaryTaskExecutionMode, type WorkspaceEnvironment, type WorkspaceVariable } from "@unfour/command-client";
 import { useI18n, type useFeedbackErrorHandler } from "@unfour/ui";
 import { detectTaskInputs } from "../model/task-template";
+import { trackSavedTaskStart } from "../model/live-ssh-work";
 import { workspaceEnvironmentById } from "../model/task-run-inputs";
 import { taskInputVersions, taskRunDefaults, taskRunSelection, taskVersion } from "../model/task-run-context";
 
@@ -95,7 +96,7 @@ export function useTaskRunDialogState({ workspaceId, handleError, onStarted, onA
           inputVersions: taskInputVersions(selected.values.sources, selected.variables, environment) },
       };
       const execute = async () => {
-        if (!selected.temporaryHandle) return runSshTask(input);
+        if (!selected.temporaryHandle) return trackSavedTaskStart(queryClient, workspaceId, () => runSshTask(input));
         // Re-read at dispatch: a cached option cannot authorize a closed or
         // switched-workspace target, and it must never fall back to a default.
         const live = await listTemporaryRoutes(workspaceId);

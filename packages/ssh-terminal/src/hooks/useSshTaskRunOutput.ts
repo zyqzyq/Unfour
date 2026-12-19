@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { registerSshTaskRunChannel, type SshTask } from "@unfour/command-client";
+import { registerSshTaskRunChannel } from "@unfour/command-client";
+import { recordTaskState } from "../model/live-ssh-work";
 import type { useFeedbackErrorHandler } from "@unfour/ui";
 import {
   appendTaskRunEventCache,
@@ -28,9 +29,9 @@ export function useSshTaskRunOutput({
   const eventsByRunRef = useRef(eventsByRun);
   const pendingEventsRef = useRef<PendingTaskRunEvents>(new Map());
   const removedRunsRef = useRef(new Set<string>());
-  const runningRunsRef = useRef(new Set<string>());
-  const getRunningTaskCount = useCallback(() => runningRunsRef.current.size, []);
-  const forgetRunningTask = useCallback((runId: string) => { runningRunsRef.current.delete(runId); }, []);
+  const forgetRunningTask = useCallback((runId: string) => {
+    recordTaskState(queryClient, workspaceId, runId, false);
+  }, [queryClient, workspaceId]);
   const tasksSurfaceActiveRef = useRef(active);
   const activeRunIdRef = useRef(activeRunId);
   const { historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskHistoryLogs, clearRunHistoryLog } =
@@ -52,7 +53,7 @@ export function useSshTaskRunOutput({
     // this, a verbose command (or transfer progress) re-renders thousands of
     // transcript spans and can freeze the Tasks surface.
     const pending = pendingEventsRef.current;
-    const running = runningRunsRef.current;
+    const temporary = new Set<string>();
     pending.clear();
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const flushPending = () => {
@@ -84,16 +85,22 @@ export function useSshTaskRunOutput({
     // Cache eviction and transfer coalescing may shift every array index.
     let sequence = 0;
     registerSshTaskRunChannel((event) => {
-      if (disposed || removedRunsRef.current.has(event.runId)) return;
-      // A selected history row may belong to MCP. Count only live desktop starts
-      // for this workspace, and process finishes even while output is buffered.
+      if (disposed || !event.workspaceId) return;
+      const local = event.workspaceId === workspaceId;
+      if (local && removedRunsRef.current.has(event.runId)) return;
+      // Only this process emits live starts. History can also contain MCP runs.
+      // Keep background ownership up to date without buffering another workspace's output.
       if (event.kind === "run" && event.status) {
-        if (event.status !== "running") running.delete(event.runId);
-        else if (queryClient.getQueryData<SshTask[]>(["ssh-tasks", workspaceId])
-          ?.some((task) => task.workspaceId === workspaceId && task.id === event.taskId)) {
-          running.add(event.runId);
+        const started = event.status === "running";
+        if (event.temporary && !local) return;
+        if (event.temporary && started) temporary.add(event.runId);
+        if (!started && local) temporary.delete(event.runId);
+        recordTaskState(queryClient, event.workspaceId, event.runId, started);
+        if (!local && !started) {
+          void queryClient.invalidateQueries({ queryKey: ["ssh-task-runs", event.workspaceId, event.taskId] });
         }
       }
+      if (!local) return;
       queueTaskRunEvent(pending, { ...event, sequence: sequence++ });
       if (flushTimer === null) {
         flushTimer = setTimeout(flushPending, 16);
@@ -107,7 +114,8 @@ export function useSshTaskRunOutput({
       if (flushTimer !== null) clearTimeout(flushTimer);
       flushTimer = null;
       pending.clear();
-      running.clear();
+      // The temporary parent is closed on workspace leave. Saved tasks continue.
+      for (const id of temporary) recordTaskState(queryClient, workspaceId, id, false);
       dispose?.();
     };
   }, [queryClient, workspaceId]);
@@ -136,5 +144,5 @@ export function useSshTaskRunOutput({
     setEventsByRun(next);
   }, [clearRunHistoryLog, forgetRunningTask]);
 
-  return { eventsByRun, getRunningTaskCount, forgetRunningTask, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput };
+  return { eventsByRun, forgetRunningTask, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput };
 }

@@ -40,6 +40,7 @@ import { SshSidebarButton } from "./SshSidebarButton";
 import { dockerImageExportTemplate, taskDetailToDraft } from "../model/task-template";
 import { useSshTaskRunSession } from "../hooks/useSshTaskRunSession";
 import { useSshTaskRunQueries } from "../hooks/useSshTaskRunQueries";
+import { liveSshWork } from "../model/live-ssh-work";
 import {
   closeTaskTab,
   createEmptyTaskEditorState,
@@ -95,7 +96,6 @@ export function SshTasksPage({
     changeRunEnvironment,
     clearMutation,
     eventsByRun,
-    getRunningTaskCount,
     historyLogByRun,
     historyLogLoading,
     openHistoryRun,
@@ -302,10 +302,13 @@ export function SshTasksPage({
         review: () => { onReviewTask?.(); selectTab(tab.id); },
       });
     }
-    const running = reason === "window" ? getRunningTaskCount() : 0;
-    if (running) items.push({ workspaceId, label: `SSH · ${t("ssh.tasks.list.title")} (${running})`, running: true });
+    if (reason === "window") {
+      for (const [owner, ids] of liveSshWork(queryClient).tasks) {
+        items.push({ workspaceId: owner, id: JSON.stringify([...ids].sort()), label: `SSH · ${t("ssh.tasks.list.title")} (${ids.size})`, running: true });
+      }
+    }
     return items;
-  }), [editorState.tabs, getRunningTaskCount, onReviewTask, registerLeaveGuard, savingTabId, selectTab, t, workspaceId]);
+  }), [editorState.tabs, onReviewTask, queryClient, registerLeaveGuard, savingTabId, selectTab, t, workspaceId]);
 
   const saveActiveDraft = useCallback(async () => {
     if (!activeTab?.draft || externalChange) return null;

@@ -32,23 +32,13 @@ async fn terminal_output_callback_can_be_registered() {
         received_clone.lock().unwrap().push(payload);
     }));
 
-    // Verify the callback is stored.
-    let has_callback = service
-        .on_terminal_output
-        .lock()
-        .map(|slot| slot.is_some())
-        .unwrap_or(false);
-    assert!(has_callback, "callback should be registered");
-
-    // Invoke the callback manually and verify the payload.
-    if let Ok(slot) = service.on_terminal_output.lock() {
-        if let Some(ref cb) = *slot {
-            cb(r#"{"sessionId":"test","data":"hello"}"#.to_string());
-        }
-    }
+    service.emit_terminal_payload("owner", "test", "hello", Some("connected"), 0);
     let items = received.lock().unwrap();
     assert_eq!(items.len(), 1);
-    assert!(items[0].contains("hello"));
+    let live: serde_json::Value = serde_json::from_str(&items[0]).unwrap();
+    assert_eq!(live["workspaceId"], "owner");
+    assert_eq!(live["sessionId"], "test");
+    assert_eq!(live["data"], "hello");
 }
 
 #[cfg(feature = "ssh-native")]

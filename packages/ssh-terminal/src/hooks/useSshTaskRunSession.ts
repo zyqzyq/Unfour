@@ -68,7 +68,7 @@ export function useSshTaskRunSession({
   } });
 
   const {
-    eventsByRun, getRunningTaskCount, forgetRunningTask, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput,
+    eventsByRun, forgetRunningTask, historyLogByRun, historyLogLoading, loadHistoryLog, clearTaskOutput, clearRunOutput,
   } = useSshTaskRunOutput({ active, activeRunId: activeRun?.id ?? null, handleError, workspaceId });
 
   const { track: trackTemporaryRun, contains: hasTemporaryRun } = useTemporaryTaskRunCache(workspaceId, clearRunOutput, setActiveRunState);
@@ -154,7 +154,7 @@ export function useSshTaskRunSession({
   return {
     ...dialog,
     activeRun, activeRunTask, usingStartedDefinition, cancelMutation, clearMutation, repairMutation,
-    eventsByRun, getRunningTaskCount, historyLogByRun, historyLogLoading, openHistoryRun,
+    eventsByRun, historyLogByRun, historyLogLoading, openHistoryRun,
     setActiveRun, setActiveRunTask, settleSelectedRun, closeRemovedRun,
   };
 }

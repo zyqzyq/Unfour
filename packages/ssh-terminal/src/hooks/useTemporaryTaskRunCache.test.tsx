@@ -228,7 +228,7 @@ describe("useTemporaryTaskRunCache", () => {
     await act(async () => { pending.resolve(temporary); await starting; });
     expect(result.current.activeRun).toBeNull();
     await act(async () => {
-      listener({ runId: temporary.id, taskId: temporary.taskId, kind: "output", stepId: null, stepName: null, stepType: null,
+      listener({ workspaceId: temporary.workspaceId, runId: temporary.id, taskId: temporary.taskId, kind: "output", stepId: null, stepName: null, stepType: null,
         position: null, status: null, stream: "stdout", data: "temporary output", exitCode: null, durationMs: null,
         direction: null, transferredBytes: null, totalBytes: null, bytesPerSecond: null, error: null, createdAt: "" });
       await vi.advanceTimersByTimeAsync(20);

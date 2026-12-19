@@ -71,13 +71,16 @@ test("Database Messages retains transport failure details and editor can retry",
 
 test("SSH task output preserves a scrolled reading position until following latest", async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("unfour.locale", "en"));
-  await page.route("**/tauri/ssh.ts*", async (route) => {
-    const response = await route.fetch();
-    const source = await response.text();
-    const body = source.replace(/function registerSshTaskRunChannel\(onMessage\) \{/, (match) =>
-      `${match}\nwindow.__ueTaskEvent = onMessage;`);
-    expect(body).not.toBe(source);
-    await route.fulfill({ response, body });
+  await page.route("**/tauri/ssh.ts*", (route) => {
+    if (new URL(route.request().url()).searchParams.has("original")) return route.continue();
+    return route.fulfill({ contentType: "application/javascript", body: `
+      export * from "./ssh.ts?original";
+      export async function registerSshTaskRunChannel(onMessage) {
+        const emit = event => onMessage({ workspaceId: "mock-workspace", ...event });
+        window.__ueTaskEvent = emit;
+        return () => { if (window.__ueTaskEvent === emit) delete window.__ueTaskEvent; };
+      }
+    ` });
   });
   await page.route("**/browser-mocks/ssh-tasks.ts*", (route) => route.fulfill({ contentType: "application/javascript", body: `
     import { mockStore } from "./state.ts";

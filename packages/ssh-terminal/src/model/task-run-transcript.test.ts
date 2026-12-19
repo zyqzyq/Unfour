@@ -11,6 +11,7 @@ beforeEach(() => { sequence = 0; });
 function event(partial: Partial<SshTaskRunEvent>): LiveTaskRunEvent {
   return {
     sequence: sequence++,
+    workspaceId: "workspace",
     runId: "run-1",
     taskId: "task-1",
     kind: "output",

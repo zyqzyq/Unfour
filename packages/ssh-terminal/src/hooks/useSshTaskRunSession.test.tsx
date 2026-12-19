@@ -25,6 +25,7 @@ import {
   listTemporaryRoutes, runTemporarySshTask,
 } from "@unfour/command-client";
 import { useSshTaskRunSession } from "./useSshTaskRunSession";
+import { liveSshWork } from "../model/live-ssh-work";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -50,7 +51,7 @@ function run(id = "run", taskId = "task"): SshTaskRun {
 
 function event(partial: Partial<SshTaskRunEvent> = {}): SshTaskRunEvent {
   return {
-    runId: "run", taskId: "task", kind: "output", stepId: null, stepName: null,
+    workspaceId: "w1", runId: "run", taskId: "task", kind: "output", stepId: null, stepName: null,
     stepType: null, position: null, status: null, stream: "stdout", data: "output",
     exitCode: null, durationMs: null, direction: null, transferredBytes: null,
     totalBytes: null, bytesPerSecond: null, error: null, createdAt: "2026-01-01T00:00:00Z",
@@ -160,9 +161,9 @@ describe("task run subscription lifecycle", () => {
     const { result, client } = await setup();
     client.setQueryData(["ssh-tasks", "w1"], [detail.task]);
     act(() => subscriptions[0].listener(event({ kind: "run", status: "running" })));
-    expect(result.current.getRunningTaskCount()).toBe(1);
+    expect(liveSshWork(client).tasks.get("w1")?.size).toBe(1);
     act(() => result.current.settleSelectedRun({ ...run(), status: "success" }));
-    expect(result.current.getRunningTaskCount()).toBe(0);
+    expect(liveSshWork(client).tasks.size).toBe(0);
   });
 
   it("batches received events at 16 ms and invalidates only completed runs", async () => {
@@ -227,7 +228,8 @@ describe("task run subscription lifecycle", () => {
     await act(async () => previous.registration.resolve(previous.dispose));
     act(() => {
       previous.listener(event({ runId: "late" }));
-      subscriptions[1].listener(event({ runId: "new", kind: "run", status: "cancelled" }));
+      subscriptions[1].listener(event({ data: "private w1 output" }));
+      subscriptions[1].listener(event({ workspaceId: "w2", runId: "new", kind: "run", status: "cancelled" }));
     });
     await tick(16);
     expect(Object.keys(result.current.eventsByRun)).toEqual(["new"]);
@@ -573,7 +575,7 @@ describe("task history selection and cleanup races", () => {
     await act(async () => { cleanupResult = result.current.clearMutation.mutateAsync("task").catch((error) => error); });
     rerender({ active: true, workspaceId: "w2" });
     await act(async () => { await result.current.openHistoryRun({ ...run(), workspaceId: "w2" }); });
-    act(() => subscriptions[1].listener(event({ data: "new workspace" })));
+    act(() => subscriptions[1].listener(event({ workspaceId: "w2", data: "new workspace" })));
     await tick(16);
     await act(async () => {
       if (success) clearing.resolve({ deletedRuns: 1, deletedLogs: 1 });

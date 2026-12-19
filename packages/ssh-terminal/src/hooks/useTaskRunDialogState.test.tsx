@@ -12,6 +12,7 @@ vi.mock("@unfour/command-client", async (original) => ({
 }));
 import { getSshTask, listSshTaskRuns, listTemporaryRoutes, listWorkspaceEnvironments, listWorkspaceVariables, runSshTask, runTemporarySshTask } from "@unfour/command-client";
 import { useTaskRunDialogState } from "./useTaskRunDialogState";
+import { liveSshWork, recordTaskState } from "../model/live-ssh-work";
 
 const variable: WorkspaceVariable = {
   id: "workspace-var", workspaceId: "w", key: "REGION", value: "workspace-private", isSecret: true, isEnabled: true,
@@ -54,6 +55,23 @@ function setup(onAccepted = vi.fn()) {
   const hook = renderHook(({ workspaceId }) => useTaskRunDialogState({ workspaceId, handleError: vi.fn(), onStarted: vi.fn(), onAccepted }), { wrapper, initialProps: { workspaceId: "w" } });
   return { ...hook, client };
 }
+
+it.each([true, false])("tracks a saved task accepted after leaving its workspace, already finished=%s", async (finished) => {
+  let resolve!: (run: SshTaskRun) => void;
+  vi.mocked(runSshTask).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const { client, result, unmount } = setup();
+  await act(async () => { await result.current.prepareRun("task"); });
+  let start!: Promise<SshTaskRun>;
+  await act(async () => { start = result.current.runMutation.mutateAsync(); });
+  await waitFor(() => expect(runSshTask).toHaveBeenCalledOnce());
+  unmount();
+  recordTaskState(client, "other", "run", false);
+  if (finished) recordTaskState(client, "w", "run", false);
+  resolve({ ...previous, id: "run", status: "running" });
+  await start;
+  expect(liveSshWork(client).tasks.get("w")).toEqual(finished ? undefined : new Set(["run"]));
+  expect(liveSshWork(client).pendingStarts.size).toBe(0);
+});
 
 describe("temporary Task targets", () => {
   const target = { handle: "live", displayName: "Node", endpoint: "10.0.0.2:22" };

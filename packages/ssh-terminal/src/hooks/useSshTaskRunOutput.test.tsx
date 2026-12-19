@@ -21,7 +21,7 @@ function deferred<T>() {
 
 function event(partial: Partial<SshTaskRunEvent> = {}): SshTaskRunEvent {
   return {
-    runId: "run", taskId: "task", kind: "output", stepId: null, stepName: null,
+    workspaceId: "w1", runId: "run", taskId: "task", kind: "output", stepId: null, stepName: null,
     stepType: null, position: null, status: null, stream: "stdout", data: "old output",
     exitCode: null, durationMs: null, direction: null, transferredBytes: null,
     totalBytes: null, bytesPerSecond: null, error: null, createdAt: "2026-01-01T00:00:00Z",

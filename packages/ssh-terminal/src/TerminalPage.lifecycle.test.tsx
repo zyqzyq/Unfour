@@ -110,6 +110,8 @@ it("includes active transfers from other workspaces only when closing the entire
   const guard = () => register.mock.lastCall![0];
   const page = mountPage({ registerLeaveGuard: register });
   await waitFor(() => expect(workspaceProps().activeSessionId).toBe("one-session"));
+  // No live terminal in the other workspace, only its transfer.
+  act(() => page.client.setQueryData(["ssh-sessions", "two"], []));
   page.update({ active: false });
   const transfer = {
     workspaceId: "one", sessionId: "one-session", connectionId: "one-connection", transferId: "upload",
@@ -123,7 +125,7 @@ it("includes active transfers from other workspaces only when closing the entire
   upsertTransfer(background);
   expect(guard()("workspace")).toEqual([]);
   const local = [
-    { workspaceId: "one", label: "SSH Terminal (1)", running: true },
+    { workspaceId: "one", id: '["one-session"]', label: "SSH Terminal (1)", running: true },
     { workspaceId: "one", label: "SFTP · Transfers (1)", running: true },
   ];
   expect(guard()("delete")).toEqual(local);
@@ -132,6 +134,41 @@ it("includes active transfers from other workspaces only when closing the entire
   upsertTransfer({ ...transfer, status: "success" });
   act(() => page.client.setQueryData(["ssh-sessions", "one"], [session("one", { status: "disconnected" })]));
   await waitFor(() => expect(guard()("window")).toEqual([]));
+});
+
+it("does not resurrect disconnected sessions from late polls or miss a completed background query", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const guard = () => register.mock.lastCall![0]("window");
+  const page = mountPage({ registerLeaveGuard: register });
+  const pending = deferred<SshSessionSummary[]>();
+  mocks.sessions.mockReturnValueOnce(pending.promise);
+  const poll = page.client.refetchQueries({ queryKey: ["ssh-sessions", "one"] });
+  await waitFor(() => expect(mocks.sessions).toHaveBeenCalledWith("one"));
+  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+  act(() => receive({ workspaceId: "one", sessionId: "one-session", status: "disconnected", data: "" }));
+  await act(async () => { pending.resolve([session("one")]); await poll; });
+  expect(page.client.getQueryData(["ssh-sessions", "one"])).toMatchObject([{ status: "disconnected" }]);
+  page.update({ workspaceId: "two" });
+  expect(guard()).toMatchObject([{ workspaceId: "two" }]);
+  act(() => page.client.setQueryData(["ssh-sessions", "one"], [session("one", { sessionId: "new" })]));
+  expect(guard()).toContainEqual(expect.objectContaining({ workspaceId: "one", id: '["new"]' }));
+});
+
+it("keeps background session warnings after query expiry and clears them on the owning disconnect", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const guard = () => register.mock.lastCall![0];
+  const page = mountPage({ registerLeaveGuard: register });
+  page.update({ workspaceId: "two" });
+  page.client.removeQueries({ queryKey: ["ssh-sessions", "one"] });
+  expect(guard()("window")).toMatchObject([{ workspaceId: "one" }, { workspaceId: "two" }]);
+  expect(guard()("workspace")).toEqual([]);
+  expect(guard()("delete")).toMatchObject([{ workspaceId: "two" }]);
+  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+  act(() => receive({ workspaceId: "one", sessionId: "one-session", status: "disconnected", data: "private output" }));
+  expect(guard()("window")).toMatchObject([{ workspaceId: "two" }]);
+  act(() => receive({ workspaceId: "two", sessionId: "two-session", data: "local" }));
+  await waitFor(() => expect(useTerminalStore.getState().terminalEvents.map((e) => e.data)).toEqual(["local"]));
+  expect(useTerminalStore.getState().byWorkspace.one.terminalEvents.map((e) => e.data)).toEqual(["one output", "private output"]);
 });
 
 it("isolates terminal state across keyed workspace changes and restores the previous workspace", async () => {
@@ -256,7 +293,7 @@ it("freezes hidden output while retaining the channel and resumes events and pol
   page.update({ active: false });
   const hiddenRenderCount = mocks.workspace.mock.calls.length;
   const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
-  act(() => receive({ sessionId: "one-session", data: "while hidden" }));
+  act(() => receive({ workspaceId: "one", sessionId: "one-session", data: "while hidden" }));
   await waitFor(() => expect(useTerminalStore.getState().terminalEvents).toHaveLength(2));
   expect(mocks.workspace).toHaveBeenCalledTimes(hiddenRenderCount);
   expect(workspaceProps().events).toBe(eventsBeforeHide);

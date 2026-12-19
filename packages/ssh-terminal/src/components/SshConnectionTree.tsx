@@ -44,6 +44,7 @@ import { useSshClipboardWrite } from "../hooks/useSshClipboardWrite";
 import { useTerminalSessions } from "../hooks/useTerminalSessions";
 import { formatTerminalError } from "../model/errors";
 import { sshConnectionToInput } from "../model/ssh-connection-state";
+import { recordSessionResult } from "../model/live-ssh-work";
 import { useTerminalStore } from "../model/terminal-state";
 import {
   terminalSessionStatus,
@@ -113,8 +114,8 @@ function SshConnectionTreeContent({
       split?: boolean;
     }) => connectSshSession({ workspaceId, connectionId, cols: 120, rows: 32 }),
     onSuccess: (session, variables) => {
+      recordSessionResult(queryClient, session);
       if (!mounted.current || session.workspaceId !== workspaceId) {
-        void queryClient.invalidateQueries({ queryKey: ["ssh-sessions", session.workspaceId] });
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -134,14 +135,6 @@ function SshConnectionTreeContent({
       if (variables.split) {
         setSplitMode("vertical");
       }
-      queryClient.setQueryData<SshSessionSummary[]>(
-        ["ssh-sessions", workspaceId],
-        (current = []) => [
-          ...current.filter((item) => item.sessionId !== session.sessionId),
-          session,
-        ],
-      );
-      queryClient.invalidateQueries({ queryKey: ["ssh-sessions", workspaceId] });
       onOpenTerminal?.();
     },
     onError: (error, variables) => {
@@ -180,8 +173,8 @@ function SshConnectionTreeContent({
   const closeMutation = useMutation({
     mutationFn: (sessionId: string) => closeSshSession({ workspaceId, sessionId }),
     onSuccess: (session) => {
+      recordSessionResult(queryClient, session);
       if (!mounted.current || session.workspaceId !== workspaceId) {
-        void queryClient.invalidateQueries({ queryKey: ["ssh-sessions", session.workspaceId] });
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -195,7 +188,6 @@ function SshConnectionTreeContent({
           createdAt: session.updatedAt,
         },
       ]);
-      queryClient.invalidateQueries({ queryKey: ["ssh-sessions", workspaceId] });
     },
   });
   const deleteMutation = useMutation({

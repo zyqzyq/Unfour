@@ -179,10 +179,28 @@ pub(super) fn transfer_event(
 
 #[cfg(feature = "ssh-native")]
 impl SshService {
-    pub(in crate::ssh) fn emit_task_run_event(&self, event: &SshTaskRunEvent) {
+    pub(in crate::ssh) fn emit_task_run_event(
+        &self,
+        workspace_id: &str,
+        temporary: bool,
+        event: &SshTaskRunEvent,
+    ) {
+        // Ownership belongs to the desktop stream. Keep the stored log format unchanged.
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct LiveEvent<'a> {
+            workspace_id: &'a str,
+            temporary: bool,
+            #[serde(flatten)]
+            event: &'a SshTaskRunEvent,
+        }
         let callback = self.on_task_run.lock().ok().and_then(|slot| slot.clone());
         if let Some(callback) = callback {
-            if let Ok(payload) = serde_json::to_string(event) {
+            if let Ok(payload) = serde_json::to_string(&LiveEvent {
+                workspace_id,
+                temporary,
+                event,
+            }) {
                 callback(payload);
             }
         }

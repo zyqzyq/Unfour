@@ -27,7 +27,7 @@ export function sshConnectionsQueryOptions(workspaceId: string) {
 export function sshSessionsQueryOptions(workspaceId: string) {
   return queryOptions({
     queryKey: sshSessionsQueryKey(workspaceId),
-    queryFn: () => listSshSessions(workspaceId),
+    queryFn: async () => (await listSshSessions(workspaceId)).filter((s) => s.workspaceId === workspaceId),
     staleTime: SSH_WORKSPACE_STALE_TIME,
   });
 }

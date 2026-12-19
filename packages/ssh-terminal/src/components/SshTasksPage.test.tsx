@@ -70,12 +70,41 @@ describe("SshTasksPage event channel lifecycle", () => {
       <SshTasksPage active={false} connections={[]} onOpenConnections={vi.fn()} registerLeaveGuard={register} workspaceId="workspace-one" />
     </QueryClientProvider>);
     const start = { ...taskEvent(), kind: "run", status: "running" } as const;
-    act(() => mocks.listener?.({ ...start, runId: "another-run", taskId: "another-task" }));
+    act(() => mocks.listener?.({ ...start, workspaceId: "", runId: "another-run", taskId: "another-task" }));
     expect(guard()("window")).toEqual([]);
     act(() => mocks.listener?.(start));
     expect(guard()("workspace")).toEqual([]);
     expect(guard()("window")).toMatchObject([{ workspaceId: "workspace-one", running: true }]);
     act(() => mocks.listener?.({ ...start, status: "success" }));
+    expect(guard()("window")).toEqual([]);
+  });
+
+  it("tracks saved runs across keyed switches until the owner finishes, excluding temporary runs", () => {
+    const client = new QueryClient();
+    const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+    const guard = () => register.mock.lastCall![0];
+    const view = (workspaceId: string) => <QueryClientProvider client={client}>
+      <SshTasksPage key={workspaceId} active={false} connections={[]} onOpenConnections={vi.fn()}
+        registerLeaveGuard={register} workspaceId={workspaceId} />
+    </QueryClientProvider>;
+    const page = render(view("workspace-one"));
+    const first = { ...taskEvent(), kind: "run", status: "running" } as const;
+    act(() => {
+      mocks.listener?.(first);
+      mocks.listener?.({ ...first, temporary: true, runId: "temp" });
+    });
+    expect(guard()("window")[0].label).toContain("(2)");
+    page.rerender(view("workspace-two"));
+    const second = { ...first, workspaceId: "workspace-two", runId: "second" };
+    act(() => mocks.listener?.(second));
+    expect(guard()("workspace")).toEqual([]);
+    expect(guard()("window")).toMatchObject([
+      { workspaceId: first.workspaceId, running: true, label: expect.stringContaining("(1)") },
+      { workspaceId: second.workspaceId, running: true, label: expect.stringContaining("(1)") },
+    ]);
+    act(() => mocks.listener?.({ ...first, status: "success" }));
+    expect(guard()("window")).toMatchObject([{ workspaceId: second.workspaceId }]);
+    act(() => mocks.listener?.({ ...second, status: "cancelled" }));
     expect(guard()("window")).toEqual([]);
   });
 
@@ -112,6 +141,7 @@ describe("SshTasksPage event channel lifecycle", () => {
 
 function taskEvent(): SshTaskRunEvent {
   return {
+    workspaceId: "workspace-one",
     runId: "run-one",
     taskId: "task-one",
     kind: "output",

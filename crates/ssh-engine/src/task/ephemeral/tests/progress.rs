@@ -7,7 +7,11 @@ async fn task_pty_renders_before_exit_and_only_settled_rows_enter_history() {
     f.state.lock().unwrap().progress_done = Some(done.clone());
     let frames = Arc::new(Mutex::new(Vec::new()));
     let observed = frames.clone();
+    let owner = f.workspace.clone();
     f.service.set_task_run_callback(Arc::new(move |payload| {
+        let live: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(live["workspaceId"], owner);
+        assert_eq!(live["temporary"], true);
         let event: SshTaskRunEvent = serde_json::from_str(&payload).unwrap();
         if event.kind == "terminal" {
             observed.lock().unwrap().push(event.data.unwrap());

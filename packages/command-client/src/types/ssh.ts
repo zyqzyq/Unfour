@@ -463,6 +463,8 @@ export type SshTaskRun = {
 };
 
 export type SshTaskRunEvent = {
+  workspaceId: string;
+  temporary?: boolean;
   runId: string;
   taskId: string;
   kind: "run" | "step" | "output" | "transfer" | "terminal";

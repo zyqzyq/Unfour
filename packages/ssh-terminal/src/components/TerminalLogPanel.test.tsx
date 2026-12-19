@@ -1,25 +1,32 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@unfour/ui";
-import { exportSshLog } from "@unfour/command-client";
+import { exportSshLog, type SshLogExport } from "@unfour/command-client";
 import { useTerminalStore } from "../model/terminal-state";
 import { TerminalLogPanel } from "./TerminalLogPanel";
 
 vi.mock("@unfour/command-client", () => ({ exportSshLog: vi.fn() }));
 beforeEach(() => {
-  vi.clearAllMocks();
-  useTerminalStore.setState({ activeSessionId: "session", exportedLog: null, terminalEvents: [
+  vi.mocked(exportSshLog).mockReset();
+  useTerminalStore.setState({ ...useTerminalStore.getInitialState(), workspaceId: "ws", activeSessionId: "session", terminalEvents: [
     { sessionId: "session", kind: "output", data: "ready\nauthorization: fixture-secret", createdAt: "2026-10-14" },
+    { sessionId: "session", kind: "input", data: "private input", createdAt: "2026-10-14" },
+    { sessionId: "other", kind: "output", data: "other session", createdAt: "2026-10-14" },
   ] });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+function exported(content: string, sessionId = "session"): SshLogExport {
+  return { sessionId, content, filename: "terminal.log", lineCount: 1, redacted: false };
+}
 function mount(locale: "en" | "zh-CN" = "en") {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><I18nProvider initialLocale={locale}>
-    <TerminalLogPanel workspaceId="ws" onCollapse={vi.fn()} onHeightChange={vi.fn()} />
-  </I18nProvider></QueryClientProvider>);
+  const panel = (workspaceId: string) => <QueryClientProvider client={client}><I18nProvider initialLocale={locale}>
+    <TerminalLogPanel workspaceId={workspaceId} onCollapse={vi.fn()} onHeightChange={vi.fn()} />
+  </I18nProvider></QueryClientProvider>;
+  const view = render(panel("ws"));
+  return { client, switchWorkspace: (id: string) => view.rerender(panel(id)), unmount: view.unmount };
 }
 
 it("copies only redacted text, reports failure, and supports retry", async () => {
@@ -63,7 +70,7 @@ it("localizes the empty state and leaves unavailable actions disabled", () => {
 });
 
 it("keeps logs on export failure and recovers through the existing export action", async () => {
-  vi.mocked(exportSshLog).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ sessionId: "session", content: "exported\ncookie: fixture-secret" });
+  vi.mocked(exportSshLog).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue(exported("exported\ncookie: fixture-secret"));
   mount("zh-CN");
   fireEvent.click(screen.getByRole("button", { name: "导出终端日志" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("日志导出失败");
@@ -72,4 +79,47 @@ it("keeps logs on export failure and recovers through the existing export action
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   expect(screen.getByText(/exported/)).toHaveTextContent("<redacted>");
   expect(exportSshLog).toHaveBeenLastCalledWith({ workspaceId: "ws", sessionId: "session" });
+  expect(useTerminalStore.getState().exportedLog).not.toContain("fixture-secret");
+  act(() => useTerminalStore.getState().setActiveSessionId("other"));
+  expect(screen.queryByText(/exported/)).not.toBeInTheDocument();
+  expect(screen.getByText(/other session/)).toBeVisible();
+});
+
+it.each(["workspace", "session", "unmount"])("ignores a late export after a %s change", async (change) => {
+  let finish!: (result: SshLogExport) => void;
+  vi.mocked(exportSshLog).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const view = mount();
+  fireEvent.click(screen.getByRole("button", { name: "Export terminal logs" }));
+  await waitFor(() => expect(exportSshLog).toHaveBeenCalledWith({ workspaceId: "ws", sessionId: "session" }));
+  if (change === "workspace") {
+    view.switchWorkspace("next");
+    expect(screen.queryByText(/output ready/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy terminal logs" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export terminal logs" })).toBeDisabled();
+    act(() => {
+      const store = useTerminalStore.getState();
+      store.activateWorkspace("next");
+      store.startTerminalSession("session", [
+        { sessionId: "session", kind: "output", data: "other session", createdAt: "2026-10-14" },
+      ]);
+    });
+  } else if (change === "session") {
+    act(() => useTerminalStore.getState().setActiveSessionId("other"));
+  } else {
+    view.unmount();
+  }
+  if (change !== "unmount") expect(screen.getByRole("button", { name: "Export terminal logs" })).toBeEnabled();
+  await act(async () => finish(exported("previous output")));
+  await waitFor(() => expect(view.client.isMutating()).toBe(0));
+  expect(useTerminalStore.getState().exportedLog).toBeNull();
+  if (change !== "unmount") expect(screen.getByText(/other session/)).toBeVisible();
+});
+
+it("rejects an export for a different session without displaying its contents", async () => {
+  vi.mocked(exportSshLog).mockResolvedValueOnce(exported("wrong session", "other"));
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Export terminal logs" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Log export failed");
+  expect(screen.queryByText(/wrong session/)).not.toBeInTheDocument();
+  expect(screen.getByText(/output ready/)).toBeVisible();
 });
