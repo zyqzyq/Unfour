@@ -15,15 +15,7 @@ import { useTerminalStore } from "./model/terminal-state";
 import { useSftpStore } from "./model/sftp-state";
 import { liveSshWork, watchSessionActivity } from "./model/live-ssh-work";
 
-export function SshConnectionsPage({
-  active = true,
-  sidebarActive = active,
-  onShowSaved,
-  onOpenTasks,
-  onShellSidebarChange,
-  registerLeaveGuard,
-  workspaceId,
-}: {
+type SshConnectionsPageProps = {
   active?: boolean;
   sidebarActive?: boolean;
   onShowSaved?: () => void;
@@ -31,11 +23,28 @@ export function SshConnectionsPage({
   onShellSidebarChange?: (sidebar: ReactNode | null) => void;
   registerLeaveGuard?: RegisterLeaveGuard;
   workspaceId: string;
-}) {
+};
+
+export function SshConnectionsPage(props: SshConnectionsPageProps) {
+  const { workspaceId } = props;
+  const ready = useTerminalStore((state) => state.workspaceId === workspaceId);
+  // Switch slices before rendering panes, hydrating history or reconciling tabs.
+  useLayoutEffect(() => useTerminalStore.getState().activateWorkspace(workspaceId), [workspaceId]);
+  return ready ? <WorkspaceConnections {...props} /> : null;
+}
+
+function WorkspaceConnections({
+  active = true,
+  sidebarActive = active,
+  onShowSaved,
+  onOpenTasks,
+  onShellSidebarChange,
+  registerLeaveGuard,
+  workspaceId,
+}: SshConnectionsPageProps) {
   const { t } = useI18n();
   const client = useQueryClient();
   const setActiveTab = useWorkspaceStore((state) => state.setActiveTab);
-  const activateWorkspace = useTerminalStore((state) => state.activateWorkspace);
   const split = useTerminalSplit();
   const workspaceScope = useRef<string | null>(workspaceId);
   const connectionsQuery = useSshConnections(workspaceId, { active });
@@ -46,10 +55,6 @@ export function SshConnectionsPage({
     workspaceId,
     workspaceScope,
   });
-
-  useEffect(() => {
-    activateWorkspace(workspaceId);
-  }, [activateWorkspace, workspaceId]);
 
   const connection = useSshConnectionManagement({
     connections,
@@ -81,8 +86,10 @@ export function SshConnectionsPage({
     return items;
   }), [client, registerLeaveGuard, t, workspaceId]);
 
-  // Reconcile after workspace activation, preserving the store's workspace slice lifecycle.
+  // A cold or expired cache is not evidence that the selected session ended.
+  const hasSessionList = terminal.sessionsQuery.data !== undefined;
   useEffect(() => {
+    if (!hasSessionList) return;
     if (!visibleSessions.length) {
       if (activeSessionId) {
         setActiveSessionId(null);
@@ -96,9 +103,9 @@ export function SshConnectionsPage({
     ) {
       setActiveSessionId(visibleSessions[0].sessionId);
     }
-  }, [activeSessionId, visibleSessions, setActiveSessionId]);
+  }, [activeSessionId, hasSessionList, visibleSessions, setActiveSessionId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     workspaceScope.current = workspaceId;
     return () => { workspaceScope.current = null; };
   }, [workspaceId]);

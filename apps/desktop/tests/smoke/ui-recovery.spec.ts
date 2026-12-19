@@ -15,13 +15,18 @@ for (const locale of ["en", "zh-CN"] as const) for (const theme of ["light", "da
     }, { locale, theme });
     // Inject only disposable log fixtures into this browser response. No SSH
     // connection or system clipboard is accessed by this test.
-    await page.route("**/model/terminal-state.ts*", async (route) => {
+    await page.route("**/browser-mocks/state.ts*", async (route) => {
       const response = await route.fetch();
-      const source = await response.text();
-      const fixture = JSON.stringify([{ sessionId: "fixture", kind: "output", data: "fixture ready\nauthorization: fixture-secret", createdAt: "2026-10-14" }]);
-      const body = source.replaceAll("terminalEvents: [],", `terminalEvents: ${fixture},`);
-      expect(body).not.toBe(source);
-      await route.fulfill({ response, body });
+      // Logs only belong to a selected session. Exercise the history load
+      // and redaction of a header split across two output fragments.
+      await route.fulfill({ response, body: await response.text() + `
+        mockStore.sshSessions.push({ sessionId: "fixture", workspaceId: "mock-workspace", connectionId: "fixture-connection",
+          status: "connected", host: "fixture.test", username: "demo", authKind: "agent", cols: 80, rows: 24,
+          createdAt: "2026-10-14", updatedAt: "2026-10-14" });
+        for (const data of ["fixture ready\\nauthori", "zation: fixture-secret"]) {
+          mockStore.sshEvents.push({ sessionId: "fixture", kind: "output", data, createdAt: "2026-10-14" });
+        }
+      ` });
     });
     await page.setViewportSize({ width: 960, height: 600 });
     await page.goto("/");

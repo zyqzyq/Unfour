@@ -13,7 +13,7 @@ import { useSshTerminalChannel } from "./useSshTerminalChannel";
 import { useTerminalSessionActions } from "./useTerminalSessionActions";
 import { useTerminalSessions } from "./useTerminalSessions";
 import { useSftpStore } from "../model/sftp-state";
-import { recordSessionResult } from "../model/live-ssh-work";
+import { recordSessionResult, trackSessionStart } from "../model/live-ssh-work";
 import { useTerminalStore } from "../model/terminal-state";
 import { buildTerminalSessionTabs, shouldShowTerminalSessionTab } from "../model/terminal-tabs";
 import { formatTerminalError } from "../model/errors";
@@ -114,13 +114,24 @@ export function useTerminalSessionOrchestration({
   });
 
   const connectMutation = useMutation({
+    // The selection can change before a host-key mismatch arrives.
+    onMutate: (request) => {
+      const connectionId = typeof request === "string" ? request : request.connectionId;
+      const target = connections.find((item) => item.id === connectionId);
+      if (!target) return;
+      return {
+        connectionId, host: target.host, port: target.port,
+        sourceSessionId: typeof request === "string" ? undefined : request.sourceSessionId,
+      };
+    },
     mutationFn: (request: string | { connectionId: string; sourceSessionId: string }) => {
       const connectionId = typeof request === "string" ? request : request.connectionId;
       const input = { workspaceId, connectionId, cols: 120, rows: 32 };
-      return typeof request === "string" ? connectSshSession(input) : connectSshSession(input, request.sourceSessionId);
+      return trackSessionStart(queryClient, workspaceId, () => typeof request === "string"
+        ? connectSshSession(input)
+        : connectSshSession(input, request.sourceSessionId));
     },
     onSuccess: (session) => {
-      recordSessionResult(queryClient, session);
       if (workspaceScope.current !== session.workspaceId) {
         return;
       }

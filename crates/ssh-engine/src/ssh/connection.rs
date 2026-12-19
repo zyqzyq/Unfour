@@ -245,23 +245,10 @@ impl SshService {
     ) -> AppResult<()> {
         let now = Utc::now().to_rfc3339();
 
-        // Collect native handles under the lock, then disconnect outside it.
+        // Claim the handles and session IDs together. Reconnect cannot install
+        // a replacement between a separate read and the actual teardown.
         #[cfg(feature = "ssh-native")]
-        let native_handles: Vec<NativeSshHandle> = {
-            let sessions = self
-                .sessions
-                .lock()
-                .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?;
-            sessions
-                .values()
-                .filter(|state| {
-                    state.summary.workspace_id == workspace_id
-                        && state.summary.connection_id == connection_id
-                        && is_live_status(&state.summary.status)
-                })
-                .filter_map(|state| state.native_handle.clone())
-                .collect()
-        };
+        let mut native_handles = Vec::new();
 
         // Mark live sessions disconnected, capture their ids, and append the
         // close notice to the persisted terminal output.
@@ -282,7 +269,10 @@ impl SshService {
                     if let Some(cancel_tx) = state.cancel_tx.take() {
                         let _ = cancel_tx.send(true);
                     }
-                    state.native_handle.take();
+                    if let Some(native) = state.native_handle.take() {
+                        native.zmodem.close();
+                        native_handles.push(native);
+                    }
                 }
 
                 state.summary.status = "disconnected".to_string();
@@ -296,6 +286,14 @@ impl SshService {
             }
             ids
         };
+
+        // Deletions can finish while a different workspace owns the UI. The
+        // supervisor was cancelled, so it cannot deliver a final status.
+        #[cfg(feature = "ssh-native")]
+        for id in &session_ids {
+            self.cancel_sftp_transfers_for_session(id);
+            self.emit_terminal_payload(workspace_id, id, "", Some("disconnected"), 0);
+        }
 
         // Flush buffered terminal output to the database before dropping entries.
         for id in &session_ids {

@@ -86,6 +86,13 @@ async fn saved_terminals_stay_idle_and_resume_output_independently() {
             session_id,
         };
         bus.close_ssh_session(key.clone()).await.unwrap();
+        // Closing one PTY reports a final status even when another is active.
+        // Account for it separately so the next echo must still match exactly.
+        let closed = output.try_recv().expect("missing terminal close status");
+        assert_eq!(closed["workspaceId"], workspace);
+        assert_eq!(closed["sessionId"], key.session_id);
+        assert_eq!(closed["status"], "disconnected");
+        assert_eq!(closed["data"], "");
         let history = bus.ssh_session_history(key).await.unwrap();
         assert!(
             history.iter().any(|event| event.data.contains(&marker)),

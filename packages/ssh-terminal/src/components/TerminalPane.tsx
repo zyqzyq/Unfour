@@ -116,7 +116,7 @@ export function TerminalPane({
                 })
                   .then((event) => {
                     if (!temporary && !isTauriRuntime()) {
-                      appendTerminalEvents([event]);
+                      appendTerminalEvents([event], workspaceId);
                     }
                   })
                   .catch((error) => {

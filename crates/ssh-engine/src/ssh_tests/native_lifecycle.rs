@@ -147,8 +147,7 @@ async fn reconnect_cancel_checks_workspace_before_cancelling_native_resources() 
     assert_workspace_scoped_teardown(true).await;
 }
 
-#[tokio::test]
-async fn foreign_history_read_does_not_flush_session_output() {
+async fn live_session() -> (SshService, String, String, String, String) {
     let (service, owner, other) = service_with_workspaces().await;
     let connection = service
         .save_connection(password_input(&owner))
@@ -184,6 +183,48 @@ async fn foreign_history_read_does_not_flush_session_output() {
         },
     );
 
+    (service, owner, other, connection.id, session_id)
+}
+
+#[tokio::test]
+async fn a_blocked_history_read_rechecks_the_live_sessions_after_teardown() {
+    let (service, owner, _, _, session_id) = live_session().await;
+    // Hold the only connection. The list must wait for disk while the
+    // supervisor can still finish and remove its in-memory session.
+    let lease = service.db.pool().acquire().await.unwrap();
+    let mut list = std::pin::pin!(service.list_sessions(owner));
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(list.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    service.sessions.lock().unwrap().remove(&session_id);
+    drop(lease);
+    let sessions = list.await.unwrap();
+    assert_eq!(sessions[0].status, "disconnected");
+}
+
+#[tokio::test]
+async fn deleting_a_connection_notifies_background_session_observers() {
+    let (service, owner, _, connection_id, session_id) = live_session().await;
+    let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    service.set_terminal_output_callback(std::sync::Arc::new(move |event| {
+        send.send(event).unwrap();
+    }));
+    service
+        .delete_connection(owner.clone(), connection_id)
+        .await
+        .unwrap();
+    let event: serde_json::Value = serde_json::from_str(&receive.try_recv().unwrap()).unwrap();
+    assert_eq!(event["workspaceId"], owner);
+    assert_eq!(event["sessionId"], session_id);
+    assert_eq!(event["status"], "disconnected");
+    assert_eq!(event["data"], "");
+}
+
+#[tokio::test]
+async fn foreign_history_read_does_not_flush_session_output() {
+    let (service, owner, other, _, session_id) = live_session().await;
     assert!(service
         .session_history(SshCloseInput {
             workspace_id: other,

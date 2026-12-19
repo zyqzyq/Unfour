@@ -222,6 +222,39 @@ it("keeps the session disconnected and reports history failure without reconnect
   expect(screen.queryByText(/activity log could not be saved/i)).not.toBeInTheDocument();
 });
 
+it("keeps host-key reset and retry bound to the failed connection after selection changes", async () => {
+  const other = { ...connection, id: "other", name: "Other", host: "other.example" };
+  mocks.listConnections.mockResolvedValue([connection, other]);
+  let reject!: (error: Error) => void;
+  mocks.connect.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValueOnce(session());
+  mocks.reset.mockResolvedValue({ deleted: true });
+  renderPage();
+  await screen.findByText("Fixture");
+  fireEvent.click(screen.getByRole("button", { name: "Open session" }));
+  await waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  act(() => useWorkspaceStore.getState().setSelectedSshConnection(other.id));
+  await act(async () => reject(new Error("host key verification failed")));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset & Reconnect" }));
+  await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
+  expect(mocks.reset).toHaveBeenCalledExactlyOnceWith({ workspaceId: "ws", host: connection.host, port: 22 });
+  expect(mocks.connect).toHaveBeenLastCalledWith(expect.objectContaining({ connectionId: connection.id }));
+});
+
+it("does not retry a connection whose host changed during a fingerprint reset", async () => {
+  mocks.connect.mockRejectedValueOnce(new Error("host key verification failed"));
+  let complete!: (result: { deleted: boolean }) => void;
+  mocks.reset.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
+  const { client } = renderPage();
+  await screen.findByText("Fixture");
+  fireEvent.click(screen.getByRole("button", { name: "Open session" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset & Reconnect" }));
+  await waitFor(() => expect(mocks.reset).toHaveBeenCalledOnce());
+  act(() => client.setQueryData(["ssh-connections", "ws"], [{ ...connection, host: "replacement.example" }]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Reset & Reconnect" })).not.toBeInTheDocument());
+  await act(async () => complete({ deleted: true }));
+  expect(mocks.connect).toHaveBeenCalledOnce();
+});
+
 it("resets a mismatched host key once and reconnects when activity logging fails", async () => {
   mocks.connect
     .mockRejectedValueOnce(new Error("host key verification failed: fingerprint does not match"))

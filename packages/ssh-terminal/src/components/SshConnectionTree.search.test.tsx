@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.mocked(listSshSessions).mockResolvedValue([session]);
   vi.mocked(connectSshSession).mockResolvedValue(session);
   useWorkspaceStore.setState({ selectedSshConnectionId: "prod" });
-  useTerminalStore.setState({ activeSessionId: "live", terminalInput: "unfinished", splitMode: "vertical", terminalEvents: [{ sessionId: "live", kind: "output", data: "existing output", createdAt: "now" }] });
+  useTerminalStore.setState({ ...useTerminalStore.getInitialState(), workspaceId: "ws", activeSessionId: "live", terminalInput: "unfinished", splitMode: "vertical", terminalEvents: [{ sessionId: "live", kind: "output", data: "existing output", createdAt: "now" }] });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 function setup(locale: "en" | "zh-CN" = "en") {
@@ -123,6 +123,20 @@ describe("SSH connection local search", () => {
     await screen.findByRole("button", { name: "Next workspace" });
     await act(async () => finish());
     expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("next");
+  });
+
+  it("ignores late sidebar activation while the shell replaces the tree", async () => {
+    let finish!: (session: SshSessionSummary) => void;
+    vi.mocked(connectSshSession).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { onOpenTerminal } = setup();
+    fireEvent.doubleClick(await screen.findByRole("button", { name: "Production" }));
+    await waitFor(() => expect(connectSshSession).toHaveBeenCalledOnce());
+    onOpenTerminal.mockClear();
+    act(() => useTerminalStore.getState().activateWorkspace("ws-2"));
+    await act(async () => finish({ ...session, sessionId: "late" }));
+    expect(useTerminalStore.getState().activeSessionId).toBeNull();
+    expect(useTerminalStore.getState().terminalEvents).toEqual([]);
+    expect(onOpenTerminal).not.toHaveBeenCalled();
   });
 
   it("offers only live connections from the requested workspace", async () => {

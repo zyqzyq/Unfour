@@ -185,6 +185,87 @@ it("isolates terminal state across keyed workspace changes and restores the prev
   expect(useTerminalStore.getState().byWorkspace.two.terminalEvents).toEqual([event("two")]);
 });
 
+it("never renders the previous workspace's output and restores its selected tab on return", async () => {
+  const page = mountPage();
+  const selected = session("one", { sessionId: "second", createdAt: "2026-11-15T00:00:02Z" });
+  act(() => {
+    page.client.setQueryData(["ssh-sessions", "one"], [session("one"), selected]);
+    useTerminalStore.getState().setActiveSessionId(selected.sessionId);
+  });
+  await waitFor(() => expect(workspaceProps().activeSessionId).toBe("second"));
+  mocks.workspace.mockClear();
+  page.update({ workspaceId: "two" });
+  await waitFor(() => expect(workspaceProps().activeSessionId).toBe("two-session"));
+  expect(mocks.workspace.mock.calls.flatMap(([props]) => props.events)).toEqual([]);
+  page.update({ workspaceId: "one" });
+  expect(workspaceProps().activeSessionId).toBe("second");
+});
+
+it("keeps a successful connect visible when the first session list has not loaded", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const page = mountPage({ registerLeaveGuard: register });
+  page.update({ workspaceId: "two" });
+  page.client.removeQueries({ queryKey: ["ssh-sessions", "one"] });
+  mocks.sessions.mockImplementation(() => new Promise(() => {}));
+  page.update({ workspaceId: "one" });
+  expect(workspaceProps().activeSessionId).toBe("one-session");
+  const created = session("one", { sessionId: "fresh" });
+  mocks.connect.mockResolvedValueOnce(created);
+  act(() => workspaceProps().onNewSession());
+  await waitFor(() => expect(workspaceProps().activeSession?.sessionId).toBe("fresh"));
+  const warning = register.mock.lastCall![0]("window").find((item) => item.workspaceId === "one");
+  expect(warning?.id).toBe('["fresh","one-session"]');
+});
+
+it("keeps the initial prompt if output is delivered before connect completes", async () => {
+  const pending = deferred<SshSessionSummary>();
+  mocks.connect.mockReturnValueOnce(pending.promise);
+  const created = session("one", { sessionId: "fresh" });
+  const page = mountPage();
+  mocks.sessions.mockResolvedValue([session("one"), created]);
+  act(() => workspaceProps().onNewSession());
+  await waitFor(() => expect(mocks.connect).toHaveBeenCalled());
+  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+  act(() => receive({ workspaceId: "one", sessionId: "fresh", data: "early prompt" }));
+  await waitFor(() => expect(workspaceProps().events.at(-1)?.data).toBe("early prompt"));
+  await act(async () => pending.resolve(created));
+  await waitFor(() => expect(workspaceProps().activeSessionId).toBe("fresh"));
+  expect(workspaceProps().events.filter((e) => e.sessionId === "fresh").map((e) => e.data))
+    .toEqual([expect.stringContaining("one.example"), "early prompt"]);
+  page.unmount();
+});
+
+it("leaves the source session open when a replacement disconnects before its command returns", async () => {
+  const pending = deferred<SshSessionSummary>();
+  mocks.connect.mockReturnValueOnce(pending.promise);
+  mountPage();
+  act(() => workspaceProps().onReconnect("one-session"));
+  await waitFor(() => expect(mocks.connect).toHaveBeenCalled());
+  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+  act(() => receive({ workspaceId: "one", sessionId: "late", status: "disconnected", data: "" }));
+  await act(async () => pending.resolve(session("one", { sessionId: "late" })));
+  await waitFor(() => expect(workspaceProps().actionError).toBeInstanceOf(Error));
+  expect(mocks.close).not.toHaveBeenCalled();
+  expect(workspaceProps().activeSessionId).toBe("one-session");
+});
+
+it("ignores a late connected reply after a terminal failure in a background workspace", async () => {
+  const register = vi.fn<RegisterLeaveGuard>(() => vi.fn());
+  const pending = deferred<SshSessionSummary>();
+  mocks.connect.mockReturnValueOnce(pending.promise);
+  const page = mountPage({ registerLeaveGuard: register });
+  act(() => workspaceProps().onDuplicate("one-connection", "one-session"));
+  await waitFor(() => expect(mocks.connect).toHaveBeenCalled());
+  page.update({ workspaceId: "two" });
+  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+  act(() => receive({ workspaceId: "one", sessionId: "late", status: "failed", data: "connection lost" }));
+  await act(async () => pending.resolve(session("one", { sessionId: "late" })));
+  const warning = register.mock.lastCall![0]("window").find((item) => item.workspaceId === "one");
+  expect(warning?.id).toBe('["one-session"]');
+  expect(page.client.getQueryData<SshSessionSummary[]>(["ssh-sessions", "one"])?.find((row) => row.sessionId === "late")?.status)
+    .not.toBe("connected");
+});
+
 it("ignores an old workspace connect completion after the page remounts", async () => {
   const pending = deferred<SshSessionSummary>();
   mocks.connect.mockReturnValueOnce(pending.promise);
@@ -199,6 +280,20 @@ it("ignores an old workspace connect completion after the page remounts", async 
   expect(workspaceProps().activeSessionId).toBe("two-session");
   expect(useTerminalStore.getState().terminalEvents).toEqual([]);
   expect(useTerminalStore.getState().frontendFailedSessions).toEqual({});
+});
+
+it.each(["resolve", "reject"])("never starts a connection after leaving during fingerprint lookup (%s)", async (finish) => {
+  const pending = deferred<{ fingerprint: string }>();
+  mocks.fingerprint.mockReturnValueOnce(pending.promise);
+  const page = mountPage();
+  act(() => workspaceProps().onNewSession());
+  await waitFor(() => expect(mocks.fingerprint).toHaveBeenCalledOnce());
+  page.update({ workspaceId: "two" });
+  await act(async () => {
+    if (finish === "resolve") pending.resolve({ fingerprint: "SHA256:trusted" });
+    else pending.reject(new Error("lookup failed"));
+  });
+  expect(mocks.connect).not.toHaveBeenCalled();
 });
 
 it("cannot create a frontend failure from a rejected connect after a keyed workspace switch", async () => {

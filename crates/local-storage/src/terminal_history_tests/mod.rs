@@ -97,6 +97,31 @@ async fn append_and_hydrate_terminal_output() {
 }
 
 #[tokio::test]
+async fn terminal_redaction_survives_split_keys_and_credential_values() {
+    let service = service().await;
+    service
+        .save_session(&summary("ws-a", "session-a", "connection-a"))
+        .await
+        .unwrap();
+    for part in [
+        "before\r\nAuthor",
+        "ization: Bearer first",
+        "-secret\r",
+        "\npassword=",
+        "second-secret\nafter",
+    ] {
+        service
+            .append_output("ws-a", "session-a", "connection-a", part)
+            .await
+            .unwrap();
+        let output = service.hydrate("ws-a", "session-a").await.unwrap();
+        assert!(!output[0].data.contains("first") && !output[0].data.contains("secret"));
+    }
+    let output = service.hydrate("ws-a", "session-a").await.unwrap();
+    assert_eq!(output[0].data, "before\r\n<redacted>\r\n<redacted>\nafter");
+}
+
+#[tokio::test]
 async fn retention_keeps_only_the_recent_utf8_tail() {
     let service = service().await;
     let summary = summary("ws-a", "session-a", "connection-a");

@@ -29,7 +29,12 @@ export function useSshConnectionManagement({
 }: {
   connections: SshConnection[];
   connectionsLoaded: boolean;
-  connectMutation: { error: unknown; reset: () => void; mutate: (connectionId: string) => void };
+  connectMutation: {
+    context?: { connectionId: string; host: string; port: number; sourceSessionId?: string };
+    error: unknown;
+    reset: () => void;
+    mutate: (request: string | { connectionId: string; sourceSessionId: string }) => void;
+  };
   workspaceId: string;
 }) {
   const { t } = useI18n();
@@ -44,6 +49,7 @@ export function useSshConnectionManagement({
   const [trustDialogState, setTrustDialogState] = useState<{
     open: boolean;
     connectionId: string | null;
+    sourceSessionId?: string;
     host: string;
     port: number;
     fingerprint: SshHostFingerprintInfo | null | undefined;
@@ -128,32 +134,32 @@ export function useSshConnectionManagement({
   // mutation's cache update still runs for its original workspace.
   useLayoutEffect(() => resetEditorActions, [form.id, workspaceId, resetEditorActions]);
 
-  // Reset a previously trusted host key (e.g. after a mismatch) and then
-  // re-attempt the connection. Surfaces failures via the feedback toast.
+  const fingerprintGeneration = useRef(0);
+  useLayoutEffect(() => () => { fingerprintGeneration.current++; }, [selectedConnection, workspaceId]);
+  const trustedTarget = connections.find((item) => item.id === trustDialogState.connectionId
+    && item.host === trustDialogState.host && item.port === trustDialogState.port);
+  if (trustDialogState.open && !trustedTarget) setTrustDialogState({ ...trustDialogState, open: false });
+
+  // Retry the exact target and route only while this dialog still owns them.
   const resetHostKeyMutation = useMutation({
     mutationFn: (input: { host: string; port: number }) =>
       resetSshHostFingerprint({ workspaceId, ...input }),
-    onSuccess: (result) => {
-      if (result.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
-        feedback.info(t("feedback.activityRecordFailed"));
-      }
-      setTrustDialogState((prev) => ({ ...prev, open: false, mismatchError: null }));
-      const targetConnectionId = trustDialogState.connectionId ?? selectedConnectionId;
-      if (targetConnectionId) {
-        connectMutation.reset();
-        connectMutation.mutate(targetConnectionId);
-      }
-    },
-    onError: (error) => handleError(error, { key: "ssh.trust.resetFailed" }),
   });
+  const { reset: detachReset } = resetHostKeyMutation;
+  useLayoutEffect(() => detachReset, [detachReset, trustDialogState.open, trustedTarget]);
 
   function resetHostAndReconnect() {
-    if (!trustDialogState.host) {
-      return;
-    }
-    resetHostKeyMutation.mutate({
-      host: trustDialogState.host,
-      port: trustDialogState.port,
+    if (!trustedTarget) return;
+    const { host, port, id: connectionId } = trustedTarget;
+    const { sourceSessionId } = trustDialogState;
+    resetHostKeyMutation.mutate({ host, port }, {
+      onSuccess: (result) => {
+        if (result.warnings?.includes("ACTIVITY_RECORD_FAILED")) feedback.info(t("feedback.activityRecordFailed"));
+        setTrustDialogState((prev) => ({ ...prev, open: false, mismatchError: null }));
+        connectMutation.reset();
+        connectMutation.mutate(sourceSessionId ? { connectionId, sourceSessionId } : connectionId);
+      },
+      onError: (error) => handleError(error, { key: "ssh.trust.resetFailed" }),
     });
   }
 
@@ -163,6 +169,7 @@ export function useSshConnectionManagement({
   }
 
   function openEditor(target: SshConnection | null) {
+    fingerprintGeneration.current++;
     connectMutation.reset();
     resetEditorActions();
     if (target) setSelectedSshConnection(target.id);
@@ -221,10 +228,12 @@ export function useSshConnectionManagement({
 
     const host = selectedConnection.host;
     const port = selectedConnection.port ?? 22;
+    const generation = ++fingerprintGeneration.current;
 
     // Check if we already trust this host.
     getSshHostFingerprint({ workspaceId, host, port })
       .then((info) => {
+        if (fingerprintGeneration.current !== generation) return;
         if (info) {
           // Already trusted — connect directly.
           connectMutation.mutate(selectedConnectionId);
@@ -241,6 +250,7 @@ export function useSshConnectionManagement({
         }
       })
       .catch(() => {
+        if (fingerprintGeneration.current !== generation) return;
         // If fingerprint check fails, proceed with connection anyway
         // (the backend TOFU will handle it).
         connectMutation.mutate(selectedConnectionId);
@@ -248,32 +258,30 @@ export function useSshConnectionManagement({
   }
 
   function confirmTrustAndConnect() {
-    if (!trustDialogState.connectionId) return;
+    if (!trustedTarget) return;
     connectMutation.reset();
-    connectMutation.mutate(trustDialogState.connectionId);
+    connectMutation.mutate(trustedTarget.id);
   }
 
   // Detect host-key mismatch errors from connect failures.
   useEffect(() => {
     const error = connectMutation.error;
-    if (!error) return;
+    const target = connectMutation.context;
+    if (!error || !target) return;
     const message = error instanceof Error ? error.message : String(error);
     if (
       message.includes("host key verification failed") ||
       message.includes("fingerprint does not match")
     ) {
-      const conn = selectedConnection;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- surfacing mutation error as trust dialog is an external-system sync
       setTrustDialogState({
         open: true,
-        connectionId: null,
-        host: conn?.host ?? "",
-        port: conn?.port ?? 22,
+        ...target,
         fingerprint: undefined,
         mismatchError: message,
       });
     }
-  }, [connectMutation.error, selectedConnection]);
+  }, [connectMutation.context, connectMutation.error]);
 
   function reloadForm() {
     if (editorBusy.current) return;

@@ -43,6 +43,19 @@ it("copies only redacted text, reports failure, and supports retry", async () =>
   expect(screen.queryByText(/fixture-secret/)).not.toBeInTheDocument();
 });
 
+it("redacts logical terminal lines even when credentials span several IPC chunks", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const chunks = ["ready\r\nAuth", "orization: Bearer", " first-secret\r\npassword=", "second-secret\r", "\nafter"];
+  useTerminalStore.setState({ terminalEvents: chunks.map((data) => ({
+    sessionId: "session", kind: "output", data, createdAt: "2026-10-14",
+  })) });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Copy terminal logs" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("[2026-10-14] output ready\n<redacted>\n<redacted>\nafter"));
+  expect(screen.queryByText(/first-secret|second-secret/)).not.toBeInTheDocument();
+});
+
 it("reports an unavailable clipboard instead of silently succeeding", async () => {
   vi.stubGlobal("navigator", {});
   mount("zh-CN");

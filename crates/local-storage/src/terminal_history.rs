@@ -92,11 +92,6 @@ impl TerminalHistoryService {
             return Ok(());
         }
 
-        let redacted = redact_terminal_output(output);
-        if redacted.is_empty() {
-            return Ok(());
-        }
-
         let current: Option<(String,)> = sqlx::query_as(
             r#"
             SELECT content
@@ -115,7 +110,12 @@ impl TerminalHistoryService {
             ));
         };
 
-        content.push_str(&redacted);
+        // Flush boundaries can split both a sensitive key and its value.
+        // Recheck only the unfinished last line with the new output.
+        let offset = content.rfind('\n').map_or(0, |pos| pos + 1);
+        let mut pending = content.split_off(offset);
+        pending.push_str(output);
+        content.push_str(&redact_terminal_output(&pending));
         let content = retain_utf8_tail(&content, TERMINAL_HISTORY_MAX_BYTES);
         let now = Utc::now().to_rfc3339();
         sqlx::query(
@@ -308,11 +308,15 @@ fn redact_terminal_output(value: &str) -> String {
                 (line, "\r\n")
             } else if let Some(line) = segment.strip_suffix('\n') {
                 (line, "\n")
+            } else if let Some(line) = segment.strip_suffix('\r') {
+                (line, "\r")
             } else {
                 (segment, "")
             };
             let lower = line.to_ascii_lowercase();
-            if lower.contains("authorization:")
+            // A marker without a newline also covers subsequent fragments.
+            if line.starts_with("<redacted>")
+                || lower.contains("authorization:")
                 || lower.contains("cookie:")
                 || lower.contains("proxy-authorization:")
                 || lower.contains("x-api-key:")

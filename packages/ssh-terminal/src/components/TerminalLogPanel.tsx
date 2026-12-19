@@ -51,11 +51,20 @@ export function TerminalLogPanel({
       return "";
     }
     if (exportedLog !== null) return redactTerminalLog(exportedLog);
-    const logLines = events.map(
-      (event) =>
-        `[${event.createdAt}] ${event.kind} ${redactTerminalLog(event.data).trim()}`,
-    );
-    return redactTerminalLog(logLines.join("\n"));
+    // IPC chunks can split both a sensitive field name and its value. Insert
+    // metadata only between complete lines, then redact the assembled stream.
+    const fragments: string[] = [];
+    let continued = false;
+    for (const event of events) {
+      if (!continued || event.kind !== "output") {
+        if (continued) fragments.push("\n");
+        fragments.push(`[${event.createdAt}] ${event.kind} `);
+      }
+      fragments.push(event.data);
+      continued = event.kind === "output" && !event.data.endsWith("\n");
+      if (!continued && !event.data.endsWith("\n")) fragments.push("\n");
+    }
+    return redactTerminalLog(fragments.join("").trimEnd());
   }, [collapsed, events, exportedLog]);
 
   const exportMutation = useMutation({

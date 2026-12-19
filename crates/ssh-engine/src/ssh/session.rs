@@ -181,6 +181,8 @@ impl SshService {
                 .disconnect(russh::Disconnect::ByApplication, "session closed", "en")
                 .await;
         }
+        #[cfg(feature = "ssh-native")]
+        self.emit_terminal_payload(workspace_id, session_id, "", Some("disconnected"), 0);
         #[cfg(not(feature = "ssh-native"))]
         let _ = workspace_id;
         if let Ok(mut sessions) = self.sessions.lock() {
@@ -225,6 +227,9 @@ impl SshService {
 
     pub async fn list_sessions(&self, workspace_id: String) -> AppResult<Vec<SshSessionSummary>> {
         validate_workspace_id(&workspace_id)?;
+        // Read the live state after disk I/O, so a disconnect during the read
+        // cannot be overwritten with an earlier snapshot.
+        let mut sessions = self.terminal_history.list_sessions(&workspace_id).await?;
         let active_sessions = self
             .sessions
             .lock()
@@ -244,7 +249,6 @@ impl SshService {
                 summary
             })
             .collect::<Vec<_>>();
-        let mut sessions = self.terminal_history.list_sessions(&workspace_id).await?;
         for active in active_sessions {
             if let Some(stored) = sessions
                 .iter_mut()
@@ -652,6 +656,14 @@ impl SshService {
             }
         };
 
+        #[cfg(feature = "ssh-native")]
+        self.emit_terminal_payload(
+            &input.workspace_id,
+            &input.session_id,
+            "",
+            Some("disconnected"),
+            0,
+        );
         // The transport is already gone and intentional_close is set. Persist
         // the transcript, then drop memory even when that write fails. The
         // history failure is a response warning; it cannot undo the disconnect
@@ -728,6 +740,14 @@ impl SshService {
             append_pending_output(&mut state.pending_output, "SSH reconnect cancelled.\r\n");
             state.summary.clone()
         };
+        #[cfg(feature = "ssh-native")]
+        self.emit_terminal_payload(
+            &input.workspace_id,
+            &input.session_id,
+            "",
+            Some("disconnected"),
+            0,
+        );
         let flush_result = self.flush_session_history(&input.session_id).await;
         let update_result = self.terminal_history.update_session(&summary).await;
         self.sessions

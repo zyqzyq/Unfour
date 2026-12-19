@@ -6,7 +6,7 @@ import {
   type SshSessionSummary,
   type SshTerminalDataPayload,
 } from "@unfour/command-client";
-import { isLiveSession, liveSshWork, trackActivity } from "../model/live-ssh-work";
+import { recordSessionStatus } from "../model/live-ssh-work";
 
 export function useSshTerminalChannel(appendTerminalEvents: (events: SshSessionEvent[], workspaceId: string) => void) {
   const queryClient = useQueryClient();
@@ -60,7 +60,7 @@ export function useSshTerminalChannel(appendTerminalEvents: (events: SshSessionE
         } else {
           void queryClient.invalidateQueries({ queryKey });
         }
-        trackActivity(liveSshWork(queryClient).sessions, workspaceId, sessionId, isLiveSession(status));
+        recordSessionStatus(queryClient, workspaceId, sessionId, status);
       }
     };
     registerSshTerminalChannel(handlePayload)

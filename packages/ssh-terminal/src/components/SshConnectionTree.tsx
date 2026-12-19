@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import {
   Copy,
   CopyPlus,
@@ -44,7 +44,7 @@ import { useSshClipboardWrite } from "../hooks/useSshClipboardWrite";
 import { useTerminalSessions } from "../hooks/useTerminalSessions";
 import { formatTerminalError } from "../model/errors";
 import { sshConnectionToInput } from "../model/ssh-connection-state";
-import { recordSessionResult } from "../model/live-ssh-work";
+import { recordSessionResult, trackSessionStart } from "../model/live-ssh-work";
 import { useTerminalStore } from "../model/terminal-state";
 import {
   terminalSessionStatus,
@@ -75,10 +75,12 @@ function SshConnectionTreeContent({
 }) {
   const { t } = useI18n();
   const mounted = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // The shell can still own this sidebar after the terminal switched slices.
+  const isCurrent = () => mounted.current && useTerminalStore.getState().workspaceId === workspaceId;
   const [search, setSearch] = useState("");
   const feedback = useFeedback();
   const copyText = useSshClipboardWrite();
@@ -112,10 +114,10 @@ function SshConnectionTreeContent({
     }: {
       connectionId: string;
       split?: boolean;
-    }) => connectSshSession({ workspaceId, connectionId, cols: 120, rows: 32 }),
+    }) => trackSessionStart(queryClient, workspaceId, () =>
+      connectSshSession({ workspaceId, connectionId, cols: 120, rows: 32 })),
     onSuccess: (session, variables) => {
-      recordSessionResult(queryClient, session);
-      if (!mounted.current || session.workspaceId !== workspaceId) {
+      if (!isCurrent() || session.workspaceId !== workspaceId) {
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -138,7 +140,7 @@ function SshConnectionTreeContent({
       onOpenTerminal?.();
     },
     onError: (error, variables) => {
-      if (!mounted.current) return;
+      if (!isCurrent()) return;
       const connection = connections.find((c) => c.id === variables.connectionId);
       if (!connection) return;
       const syntheticId = `__frontend_failed_${variables.connectionId}_${Date.now()}`;
@@ -174,7 +176,7 @@ function SshConnectionTreeContent({
     mutationFn: (sessionId: string) => closeSshSession({ workspaceId, sessionId }),
     onSuccess: (session) => {
       recordSessionResult(queryClient, session);
-      if (!mounted.current || session.workspaceId !== workspaceId) {
+      if (!isCurrent() || session.workspaceId !== workspaceId) {
         return;
       }
       if (session.warnings?.includes("ACTIVITY_RECORD_FAILED")) {
@@ -193,7 +195,7 @@ function SshConnectionTreeContent({
   const deleteMutation = useMutation({
     mutationFn: (connectionId: string) => deleteSshConnection(workspaceId, connectionId),
     onSuccess: (_result, connectionId) => {
-      if (mounted.current && useWorkspaceStore.getState().selectedSshConnectionId === connectionId) {
+      if (isCurrent() && useWorkspaceStore.getState().selectedSshConnectionId === connectionId) {
         setSelectedSshConnection(null);
       }
       setConfirm(null);
@@ -213,7 +215,7 @@ function SshConnectionTreeContent({
         name: t("ssh.tree.copyName", { name: connection.name }),
       }),
     onSuccess: (created) => {
-      if (mounted.current && created.workspaceId === workspaceId) setSelectedSshConnection(created.id);
+      if (isCurrent() && created.workspaceId === workspaceId) setSelectedSshConnection(created.id);
       queryClient.invalidateQueries({ queryKey: ["ssh-connections", workspaceId] });
     },
   });

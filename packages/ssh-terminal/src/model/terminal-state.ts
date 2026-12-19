@@ -224,7 +224,8 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
       exportedLog: null,
       terminalEvents: appendBoundedTerminalEvents(
         state.terminalEvents.filter((event) => event.sessionId !== sessionId),
-        events,
+        // The native supervisor can emit a prompt before connect resolves.
+        [...events, ...state.terminalEvents.filter((event) => event.sessionId === sessionId)],
       ),
     })),
   setTerminalEvents: (terminalEvents) =>
