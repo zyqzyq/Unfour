@@ -57,13 +57,10 @@ export function useSavedSql(
 
   return {
     saved,
-    // Delete failures surface via the feedback toast (see deleteMutation.onError),
-    // so exclude deleteMutation.error here to avoid a duplicate inline ErrorState
-    // and to keep it from leaking into the unrelated save dialog.
-    error: query.error ?? saveMutation.error,
+    // Write errors belong to the originating tab. Delete failures use feedback.
+    error: query.error,
     isLoading: query.isLoading,
     save: (input: SavedSqlInput) => saveMutation.mutateAsync(input),
-    savePending: saveMutation.isPending,
     remove: (id: string) => deleteMutation.mutateAsync(id),
     removePending: deleteMutation.isPending,
   };

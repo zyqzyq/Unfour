@@ -8,6 +8,7 @@ import type {
   DatabaseStatementResult,
   DatabaseSchema,
   DatabaseTable,
+  SavedSqlInput,
 } from "@unfour/command-client";
 
 export type TableEditing = {
@@ -158,6 +159,8 @@ export type DatabaseQueryWorkspaceTab = {
   sql: string;
   /** SQL present when the tab was created or given an explicit initial script. */
   sqlBaseline?: string;
+  /** In-memory only. Review can suspend several naming dialogs at once. */
+  saveDraft?: { input: SavedSqlInput; initialName: string; pending?: boolean; error?: string };
   title: string;
 };
 

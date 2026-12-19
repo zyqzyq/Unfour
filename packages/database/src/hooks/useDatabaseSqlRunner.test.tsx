@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { executeDatabaseScript, stopDatabaseScript, type DatabaseScriptResult, type DatabaseStatementResult } from "@unfour/command-client";
+import { databaseRouteVersion, executeDatabaseScript, stopDatabaseScript, type DatabaseScriptResult, type DatabaseStatementResult } from "@unfour/command-client";
 import { resetDatabaseTabStore } from "../model/database-tab-state";
 import { useDatabaseTabs } from "./useDatabaseTabs";
 import { useDatabaseSqlRunner } from "./useDatabaseSqlRunner";
@@ -63,6 +63,44 @@ function setup(sql = "SELECT 1; CREATE TABLE t(n); SELECT 3;") {
 }
 
 describe("SQL runner ownership", () => {
+  it.each(["success", "failure"])("releases only its own busy state after a stale route %s", async (outcome) => {
+    const { result, success, failure, connection } = setup();
+    if (outcome === "success") execute.mockResolvedValueOnce({ statements: [entry(1, "success")], stopped: false });
+    else execute.mockRejectedValueOnce(new Error("stale"));
+    await act(async () => {
+      result.current.runner.runSql({ mode: "all" });
+      vi.mocked(databaseRouteVersion).mockReturnValue(1);
+    });
+    expect(result.current.tab).toMatchObject({ executionRunId: null, loading: false, result: null, error: null });
+    expect(success).not.toHaveBeenCalled();
+    expect(failure).not.toHaveBeenCalled();
+    expect(connection).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a newer run with a late result", async () => {
+    const { result, success } = setup();
+    execute.mockResolvedValueOnce({ statements: [entry(1, "success")], stopped: false });
+    await act(async () => {
+      result.current.runner.runSql({ mode: "all" });
+      result.current.tabs.updateQueryTab(result.current.tab!.id, { executionRunId: "new-run" });
+    });
+    expect(result.current.tab).toMatchObject({ executionRunId: "new-run", loading: true, result: null });
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a late preflight prompt after editing the script", async () => {
+    const { result } = setup();
+    execute.mockRejectedValueOnce({ code: "CONFIRMATION_REQUIRED", message: "Confirm script" });
+    await act(async () => {
+      result.current.runner.runSql({ mode: "all" });
+      result.current.tabs.updateQueryTab(result.current.tab!.id, { sql: "SELECT 2" });
+    });
+    expect(result.current.tab).toMatchObject({
+      executionRunId: null, loading: false, pendingConfirmation: false, pendingSqlBatch: null,
+      confirmationSql: null, error: null, sql: "SELECT 2", executionNotice: "database.batch.confirmationChanged",
+    });
+  });
+
   it("only stops the running tab in its own workspace, even if another tab has the same ID", async () => {
     let finish!: (value: DatabaseScriptResult) => void;
     execute.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

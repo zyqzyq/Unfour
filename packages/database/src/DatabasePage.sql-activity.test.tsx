@@ -129,6 +129,33 @@ it("keeps a SQL save with its original tab when closing the window leads to Revi
   expect(execute).not.toHaveBeenCalled();
 });
 
+it("preserves independent naming drafts and save failures across repeated window reviews", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const store = useDatabaseTabStore.getState();
+  const [first, second] = store.byWorkspace.ws.tabs;
+  store.updateQueryTab("ws", first.id, { connectionId: "pg", sql: "SELECT 1;" });
+  let guard!: Parameters<RegisterLeaveGuard>[0];
+  render(<QueryClientProvider client={client}><I18nProvider initialLocale="en">
+    <DatabasePage workspaceId="ws" registerLeaveGuard={(read) => { guard = read; return () => {}; }} />
+  </I18nProvider></QueryClientProvider>);
+  const review = (id: string) => act(() => guard("window").find((item) => item.id === id)!.review!());
+  await openSaveDialog();
+  // The second query still has its original SQL but now has a new name.
+  expect(guard("window").map((item) => item.id)).toEqual([first.id, second.id]);
+  review(first.id);
+  await openSaveDialog();
+  fireEvent.change(screen.getByPlaceholderText("Snippet name"), { target: { value: "First snippet" } });
+  vi.mocked(saveSavedSql).mockRejectedValueOnce(new Error("disk full"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(/disk full/);
+  review(second.id);
+  expect(screen.getByPlaceholderText("Snippet name")).toHaveValue("Original snippet");
+  expect(screen.queryByText(/disk full/)).toBeNull();
+  review(first.id);
+  expect(screen.getByPlaceholderText("Snippet name")).toHaveValue("First snippet");
+  expect(screen.getByText(/disk full/)).toBeInTheDocument();
+});
+
 it("does not carry SQL dialogs or editor state to the same tab ID in another workspace", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   useDatabaseTabStore.getState().openQueryTab("other", { connectionId: "pg", sql: "SELECT 20;" });
@@ -147,6 +174,8 @@ it("does not carry SQL dialogs or editor state to the same tab ID in another wor
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByLabelText("sql editor")).not.toBe(editor);
   expect(screen.getByLabelText("sql editor")).toHaveValue("SELECT 20;");
+  view.rerender(page("ws"));
+  expect(screen.getByPlaceholderText("Snippet name")).toHaveValue("Original snippet");
   expect(saveSavedSql).not.toHaveBeenCalled();
 });
 

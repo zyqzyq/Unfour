@@ -61,7 +61,6 @@ export function DatabaseWorkspace({
   onShowHistory,
   onOpenSavedSql,
   onSqlChange,
-  onSqlSaved,
   onStop,
   onTableFilter,
   onTablePageChange,
@@ -109,7 +108,6 @@ export function DatabaseWorkspace({
   onShowHistory: () => void;
   onOpenSavedSql: (item: SavedSql) => void;
   onSqlChange: (sql: string) => void;
-  onSqlSaved: (sql: string) => void;
   onStop: () => void;
   onTableFilter: (filter: string) => void;
   onTablePageChange: (pageIndex: number, pageSize: number) => void;
@@ -135,7 +133,7 @@ export function DatabaseWorkspace({
       const tabId = pendingCloseQueueRef.current.shift()!;
       const tab = tabs.find((candidate) => candidate.id === tabId);
       if (!tab) continue;
-      if (tab.kind === "query" && tab.loading) {
+      if (tab.kind === "query" && (tab.loading || tab.saveDraft?.pending)) {
         setBlockedCloseId(tabId);
         continue;
       }
@@ -179,6 +177,9 @@ export function DatabaseWorkspace({
     ? tabs.find((tab) => tab.id === pendingCloseId)
     : undefined;
   const pendingQueryDraft = pendingCloseTab?.kind === "query";
+  const blockedTab = tabs.find((tab) => tab.id === blockedCloseId);
+  const closeNotice = blockedTab?.kind === "query" &&
+    (blockedTab.loading ? t("database.batch.closeRunning") : blockedTab.saveDraft?.pending && t("database.leaveSaving"));
   const workspaceTabs = tabs.map((tab) => databaseTabItem(tab, redisConnections, t));
 
   return (
@@ -201,7 +202,7 @@ export function DatabaseWorkspace({
         onSelect={(tabId) => onSelectTab(tabId as DatabaseWorkspaceTabId)}
         tabs={workspaceTabs}
       />
-      {tabs.some((tab) => tab.id === blockedCloseId && tab.kind === "query" && tab.loading) ? <div role="status" className="px-2 py-1 text-[12px]">{t("database.batch.closeRunning")}</div> : null}
+      {closeNotice && <div role="status" className="px-2 py-1 text-[12px]">{closeNotice}</div>}
       <div className="flex min-h-0 flex-1 flex-col">
         <RedisTabPanes active={active} tabs={tabs} activeId={activeTabId} workspaceId={workspaceId} connections={redisConnections}
           pending={redisPending} failed={redisListFailed} onRefreshConnections={onRefreshRedisConnections} onCreateFlow={onCreateRedisFlow} />
@@ -263,7 +264,10 @@ export function DatabaseWorkspace({
         <div className={showQuery ? "flex min-h-0 flex-1" : "hidden"}>
           {renderQuery && (
             <SplitPane className="min-h-0 flex-1" defaultRatio={62} minPaneSize={220} orientation="vertical" resizable>
+              {/* Monaco records a controlled value change as an undoable edit.
+                  A different query must start with its own model and selection. */}
               <SqlEditorTab
+                key={renderQuery.id}
                 active={active && showQuery}
                 queryTabId={renderQuery.id}
                 catalogOptions={catalogOptions}
@@ -277,7 +281,6 @@ export function DatabaseWorkspace({
                 onSelectConnection={onSelectConnection}
                 onShowHistory={onShowHistory}
                 onSqlChange={onSqlChange}
-                onSqlSaved={onSqlSaved}
                 onStop={onStop}
                 pendingConfirmation={renderQuery.pendingConfirmation}
                 onResultRowLimitChange={onResultRowLimitChange}

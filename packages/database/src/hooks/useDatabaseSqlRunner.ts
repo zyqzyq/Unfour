@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { databaseRouteVersion, stopDatabaseScript, type DatabaseConnectionStamp, type DatabaseQueryResult } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { useDatabaseTabs } from "./useDatabaseTabs";
+import { useDatabaseTabStore } from "../model/database-tab-state";
 import type {
   DatabaseConnectionSessionState,
   DatabaseQueryWorkspaceTab,
@@ -43,6 +44,16 @@ export function useDatabaseSqlRunner({
   const stopRequestedRef = useRef(false);
   const [sqlRunning, setSqlRunning] = useState(false);
 
+  // The controller can be remounted or retargeted while Rust is still running.
+  // A changed route invalidates the output, but the owner still needs to settle.
+  function currentRunTab(batch: SqlBatchState) {
+    const tab = useDatabaseTabStore.getState().byWorkspace[workspaceId]?.tabs.find((item) => item.id === batch.tabId);
+    if (tab?.kind !== "query" || tab.executionRunId !== batch.input.runId) return;
+    if (tab.connectionId === batch.input.connectionId &&
+      (batch.routeVersion ?? 0) === databaseRouteVersion(workspaceId, batch.input.connectionId)) return tab;
+    databaseTabs.updateQueryTab(tab.id, { executionRunId: null, loading: false, executionNotice: null });
+  }
+
   async function runSqlBatch(batch: SqlBatchState, confirmed: boolean) {
     if (activeRunRef.current) return;
     activeRunRef.current = batch;
@@ -56,7 +67,7 @@ export function useDatabaseSqlRunner({
     });
     try {
       const output = await executeSqlBatch(batch, confirmed);
-      if ((batch.routeVersion ?? 0) !== databaseRouteVersion(workspaceId, batch.input.connectionId)) return;
+      if (!currentRunTab(batch)) return;
       const results = output.statements.flatMap((entry) => entry.result ? [entry.result] : []);
       const failedIndex = output.statements.findIndex((entry) => entry.status === "failed");
       const index = failedIndex >= 0 ? failedIndex : Math.max(0, results.length - 1);
@@ -76,19 +87,21 @@ export function useDatabaseSqlRunner({
       setConnectionState(batch.input.connectionId, { status: "connected", message: null });
       if (failed) updateConnectionError(batch.input.connectionId, failed.error);
     } catch (error) {
-      if ((batch.routeVersion ?? 0) !== databaseRouteVersion(workspaceId, batch.input.connectionId)) return;
-      const cancelledPreflight = stopRequestedRef.current && isConfirmationRequired(error);
-      const confirmation = !cancelledPreflight && isConfirmationRequired(error);
+      const tab = currentRunTab(batch);
+      if (!tab) return;
+      const preflight = isConfirmationRequired(error);
+      const confirmation = preflight && !stopRequestedRef.current && canConfirmBatch(batch, tab, workspaceId);
       databaseTabs.updateQueryTab(batch.tabId, {
         // CONFIRMATION_REQUIRED is a preflight prompt, not an execution failure.
-        error: confirmation || cancelledPreflight ? null : error,
+        error: preflight ? null : error,
         loading: false, pendingConfirmation: confirmation, pendingSqlBatch: confirmation ? batch : null,
         resultTab: "results",
-        executionNotice: cancelledPreflight ? t("database.batch.stopped") : null,
+        executionNotice: preflight && !confirmation
+          ? t(stopRequestedRef.current ? "database.batch.stopped" : "database.batch.confirmationChanged") : null,
         executionRunId: null, confirmationSql: confirmation ? sqlAwaitingConfirmation(batch, error) : null,
       });
       // Preflight/transport failures are not statement executions.
-      if (!confirmation) updateConnectionError(batch.input.connectionId, error);
+      if (!preflight) updateConnectionError(batch.input.connectionId, error);
     } finally {
       if (activeRunRef.current === batch) {
         activeRunRef.current = null;

@@ -174,7 +174,7 @@ export function DatabasePage({
         }
       }
       if (tab.kind === "query") databaseTabs.updateQueryTab(tab.id, { result: null, results: [], statements: [],
-        error: null, loading: false, executionRunId: null, pendingConfirmation: false, pendingSqlBatch: null, confirmationSql: null, executionNotice: null });
+        error: null, pendingConfirmation: false, pendingSqlBatch: null, confirmationSql: null, executionNotice: null });
     }
     setSelectedTable(null);
   }
@@ -252,7 +252,6 @@ export function DatabasePage({
     loadConnectionRoot,
     loadHistoryEntry,
     loadSqlIntoEditor,
-    markActiveSqlSaved,
     openSavedSql,
     previewSelectedTable,
     refreshActiveSchema,
@@ -445,7 +444,6 @@ export function DatabasePage({
           onShowHistory={showQueryHistory}
           onOpenSavedSql={openSavedSql}
           onSqlChange={updateActiveSql}
-          onSqlSaved={markActiveSqlSaved}
           onStop={stopQuery}
           onTableFilter={applyTableFilter}
           onTablePageChange={handleTablePageChange}

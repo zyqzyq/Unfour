@@ -97,7 +97,6 @@ function renderWorkspace(
     onShowHistory: vi.fn(),
     onOpenSavedSql: vi.fn(),
     onSqlChange: vi.fn(),
-    onSqlSaved: vi.fn(),
     onStop: vi.fn(),
     onTableFilter: vi.fn(),
     onTablePageChange: vi.fn(),
@@ -254,6 +253,19 @@ describe("DatabaseWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close Query 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
     await waitFor(() => expect(onCloseTab).toHaveBeenCalledWith("query-1"));
+  });
+
+  it("keeps the owner of a pending save open when closing tabs", () => {
+    const onCloseTab = vi.fn();
+    const input = { workspaceId: "ws", name: "Snippet", sql: "SELECT 1" };
+    renderWorkspace({ onCloseTab, tabs: [
+      { ...tabs[0], saveDraft: { initialName: "", input, pending: true } },
+      tabs[1],
+    ] });
+    fireEvent.click(screen.getByRole("button", { name: "Close Query 1" }));
+    expect(onCloseTab).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeVisible();
   });
 
   it("still blocks closing a running query tab", () => {

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { DatabaseConnection } from "@unfour/command-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetDatabaseTabStore, useDatabaseTabStore } from "../model/database-tab-state";
 import { SqlEditorTab } from "./SqlEditorTab";
 
 const editorState = {
@@ -101,6 +102,7 @@ vi.mock("../hooks/useSavedSql", () => ({
 
 afterEach(cleanup);
 beforeEach(() => {
+  resetDatabaseTabStore();
   editorState.commands = [];
   editorState.cursorOffset = 12;
   editorState.notifySelection = () => undefined;
@@ -142,12 +144,11 @@ function renderEditor(props: Partial<Parameters<typeof SqlEditorTab>[0]> = {}) {
   const onOpenSavedSql = vi.fn();
   const onRun = vi.fn();
   const onSqlChange = vi.fn();
-  const onSqlSaved = vi.fn();
   const onStop = vi.fn();
   const view = render(
     <SqlEditorTab
       active
-      queryTabId="query-1"
+      queryTabId="database-query-1"
       catalogOptions={[]}
       connections={[connection]}
       executePending={false}
@@ -159,7 +160,6 @@ function renderEditor(props: Partial<Parameters<typeof SqlEditorTab>[0]> = {}) {
       onSelectConnection={vi.fn()}
       onShowHistory={vi.fn()}
       onSqlChange={onSqlChange}
-      onSqlSaved={onSqlSaved}
       onStop={onStop}
       pendingConfirmation={false}
       queryCatalog={null}
@@ -171,7 +171,7 @@ function renderEditor(props: Partial<Parameters<typeof SqlEditorTab>[0]> = {}) {
       {...props}
     />,
   );
-  return { ...view, onOpenSavedSql, onRun, onSqlChange, onSqlSaved, onStop };
+  return { ...view, onOpenSavedSql, onRun, onSqlChange, onStop };
 }
 
 const savedSnippet = {
@@ -399,7 +399,7 @@ describe("SQL editor saved SQL", () => {
   });
 
   it("updates the current tab baseline after a successful save", async () => {
-    const { onSqlSaved } = renderEditor({ sql: "SELECT 1;", queryCatalog: "analytics", querySchema: "audit" });
+    renderEditor({ sql: "SELECT 1;", queryCatalog: "analytics", querySchema: "audit" });
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save SQL" }));
@@ -407,19 +407,19 @@ describe("SQL editor saved SQL", () => {
 
     await waitFor(() => expect(savedSqlState.save).toHaveBeenCalled());
     expect(savedSqlState.save).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "conn-1", catalog: "analytics", schema: "audit" }));
-    expect(onSqlSaved).toHaveBeenCalledWith("SELECT 1;");
+    expect(useDatabaseTabStore.getState().byWorkspace["ws-1"].tabs[0]).toMatchObject({ sqlBaseline: "SELECT 1;", saveDraft: undefined });
   });
 
   it("does not mark the tab saved when saving SQL fails", async () => {
     savedSqlState.save = vi.fn().mockRejectedValue(new Error("disk full"));
-    const { onSqlSaved } = renderEditor({ sql: "SELECT 1;" });
+    renderEditor({ sql: "SELECT 1;" });
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save SQL" }));
     fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
 
     await waitFor(() => expect(savedSqlState.save).toHaveBeenCalled());
-    expect(onSqlSaved).not.toHaveBeenCalled();
+    expect(useDatabaseTabStore.getState().byWorkspace["ws-1"].tabs[0]).toMatchObject({ sqlBaseline: "", saveDraft: { error: "disk full" } });
   });
 });
 
