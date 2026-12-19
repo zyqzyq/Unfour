@@ -119,6 +119,7 @@ test("default Flow Canvas supports Inspector inputs, refs, insertion, deletion a
   await page.getByRole("button", { name: "New Flow", exact: true }).click();
   await expect(page.getByLabel("Flow Canvas", { exact: true })).toBeVisible();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await page.getByRole("group", { name: "Start", exact: true }).click();
   await inspector.getByRole("button", { name: "Add input", exact: true }).click();
   await inspector.getByLabel("Input name", { exact: true }).fill("endpoint");
   await inspector.getByRole("combobox", { name: "Type", exact: true }).selectOption("string");

@@ -22,8 +22,8 @@ impl FlowService {
                 deleted_at,
             }));
         }
-        let mut raw: serde_json::Value = serde_json::from_str(&json)?;
-        let definition: FlowDefinition = serde_json::from_value(raw.clone())?;
+        // Decode the original bytes before a Value map can collapse duplicate identity fields.
+        let definition: FlowDefinition = serde_json::from_str(&json)?;
         if definition.id != key.entity_id
             || definition.workspace_id != key.workspace_id
             || definition.revision != revision
@@ -33,6 +33,7 @@ impl FlowService {
         definitions::validate(&definition)?;
         // Upgrade only the supported legacy input shorthand. Preserve other
         // fields so a stricter downstream adapter can reject unknown content.
+        let mut raw: serde_json::Value = serde_json::from_str(&json)?;
         raw["inputs"] = serde_json::to_value(&definition.inputs)?;
         Ok(DomainSnapshot::FlowDefinition(FlowDefinitionSnapshot {
             id: key.entity_id.clone(),

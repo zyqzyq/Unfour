@@ -33,14 +33,24 @@ impl FlowService {
         self.require_workspace(workspace).await?;
         // Metadata-only records may omit the embedded identity. Never project
         // a name from a document that explicitly belongs to another row.
+        // SQLite picks the first duplicate member, unlike serde's typed
+        // decoder, so reject ambiguous metadata before projecting its name.
         let rows = sqlx::query(
             r#"SELECT id, workspace_id, revision, json_extract(definition_json, '$.name') AS name
                FROM flow_definitions
                WHERE workspace_id = ? AND deleted_at IS NULL
                  AND CASE WHEN json_valid(definition_json) THEN
-                     (json_type(definition_json, '$.id') IS NULL OR json_extract(definition_json, '$.id') = id)
-                     AND (json_type(definition_json, '$.workspaceId') IS NULL OR json_extract(definition_json, '$.workspaceId') = workspace_id)
-                     AND (json_type(definition_json, '$.revision') IS NULL OR json_extract(definition_json, '$.revision') = revision)
+                     json_type(definition_json, '$.name') = 'text'
+                     AND NOT EXISTS (
+                         SELECT 1 FROM json_each(definition_json) AS field
+                         WHERE field.key IN ('id', 'workspaceId', 'revision', 'name')
+                         GROUP BY field.key
+                         HAVING count(*) > 1 OR CASE field.key
+                             WHEN 'id' THEN field.type != 'text' OR field.value != flow_definitions.id
+                             WHEN 'workspaceId' THEN field.type != 'text' OR field.value != workspace_id
+                             WHEN 'revision' THEN field.type != 'integer' OR field.value != revision
+                         END
+                     )
                  END
                ORDER BY updated_at DESC"#,
         )

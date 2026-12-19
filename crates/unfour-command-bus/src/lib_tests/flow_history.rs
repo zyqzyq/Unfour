@@ -47,6 +47,55 @@ async fn flow_definition_reads_require_the_selected_owner_id_and_revision() {
             .unwrap()
             .is_empty());
     }
+    // A map decoder would keep the second, matching owner and conceal the conflict.
+    let json =
+        serde_json::to_string(&flow)
+            .unwrap()
+            .replacen('{', r#"{"workspaceId":"foreign","#, 1);
+    sqlx::query("UPDATE flow_definitions SET definition_json = ? WHERE id = ?")
+        .bind(json)
+        .bind(&flow.id)
+        .execute(bus.db.pool())
+        .await
+        .unwrap();
+    let key = unfour_core::domain::DomainEntityKey::new(
+        unfour_core::domain::DomainEntityType::FlowDefinition,
+        &workspace,
+        &flow.id,
+    );
+    assert!(FlowService::read_definition_snapshot_on(
+        &mut *bus.db.pool().acquire().await.unwrap(),
+        &key,
+    )
+    .await
+    .is_err());
+}
+
+#[tokio::test]
+async fn flow_summaries_skip_ambiguous_owners_and_malformed_names() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    for (id, json) in [
+        ("ok", r#"{"name":"example"}"#.to_owned()),
+        ("no-name", r#"{"name":null}"#.to_owned()),
+        ("bad-json", "{".to_owned()),
+        (
+            "string-revision",
+            r#"{"name":"mistyped","revision":"1"}"#.to_owned(),
+        ),
+        (
+            "ambiguous",
+            format!(
+                r#"{{"workspaceId":"{workspace}","workspaceId":"foreign","name":"private-name"}}"#
+            ),
+        ),
+    ] {
+        sqlx::query("INSERT INTO flow_definitions (id,workspace_id,revision,definition_json,updated_at) VALUES (?,?,1,?,'now')")
+            .bind(id).bind(&workspace).bind(json).execute(bus.db.pool()).await.unwrap();
+    }
+    let summaries = bus.list_flow_summaries(workspace).await.unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].id, "ok");
 }
 
 #[tokio::test]

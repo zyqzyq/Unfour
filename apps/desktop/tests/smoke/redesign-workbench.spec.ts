@@ -49,6 +49,8 @@ async function createFlow(page: Page) {
   await page.getByRole("textbox", { name: "Flow name", exact: true }).fill("Service health check");
   await expect(page.getByLabel("Flow Canvas", { exact: true })).toBeVisible();
   const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+  await page.getByRole("button", { name: "Fit view", exact: true }).click();
+  await page.getByRole("group", { name: "Start", exact: true }).click();
   await inspector.getByRole("button", { name: "Add input", exact: true }).click();
   await inspector.getByRole("textbox", { name: "Input name", exact: true }).fill("ready");
   await inspector.getByRole("combobox", { name: "Type", exact: true }).selectOption("boolean");

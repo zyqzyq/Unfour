@@ -67,6 +67,9 @@ test("inspects direct connections from a branch and its join without changing th
   const branch = page.getByTestId("rf__node-verify");
   await branch.click();
   await fit.click();
+  // Fit is queued. Read the baseline after both ends are inside the canvas.
+  await expect(page.getByTestId("rf__node-$start")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("rf__node-$end")).toBeInViewport({ ratio: 1 });
   const before = await transform(viewport);
   await toggle.press("Enter");
   await expect(toggle).toBeFocused();

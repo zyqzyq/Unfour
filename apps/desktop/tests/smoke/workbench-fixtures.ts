@@ -162,6 +162,7 @@ export async function openFlowScene(page: Page) {
   await page.getByRole("button", { name: "New Flow", exact: true }).click();
   await page.getByRole("textbox", { name: "Flow name", exact: true }).fill("Release readiness");
   const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+  await page.getByRole("group", { name: "Start", exact: true }).click();
   await inspector.getByRole("button", { name: "Add input", exact: true }).click();
   await inspector.getByRole("textbox", { name: "Input name", exact: true }).fill("ready");
   await inspector.getByRole("combobox", { name: "Type", exact: true }).selectOption("boolean");
