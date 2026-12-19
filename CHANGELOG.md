@@ -6,7 +6,11 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
-### v0.18.0 · Standard candidate
+## [0.18.0] - 2026-12-18
+
+[Release Notes](docs/release/v0.18.0-release-notes.md) ·
+[GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.18.0) ·
+[Final release verification](docs/testing/releases/v0.18.0.md)
 
 - **API Client.** Hover over a variable or press Alt+↓ to see its value,
   source and overrides before scripts run. The local preview reveals Secret
@@ -33,9 +37,6 @@ This file is the user-facing change history for Unfour, following
   the service limit.
 - **Linux.** Fixed a permission error that could prevent the x64 AppImage
   from opening for users outside the launcher's owning group.
-
-[Candidate release notes](docs/release/v0.18.0-release-notes.md) ·
-[Preparation and RC checks](docs/testing/releases/v0.18.0.md)
 
 ## [0.17.0] - 2026-12-04
 
@@ -1135,7 +1136,8 @@ First public release.
 - Linux artifacts remain experimental/unverified until real-device smoke checks
   are complete.
 
-[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/zyqzyq/Unfour/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/zyqzyq/Unfour/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zyqzyq/Unfour/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/zyqzyq/Unfour/compare/v0.15.1...v0.16.0
 [0.15.1]: https://github.com/zyqzyq/Unfour/compare/v0.15.0...v0.15.1

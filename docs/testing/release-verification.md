@@ -1,34 +1,30 @@
 # Release verification
 
-## v0.18.0 Standard candidate
-
-**In preparation on 2026-12-16.** [CI #412](https://github.com/zyqzyq/Unfour/actions/runs/49703404440)
-passed all seven jobs on `3ecbbbb0`, the source before the version bump.
-The preparation commit needs its own CI result after push. Signed RC testing,
-the release decision and publication are pending.
-[Local checks and outstanding acceptance](releases/v0.18.0.md) ·
-[Candidate release notes](../release/v0.18.0-release-notes.md)
-
 ## Latest published Standard release
 
-**v0.17.0 Standard stable was published on 2026-12-04 at 13:52:32 UTC.** Tag `v0.17.0` resolves to `74262b2db4cf77d2e9aee400736382904aa5b6b6`. The recorded CI (7/7), RC (6/6) and formal Release (7/7) succeeded on that commit for Windows x64, macOS arm64/x64 and Linux x64. On December 5, the checksum list agreed with all ten payload/signature digests, and the two public Stable manifests matched their GitHub assets. [Full v0.17.0 record](releases/v0.17.0.md) · [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0)
+**[v0.18.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.18.0) was published on 2026-12-18.**
+CI (7/7), Standard Release Candidate (8/8) and Standard Release (7/7)
+passed on the [tagged commit](https://github.com/zyqzyq/Unfour/commit/9cae7055d11cefaafbac27fddfcd67207b05b58b).
+On December 19, all 13 files served by the Stable channel matched their
+GitHub asset digests. All four updater signatures verified with the public
+key in the tagged Tauri configuration.
 
-## Independent acceptance for v0.17.0
+[Full v0.18.0 record](releases/v0.18.0.md) ·
+[Release notes](../release/v0.18.0-release-notes.md)
 
-| Area | Recorded status and evidence still needed |
-| --- | --- |
-| Windows Standard | **NOT VERIFIED** on the signed final package for NSIS registration, install/upgrade/uninstall, sidecar replacement, in-app update and rejection of an invalid signature. Earlier Windows checks used executables extracted from a local build before the final SSH changes. |
-| macOS and Linux | **NOT VERIFIED** for native launch on macOS arm64/x64 and experimental Linux x64, and for platform trust/servicing where no matching evidence was recorded. Four successful builds establish artifact availability. |
-| SSH and low-memory Windows | **NOT VERIFIED** for customer bastion login/handoff, terminal curl, task progress, non-PTY behavior, ZMODEM, terminal recovery and actual 4 GB Windows interaction over RDP. The existing fixtures and measurements cover different environments. |
-| Real services | **NOT VERIFIED** where signed-package evidence is absent for DSH host restart and discovery, remote database drivers, live accounts/services and multi-device Cloud Sync. |
-| Microsoft Store | **NOT VERIFIED** for MSIX submission and publication of this version. Partner Center and Store-serviced installation have a separate release process. |
+## Independent acceptance for v0.18.0
 
-The [preparation handoff](../archive/releases/v0.17.0-release-preparation-2026-12-04.md#rc-handoff) identifies the requested environments. Use the [manual cases](manual-test-cases.md) to run a scenario and the [release checklist](../release/release-checklist.md) to operate a release.
+The Linux candidate passed offline launch checks on Ubuntu 22.04 and 24.04.
+The release workflow rebuilt the AppImage. Native installation, updates,
+live services and Microsoft Store publication have separate evidence
+requirements. See the [outstanding checks](releases/v0.18.0.md#independent-acceptance),
+[manual cases](manual-test-cases.md) and [release checklist](../release/release-checklist.md).
 
 ## Earlier versions
 
 | Version | Verification evidence |
 | --- | --- |
+| v0.17.0 | [Final publication and independent acceptance](releases/v0.17.0.md) |
 | v0.16.0 | [Final publication and workflow record](releases/v0.16.0.md) |
 | v0.15.1 | [Published patch scope](../../CHANGELOG.md#0151---2026-11-30) · [GitHub Release](https://github.com/zyqzyq/Unfour/releases/tag/v0.15.1). The original verification log contains no separate final matrix. |
 | v0.15.0 | [Final record and operator-confirmed rollout](releases/v0.15.0.md) |

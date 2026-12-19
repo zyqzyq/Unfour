@@ -7,8 +7,26 @@ Versioned sections record what each release shipped. Historical entries do not
 describe the latest release, and they do not change any `NOT VERIFIED` result.
 
 The latest Standard stable release is
-[v0.17.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.17.0), published
-on **2026-12-04**.
+[v0.18.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.18.0), published
+on **2026-12-18**.
+
+## v0.18.0 (Published)
+
+- Preview API variable values and their sources before sending a request.
+  Save requests offline and keep variable references intact when sharing.
+- Protect credentials in shared requests, history and MCP results, including
+  custom API keys and repeated parameters.
+- Inspect the SQL behind a table view and copy draft SQL for review when the
+  connection target changes. Check Redis write access on the current device.
+- Follow Flow timings and results, search the active SSH pane and check
+  transfer outcomes before retrying.
+- Review Cloud Sync conflicts against the latest change and keep grouped
+  deletions together across retries.
+- The experimental Linux x64 AppImage fixes a permission error that could
+  block startup for users outside the launcher's owning group.
+
+[Release notes](release/v0.18.0-release-notes.md) ·
+[Release verification](testing/releases/v0.18.0.md)
 
 ## v0.17.0 (Published)
 
