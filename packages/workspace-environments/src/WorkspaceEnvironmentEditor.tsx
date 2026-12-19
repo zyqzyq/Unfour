@@ -194,6 +194,7 @@ export function WorkspaceEnvironmentEditor({
         setDraft({ ...saved, name: current.name, variables: current.variables });
       }
     };
+    let created: WorkspaceEnvironment | undefined;
     setSaveError(null);
     try {
       if (draft.kind === "workspace") {
@@ -203,7 +204,7 @@ export function WorkspaceEnvironmentEditor({
       }
       const name = draft.name.trim();
       if (draft.kind === "new") {
-        const created = await onCreate(name);
+        created = await onCreate(name);
         const saved = variables.length
           ? await onUpdate({ id: created.id, name, variables, expected: created })
           : created;
@@ -217,6 +218,13 @@ export function WorkspaceEnvironmentEditor({
       acceptSaved(draftFromEnvironment(saved));
     } catch (error) {
       if (!stillSelected()) return;
+      // Creation committed before the variable write failed. Preserve even
+      // the edits made during the write and retry against that same record.
+      const current = latest.current.draft;
+      if (created && current.kind === "new") {
+        setDraft({ ...draftFromEnvironment(created), name: current.name, variables: current.variables });
+        onEnvironmentCreated(created.id, true);
+      }
       if (typeof error === "object" && error !== null && "code" in error && (error.code === "ROW_CONFLICT" || error.code === "NOT_FOUND")) {
         setSaveConflict(true);
       } else {

@@ -61,14 +61,15 @@ for (const action of ["create", "delete"] as const) {
         await dialog.getByRole("combobox").selectOption("test");
         await dialog.getByRole("textbox").press("Enter");
       } else await submit.click();
-      const leave = page.getByRole("dialog", { name: "Leave workspace?", exact: true });
+      const leave = page.getByRole("dialog", { name: "Unsaved work", exact: true });
+      const discard = leave.getByRole("button", { name: action === "create" ? "Discard and continue" : "Delete workspace", exact: true });
       await expect(leave.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(leave).toHaveCount(0);
       expect(await calls(page)).toEqual([]);
       await expect(flow).toHaveValue("Preserved Flow draft");
       await submit.click();
-      await leave.getByRole("button", { name: "Discard and leave", exact: true }).click();
+      await discard.click();
       await expect.poll(async () => (await calls(page)).length).toBe(1);
       await expect(submit).toBeDisabled();
 
@@ -126,7 +127,7 @@ for (const action of ["create", "delete"] as const) {
           return;
         }
         await submit.click();
-        await leave.getByRole("button", { name: "Discard and leave", exact: true }).click();
+        await discard.click();
         await expect.poll(async () => (await calls(page)).length).toBe(2);
       }
       await finish(page);

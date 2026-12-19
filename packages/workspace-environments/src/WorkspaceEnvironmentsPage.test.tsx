@@ -191,6 +191,27 @@ describe("WorkspaceEnvironmentsPage", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
+  it("retries a failed variable write against the already created environment", async () => {
+    const created = environment({ id: "new", name: "QA" });
+    createMock.mockResolvedValueOnce(created);
+    listEnvironmentsMock.mockResolvedValueOnce([]).mockResolvedValue([created]);
+    updateMock.mockRejectedValueOnce(new Error("Write failed"));
+    renderPage(null);
+    fireEvent.click(await screen.findByRole("button", { name: "New variable environment" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "QA" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add variable" }));
+    fireEvent.change(screen.getByPlaceholderText("Key"), { target: { value: "HOST" } });
+    const save = screen.getByRole("button", { name: "Save" });
+    fireEvent.click(save);
+    await screen.findByText("Write failed");
+    expect(screen.getByDisplayValue("HOST")).toBeVisible();
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock).toHaveBeenLastCalledWith("ws-1", "new", "QA", [expect.objectContaining({ key: "HOST" })], created);
+    expect(createMock).toHaveBeenCalledOnce();
+  });
+
   it("keeps a failed write reviewable after releasing the save lock", async () => {
     updateMock.mockRejectedValueOnce(new Error("Write failed"));
     const onDirtyChange = vi.fn();

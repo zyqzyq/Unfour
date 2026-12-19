@@ -81,6 +81,37 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.resetAllMocks());
 
 describe("useWorkspaceEnvironments", () => {
+  it.each(["save", "activation"])("keeps one active environment and fresh content when %s replies last", async (last) => {
+    const first = environment({ isActive: true });
+    const second = environment({ id: "env-2", name: "Test" });
+    const edited = { ...first, name: "Edited", revision: 2 };
+    const final = [{ ...edited, isActive: false }, { ...second, isActive: true }];
+    listMock.mockResolvedValueOnce([first, second]).mockResolvedValue(final);
+    let save!: (row: WorkspaceEnvironment) => void;
+    let activate!: (rows: WorkspaceEnvironment[]) => void;
+    updateMock.mockImplementationOnce(() => new Promise((resolve) => { save = resolve; }));
+    activateMock.mockImplementationOnce(() => new Promise((resolve) => { activate = resolve; }));
+    const { result } = renderHook(() => useWorkspaceEnvironments("ws-1"), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.environments).toHaveLength(2));
+    const saving = result.current.updateMut.mutateAsync({ id: first.id, name: "Edited", variables: [] });
+    const switching = result.current.activateMut.mutateAsync(second.id);
+    await waitFor(() => {
+      expect(activateMock).toHaveBeenCalledOnce();
+      expect(updateMock).toHaveBeenCalledOnce();
+    });
+    if (last === "save") {
+      activate(final);
+      await switching;
+      save(edited);
+    } else {
+      save(final[0]);
+      await saving;
+      activate([{ ...first, isActive: false }, final[1]]);
+    }
+    await Promise.all([saving, switching]);
+    await waitFor(() => expect(result.current.environments).toEqual(final));
+  });
+
   it("loads environments and derives the active one", async () => {
     listMock.mockResolvedValue([
       environment({ id: "env-1" }),
