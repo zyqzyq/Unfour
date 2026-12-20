@@ -173,7 +173,7 @@ impl CommandBus {
         // The script can copy a credential into the request and then overwrite
         // or remove its source. The final resolver only knows the new values.
         let pre_script = input.pre_request_script.clone().unwrap_or_default();
-        let mut derived_secrets = if pre_script.trim().is_empty() {
+        let pre_credentials = if pre_script.trim().is_empty() {
             Vec::new()
         } else {
             pre_input.redactions.clone()
@@ -215,12 +215,14 @@ impl CommandBus {
                 "Multipart body mutation from pre-request scripts is not supported yet.".into(),
             ));
         }
+        let mut derived_secrets = Vec::new();
         if pre.environment_changed {
             let committed = self
                 .commit_script_environment(
                     &input.workspace_id,
                     snapshot.environment.as_ref(),
                     &pre.environment,
+                    &pre_credentials,
                 )
                 .await?;
             if let Some(env) = &mut snapshot.environment {
@@ -261,6 +263,16 @@ impl CommandBus {
             request.clone(),
             &snapshot.resolver_with_overrides(true, &request.temporary_variables),
         )?;
+        secrets.extend(pre_credentials);
+        // Post scripts can read resolved workspace secrets from the request.
+        // Keep their classification separate from ordinary script edits that
+        // only need hiding in diagnostics, not promotion to Secret variables.
+        let post_script = input.post_response_script.clone().unwrap_or_default();
+        let mut post_credentials = if post_script.trim().is_empty() {
+            Vec::new()
+        } else {
+            secrets.clone()
+        };
         secrets.extend(derived_secrets);
         secrets.extend(unfour_http_engine::script_mutation_secret_values(
             &input,
@@ -322,12 +334,11 @@ impl CommandBus {
             )?;
             // Carry pre-request mutation provenance across the phase boundary,
             // including innocently named environment values and resolved Auth.
+            if !post_script.trim().is_empty() {
+                post_credentials.extend(post_input.redactions.iter().cloned());
+            }
             post_input.redactions.extend(secrets);
-            run_script(
-                input.post_response_script.clone().unwrap_or_default(),
-                post_input,
-            )
-            .await
+            run_script(post_script, post_input).await
         };
         let post_outcome = if cancellation.is_cancelled() {
             drop(post_phase);
@@ -355,6 +366,7 @@ impl CommandBus {
                             &input.workspace_id,
                             snapshot.environment.as_ref(),
                             &post.environment,
+                            &post_credentials,
                         )
                         .await
                         .is_err()
@@ -414,6 +426,7 @@ impl CommandBus {
         workspace_id: &str,
         active_environment: Option<&WorkspaceEnvironment>,
         output: &[ScriptVariable],
+        credentials: &[String],
     ) -> AppResult<Vec<WorkspaceEnvironmentVariable>> {
         let environment = active_environment.ok_or_else(|| {
             AppError::Validation("no active workspace environment is selected".to_string())
@@ -428,13 +441,20 @@ impl CommandBus {
             .enumerate()
             .map(|(index, variable)| {
                 let current = existing.get(variable.key.as_str()).copied();
+                // A copied credential must not become public on export or sync
+                // merely because its new variable has an innocuous key.
+                let copied = current.is_none_or(|old| old.value != variable.value)
+                    && credentials
+                        .iter()
+                        .any(|value| !value.is_empty() && variable.value.contains(value.as_str()));
                 WorkspaceVariableInput {
                     id: current.map(|item| item.id.clone()),
                     key: variable.key.clone(),
                     value: variable.value.clone(),
-                    is_secret: current
-                        .map(|item| item.is_secret)
-                        .unwrap_or_else(|| is_sensitive_key(&variable.key)),
+                    is_secret: copied
+                        || current
+                            .map(|item| item.is_secret)
+                            .unwrap_or_else(|| is_sensitive_key(&variable.key)),
                     is_enabled: variable.enabled,
                     description: current.and_then(|item| item.description.clone()),
                     sort_order: i64::try_from(index).unwrap_or(i64::MAX),

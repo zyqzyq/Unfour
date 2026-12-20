@@ -104,14 +104,27 @@ async fn secret_projection_scripted_method_validation_keeps_errors_safe() {
 
 #[tokio::test]
 async fn secret_projection_scripted_method_is_hidden_in_history_and_activity() {
-    check_secret_method("pm.request.method = pm.environment.get('ordinary');", false).await;
+    check_secret_method(
+        "pm.request.method = pm.environment.get('ordinary');",
+        Source::Environment,
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn secret_projection_keeps_redacting_a_secret_replaced_before_send() {
     check_secret_method(
         "pm.request.method = pm.environment.get('ordinary'); pm.environment.set('ordinary', 'replacement');",
-        false,
+        Source::Environment,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn secret_projection_keeps_redacting_a_method_trimmed_by_the_client() {
+    check_secret_method(
+        "pm.request.method = pm.environment.get('ordinary'); pm.environment.unset('ordinary');",
+        Source::PaddedEnvironment,
     )
     .await;
 }
@@ -120,12 +133,18 @@ async fn secret_projection_keeps_redacting_a_secret_replaced_before_send() {
 async fn secret_projection_keeps_redacting_a_temporary_value_removed_before_send() {
     check_secret_method(
         "pm.request.method = pm.variables.get('ordinary'); pm.variables.unset('ordinary');",
-        true,
+        Source::Temporary,
     )
     .await;
 }
 
-async fn check_secret_method(script: &str, temporary: bool) {
+enum Source {
+    Environment,
+    PaddedEnvironment,
+    Temporary,
+}
+
+async fn check_secret_method(script: &str, source: Source) {
     let diagnostics = CapturedDiagnostics::default();
     let _subscriber = diagnostics.install();
     let bus = test_bus().await;
@@ -137,17 +156,22 @@ async fn check_secret_method(script: &str, temporary: bool) {
         .unwrap();
     let (url, receiver) = spawn_api_test_server();
     let mut input = api_script_test_input(workspace.clone(), url);
-    if temporary {
+    if matches!(source, Source::Temporary) {
         input.temporary_variables.push(KeyValue {
             key: "ordinary".into(),
             value: sentinel.clone(),
             enabled: true,
         });
     } else {
+        let value = if matches!(source, Source::PaddedEnvironment) {
+            format!(" {sentinel} ")
+        } else {
+            sentinel.clone()
+        };
         bus.workspace_environment_variable_create(
             workspace.clone(),
             environment.id.clone(),
-            variable("ordinary", &sentinel, true, true),
+            variable("ordinary", &value, true, true),
         )
         .await
         .unwrap();
@@ -187,6 +211,81 @@ async fn check_secret_method(script: &str, temporary: bool) {
     assert!(
         !logs.contains(&sentinel),
         "secret method leaked through diagnostics"
+    );
+}
+
+#[tokio::test]
+async fn secret_projection_preserves_classification_when_scripts_copy_credentials() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let environment = bus
+        .workspace_environment_create(workspace.clone(), "Script".into())
+        .await
+        .unwrap();
+    let marker = "local-script-copy-canary";
+    let header = "workspace-script-copy-canary";
+    bus.workspace_variable_create(workspace.clone(), variable("shared", header, true, true))
+        .await
+        .unwrap();
+    for item in [
+        variable("source", marker, true, true),
+        variable("before", "old", false, true),
+    ] {
+        bus.workspace_environment_variable_create(workspace.clone(), environment.id.clone(), item)
+            .await
+            .unwrap();
+    }
+    let (url, _receiver) = spawn_api_test_server();
+    let mut input = api_script_test_input(workspace.clone(), url);
+    input.headers.push(KeyValue {
+        key: "X-Note".into(),
+        value: "{{shared}}".into(),
+        enabled: true,
+    });
+    input.pre_request_script = Some(
+        r#"
+        pm.environment.set('before', pm.environment.get('source'));
+        pm.environment.unset('source');
+        pm.environment.set('visible', 'public-value');
+    "#
+        .into(),
+    );
+    input.post_response_script = Some(
+        r#"
+        pm.environment.set('after', pm.environment.get('before'));
+        pm.environment.set('fromHeader', pm.request.headers.get('X-Note'));
+        pm.environment.set('visibleAfter', pm.environment.get('visible'));
+    "#
+        .into(),
+    );
+    let result = bus
+        .send_api_request_with_scripts_in_environment(input, Some(environment.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(result.response.unwrap().status, 200);
+    let active = bus
+        .workspace_environments_list(workspace.clone())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.id == environment.id)
+        .unwrap();
+    for (name, value) in [
+        ("before", marker),
+        ("after", marker),
+        ("fromHeader", header),
+    ] {
+        let stored = active.variables.iter().find(|row| row.key == name).unwrap();
+        assert_eq!(stored.value, value);
+    }
+    let exported = bus
+        .workspace_environment_export(workspace, environment.id, "unfour".into())
+        .await
+        .unwrap();
+    assert_eq!(exported.content.matches("public-value").count(), 2);
+    assert!(
+        !exported.content.contains("script-copy-canary"),
+        "script copy leaked in environment export"
     );
 }
 

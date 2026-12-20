@@ -39,11 +39,14 @@ fn ambiguous_request_body(input: &ApiRequestInput) -> bool {
     input.body.as_deref().is_some_and(|body| {
         has_duplicate_json_members(body)
             // A form can be a JSON row collection or a raw query string.
-            // Never reinterpret unreadable JSON rows as ordinary query text.
+            // Truncated JSON rows must not fall back to raw pairs. Bracketed
+            // form keys like [items]=... are still ordinary query text.
             || (input.body_kind.eq_ignore_ascii_case("form-urlencoded")
                 && body.trim_start().starts_with(['[', '{'])
                 && history_rows(body).is_none()
-                && serde_json::from_str::<serde::de::IgnoredAny>(body).is_ok())
+                && (body.trim_start().trim_start_matches('[').trim_start()
+                    .strip_prefix('{').is_some_and(|rest| rest.trim_start().starts_with('"'))
+                    || serde_json::from_str::<serde::de::IgnoredAny>(body).is_ok()))
     })
 }
 

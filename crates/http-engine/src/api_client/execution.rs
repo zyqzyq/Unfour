@@ -346,7 +346,8 @@ pub(super) fn retain_canonical_secret_values(
     let raw_host = raw_url_host_range(raw_url);
     for secret in secrets.iter().filter(|secret| !secret.is_empty()) {
         if input.method.contains(secret) {
-            canonical.push(secret.to_uppercase());
+            // parse_method trims surrounding whitespace before uppercasing.
+            canonical.push(secret.trim().to_uppercase());
         }
         let lowercase = secret.to_ascii_lowercase();
         if url.host_str().is_some_and(|host| host.contains(&lowercase))
@@ -355,7 +356,7 @@ pub(super) fn retain_canonical_secret_values(
                 .iter()
                 .any(|header| header.enabled && header.key.contains(secret))
         {
-            canonical.push(lowercase);
+            canonical.push(lowercase.trim().to_owned());
         }
         // IDNA (and numeric IP normalization) can transform the complete host
         // label, so a secret substring has no standalone canonical equivalent.
