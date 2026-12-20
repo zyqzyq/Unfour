@@ -148,14 +148,16 @@ export const useTerminalStore = create<TerminalStore>((set) => ({
     }),
   appendTerminalEvents: (events, workspaceId) =>
     set((state) => {
+      // IPC batches carry their workspace, including when the pane is hidden.
+      // Local lifecycle notices are complete records without a stream owner.
       if (!workspaceId || state.workspaceId === workspaceId) {
-        return { terminalEvents: appendBoundedTerminalEvents(state.terminalEvents, events) };
+        return { terminalEvents: appendBoundedTerminalEvents(state.terminalEvents, events, Boolean(workspaceId)) };
       }
       // Keep background output with its original pane. Evicted workspaces
       // will hydrate from history when reopened, never from a partial tail.
       const archived = state.byWorkspace[workspaceId];
       if (!archived) return state;
-      const terminalEvents = appendBoundedTerminalEvents(archived.terminalEvents, events);
+      const terminalEvents = appendBoundedTerminalEvents(archived.terminalEvents, events, true);
       return { byWorkspace: { ...state.byWorkspace, [workspaceId]: { ...archived, terminalEvents } } };
     }),
   clearTerminalSessionEvents: (sessionId) =>
@@ -237,9 +239,10 @@ export const MAX_DISMISSED_SESSION_IDS = 100;
 function appendBoundedTerminalEvents(
   currentEvents: SshSessionEvent[],
   nextEvents: SshSessionEvent[],
+  streamed = false,
 ) {
   const terminalEvents = [...currentEvents, ...splitOversizedTerminalEvents(nextEvents)];
-  const usageBySession = new Map<string, { chars: number; events: number; head: number; full: boolean }>();
+  const usageBySession = new Map<string, { chars: number; events: number; head: number; full: boolean; unknownStart: boolean }>();
   const retained: BufferedEvent[] = [];
   let workspaceChars = 0;
   let workspaceEvents = 0;
@@ -249,7 +252,7 @@ function appendBoundedTerminalEvents(
   // when older entries are discarded from a long-lived stream.
   for (let index = terminalEvents.length - 1; index >= 0; index -= 1) {
     const event = terminalEvents[index];
-    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0, head: -1, full: false };
+    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0, head: -1, full: false, unknownStart: false };
     if (usage.full) continue;
     usageBySession.set(event.sessionId, usage);
     if (
@@ -261,13 +264,13 @@ function appendBoundedTerminalEvents(
       // Never fill a gap with smaller, older chunks. Preserve the raw PTY
       // tail but flag an incomplete line whose sensitive key may be gone.
       usage.full = true;
-      const first = retained[usage.head];
-      if (first?.kind === "output" && event.kind === "output" && !event.data.endsWith("\n")) {
-        retained[usage.head] = { ...first, startsMidLine: true };
-      }
+      usage.unknownStart = event.kind === "output" && !event.data.endsWith("\n");
       continue;
     }
     usage.head = retained.length;
+    // The first live chunk after clear or complete eviction can be the tail
+    // of a credential. A connection banner or hydrated history has context.
+    usage.unknownStart = streamed && index >= currentEvents.length;
     usage.chars += event.data.length;
     usage.events += 1;
     retained.push(event);
@@ -275,6 +278,11 @@ function appendBoundedTerminalEvents(
     workspaceEvents += 1;
   }
 
+  for (const { head, unknownStart } of usageBySession.values()) {
+    if (unknownStart && retained[head]?.kind === "output") {
+      retained[head] = { ...retained[head], startsMidLine: true };
+    }
+  }
   return retained.reverse();
 }
 

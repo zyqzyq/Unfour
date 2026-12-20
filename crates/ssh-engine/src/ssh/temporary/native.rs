@@ -250,8 +250,8 @@ impl SshService {
         }
         let zmodem = Arc::new(zmodem::Pty::default());
         let (channel, prelude) = tokio::time::timeout(Duration::from_secs(15), async {
-            super::super::native_transport::open_terminal_channel(handle, 120, 32, true, &zmodem)
-                .await
+            use super::super::native_transport::{open_terminal_channel, Prelude};
+            open_terminal_channel(handle, 120, 32, Some(Prelude::Temporary), &zmodem).await
         })
         .await
         .map_err(|_| failure("TEMPORARY_CHANNEL_TIMEOUT"))?

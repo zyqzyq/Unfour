@@ -91,11 +91,11 @@ export function hostKeyMismatchMessage(error: unknown, host: string, port: numbe
   const message = rawTerminalError(error);
   // Tauri rejects with a serialized AppError. Only offer to reset the pin
   // for the endpoint that the native verifier actually rejected.
-  if (error && typeof error === "object" && "code" in error) {
-    if (error.code !== "CONFIG_ERROR" || !message.includes(`SSH host key verification failed for ${host}:${port}:`)) return null;
-  } else if (!/host key verification failed|fingerprint does not match/i.test(message)) {
-    return null;
-  }
+  const native = typeof error === "object" && error !== null && "code" in error;
+  if (native && error.code !== "CONFIG_ERROR") return null;
+  if (native || /host key verification failed for /i.test(message)) {
+    if (!message.includes(`SSH host key verification failed for ${host}:${port}:`)) return null;
+  } else if (!/host key verification failed|fingerprint does not match/i.test(message)) return null;
   return redactTerminalLog(message);
 }
 

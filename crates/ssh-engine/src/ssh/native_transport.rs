@@ -130,7 +130,7 @@ impl SshService {
                     .await?;
                 let (channel, prelude) = tokio::time::timeout(
                     std::time::Duration::from_secs(15),
-                    open_terminal_channel(&handle, cols, rows, true, &zmodem),
+                    open_terminal_channel(&handle, cols, rows, Some(Prelude::Saved), &zmodem),
                 )
                 .await
                 .map_err(|_| AppError::Validation("SSH_TUNNEL_TIMEOUT".into()))??;
@@ -146,7 +146,7 @@ impl SshService {
                 .open_authenticated_connection(connection, override_secret)
                 .await?;
             let (channel, prelude) =
-                open_terminal_channel(&handle, cols, rows, false, &zmodem).await?;
+                open_terminal_channel(&handle, cols, rows, None, &zmodem).await?;
             (handle, channel, prelude)
         };
 
@@ -311,11 +311,32 @@ impl SshService {
 }
 
 #[cfg(feature = "ssh-native")]
+#[derive(Clone, Copy)]
+pub(super) enum Prelude {
+    Saved,
+    Temporary,
+}
+
+#[cfg(feature = "ssh-native")]
+impl Prelude {
+    fn append(self, buffer: &mut String, text: &str) {
+        // A saved connection routed over a temporary bastion still persists
+        // bytes received while the PTY and shell requests await confirmation.
+        match self {
+            Self::Saved => append_history_output(buffer, text),
+            Self::Temporary => {
+                append_pending_output(buffer, text);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "ssh-native")]
 pub(super) async fn open_terminal_channel(
     handle: &russh::client::Handle<SshClientHandler>,
     cols: u16,
     rows: u16,
-    confirm_requests: bool,
+    capture: Option<Prelude>,
     zmodem: &zmodem::Pty,
 ) -> AppResult<(russh::Channel<russh::client::Msg>, String)> {
     let mut channel = handle
@@ -327,15 +348,15 @@ pub(super) async fn open_terminal_channel(
         .await
         .map_err(|error| AppError::Config(format!("failed to request ssh pty: {}", error)))?;
     let mut prelude = String::new();
-    if confirm_requests {
-        confirm_terminal_request(&mut channel, &mut prelude, zmodem).await?;
+    if let Some(capture) = capture {
+        confirm_terminal_request(&mut channel, &mut prelude, capture, zmodem).await?;
     }
     channel
         .request_shell(true)
         .await
         .map_err(|error| AppError::Config(format!("failed to start ssh shell: {}", error)))?;
-    if confirm_requests {
-        confirm_terminal_request(&mut channel, &mut prelude, zmodem).await?;
+    if let Some(capture) = capture {
+        confirm_terminal_request(&mut channel, &mut prelude, capture, zmodem).await?;
     }
     Ok((channel, prelude))
 }
@@ -344,6 +365,7 @@ pub(super) async fn open_terminal_channel(
 async fn confirm_terminal_request(
     channel: &mut russh::Channel<russh::client::Msg>,
     prelude: &mut String,
+    capture: Prelude,
     zmodem: &zmodem::Pty,
 ) -> AppResult<()> {
     loop {
@@ -356,9 +378,26 @@ async fn confirm_terminal_request(
             Some(message) => {
                 if let Some(bytes) = native_supervisor::channel_bytes(&message) {
                     let visible = zmodem.route(bytes);
-                    append_pending_output(prelude, &String::from_utf8_lossy(&visible));
+                    capture.append(prelude, &String::from_utf8_lossy(&visible));
                 }
             }
         }
     }
+}
+
+#[cfg(all(feature = "ssh-native", test))]
+#[test]
+fn saved_prelude_cannot_expose_a_truncated_header_in_history() {
+    let tail = format!(
+        "{}private-tail\r\nready",
+        "x".repeat(MAX_PENDING_OUTPUT_BYTES)
+    );
+    let mut saved = String::new();
+    let mut temporary = String::new();
+    for chunk in ["authorization: bearer ", &tail] {
+        Prelude::Saved.append(&mut saved, chunk);
+        Prelude::Temporary.append(&mut temporary, chunk);
+    }
+    assert_eq!(saved, "\nready");
+    assert!(temporary.ends_with("private-tail\r\nready"));
 }

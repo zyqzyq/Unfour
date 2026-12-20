@@ -87,6 +87,25 @@ it("hides a truncated first log line while leaving the interactive terminal tail
   expect(screen.queryByText(/private-tail/)).not.toBeInTheDocument();
 });
 
+it.each(["clear", "evict"])("protects a fragmented live value after %s removes all prior chunks", async (reason) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const store = useTerminalStore.getState();
+  const event = (data: string, sessionId = "session") => ({
+    sessionId, kind: "output" as const, data, createdAt: "2026-10-14",
+  });
+  store.setTerminalEvents([event("Authorization: Bearer ")]);
+  if (reason === "clear") store.clearTerminalSessionEvents("session");
+  else store.appendTerminalEvents(Array.from({ length: 8_000 }, (_, i) => event("ok\n", String(i % 4))), "ws");
+  expect(useTerminalStore.getState().terminalEvents.some((row) => row.sessionId === "session")).toBe(false);
+  store.appendTerminalEvents([event("private-tail"), event("\nafter\n")], "ws");
+  expect(useTerminalStore.getState().terminalEvents.at(-2)?.data).toBe("private-tail");
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Copy terminal logs" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("<redacted>\nafter"));
+  expect(screen.queryByText(/private-tail/)).not.toBeInTheDocument();
+});
+
 it("reports an unavailable clipboard instead of silently succeeding", async () => {
   vi.stubGlobal("navigator", {});
   mount("zh-CN");

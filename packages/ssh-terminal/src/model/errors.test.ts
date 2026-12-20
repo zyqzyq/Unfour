@@ -7,6 +7,8 @@ const t = createTranslator("en");
 it("does not offer to reset the wrong native host key", () => {
   const error = { code: "CONFIG_ERROR", message: "SSH host key verification failed for other.example:22: server key fingerprint does not match" };
   expect(hostKeyMismatchMessage(error, "current.example", 22)).toBeNull();
+  expect(hostKeyMismatchMessage(new Error(error.message), "current.example", 22)).toBeNull();
+  expect(hostKeyMismatchMessage(new Error(error.message), "other.example", 22)).toBe(error.message);
   expect(hostKeyMismatchMessage(error, "other.example", 2222)).toBeNull();
   expect(hostKeyMismatchMessage({ ...error, code: "VALIDATION_ERROR" }, "other.example", 22)).toBeNull();
 });

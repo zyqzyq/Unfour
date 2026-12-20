@@ -55,6 +55,69 @@ async fn stale_tunnel_is_rejected_before_dial_and_cancel_closes_an_incomplete_ke
 }
 
 #[tokio::test]
+async fn a_saved_connection_surfaces_the_verified_host_key_mismatch_endpoint() {
+    let (service, workspace, _) = service_with_workspaces().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let host = "127.0.0.1";
+    let connection = service
+        .save_connection(SshConnectionInput {
+            host: host.into(),
+            port: Some(port),
+            ..password_input(&workspace)
+        })
+        .await
+        .unwrap();
+    let trust = HostKeyStore::new(service.db.pool().clone());
+    trust
+        .record_fingerprint(&workspace, host, port, "original")
+        .await
+        .unwrap();
+    let server = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let config = Arc::new(russh::server::Config {
+            keys: vec![fixture_key(7)],
+            ..Default::default()
+        });
+        let handler = Server {
+            client_key: fixture_key(8).public_key().clone(),
+        };
+        if let Ok(running) = russh::server::run_stream(config, socket, handler).await {
+            let _ = running.await;
+        }
+    });
+    let error = service
+        .connect(SshConnectInput {
+            workspace_id: workspace.clone(),
+            connection_id: connection.id,
+            cols: None,
+            rows: None,
+            secret: None,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "CONFIG_ERROR");
+    assert!(
+        error.to_string().contains(&format!(
+            "SSH host key verification failed for {host}:{port}:"
+        )),
+        "{error}"
+    );
+    assert_eq!(
+        trust
+            .get_fingerprint(&workspace, host, port)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("original")
+    );
+    timeout(Duration::from_secs(2), server)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn host_trust_revoked_during_handshake_stops_authentication() {
     let (service, workspace, _) = service_with_workspaces().await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
