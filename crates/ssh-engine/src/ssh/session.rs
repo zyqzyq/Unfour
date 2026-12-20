@@ -89,10 +89,6 @@ impl SshService {
         // The native transport, in-memory session, and supervisor already exist.
         // A terminal-history failure cannot be reported as a successful connect,
         // and it must not leave that session alive or eligible to reconnect.
-        let connected_line = format!(
-            "Connected to {}@{}. PTY {}x{} allocated.\r\n",
-            summary.username, summary.host, summary.cols, summary.rows
-        );
         if let Some(parent) = temporary_handle {
             if let Err(error) =
                 self.attach_temporary_child(&input.workspace_id, parent, &summary.session_id)
@@ -102,47 +98,26 @@ impl SshService {
                 return Err(error);
             }
         }
-        if let Err(error) = self
-            .terminal_history
-            .save_session_with_route(&summary, temporary_handle.is_some())
+        let summary = match self
+            .start_session_history(&summary, temporary_handle.is_some())
             .await
         {
-            self.discard_unpersisted_session(&input.workspace_id, &summary.session_id)
-                .await;
-            unfour_diag::log_operation_event(
-                "ssh_connect_failed",
-                "ssh",
-                "connect",
-                "error",
-                Some(started.elapsed().as_millis()),
-                Some(unfour_diag::app_error_kind(&error)),
-                fields,
-            );
-            return Err(error);
-        }
-        if let Err(error) = self
-            .terminal_history
-            .append_output(
-                &summary.workspace_id,
-                &summary.session_id,
-                &summary.connection_id,
-                &connected_line,
-            )
-            .await
-        {
-            self.discard_unpersisted_session(&input.workspace_id, &summary.session_id)
-                .await;
-            unfour_diag::log_operation_event(
-                "ssh_connect_failed",
-                "ssh",
-                "connect",
-                "error",
-                Some(started.elapsed().as_millis()),
-                Some(unfour_diag::app_error_kind(&error)),
-                fields,
-            );
-            return Err(error);
-        }
+            Ok(current) => current,
+            Err(error) => {
+                self.discard_unpersisted_session(&input.workspace_id, &summary.session_id)
+                    .await;
+                unfour_diag::log_operation_event(
+                    "ssh_connect_failed",
+                    "ssh",
+                    "connect",
+                    "error",
+                    Some(started.elapsed().as_millis()),
+                    Some(unfour_diag::app_error_kind(&error)),
+                    fields,
+                );
+                return Err(error);
+            }
+        };
         unfour_diag::log_operation_event(
             "ssh_connect_succeeded",
             "ssh",
@@ -153,6 +128,43 @@ impl SshService {
             fields,
         );
         Ok(summary)
+    }
+
+    pub(super) async fn start_session_history(
+        &self,
+        summary: &SshSessionSummary,
+        temporary: bool,
+    ) -> AppResult<SshSessionSummary> {
+        // The supervisor is already running. Keep the insert and first append
+        // ahead of any pending output or final flush for this session.
+        #[cfg(feature = "ssh-native")]
+        let _writer = self
+            .lock_history_writer(&summary.session_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("ssh session".into()))?;
+        self.terminal_history
+            .save_session_with_route(summary, temporary)
+            .await?;
+        let connected_line = format!(
+            "Connected to {}@{}. PTY {}x{} allocated.\r\n",
+            summary.username, summary.host, summary.cols, summary.rows
+        );
+        self.terminal_history
+            .append_output(
+                &summary.workspace_id,
+                &summary.session_id,
+                &summary.connection_id,
+                &connected_line,
+            )
+            .await?;
+        // While SQLite was busy the transport may have exited or started
+        // reconnecting. Do not revive it with the original connected snapshot.
+        self.sessions
+            .lock()
+            .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?
+            .get(&summary.session_id)
+            .map(|state| state.summary.clone())
+            .ok_or_else(|| AppError::NotFound("ssh session".into()))
     }
 
     /// Drop a session whose terminal history could not be saved.
@@ -294,7 +306,7 @@ impl SshService {
             let Some(state) = sessions.get_mut(session_id) else {
                 return false;
             };
-            append_pending_output(&mut state.pending_output, output);
+            append_history_output(&mut state.pending_output, output);
             let confirmed = state.command_line.observe_output(output);
             (
                 state.pending_output.len() >= PERSIST_FLUSH_BYTES && !state.history_flush_running,
@@ -365,20 +377,31 @@ impl SshService {
         }
     }
 
+    #[cfg(feature = "ssh-native")]
+    async fn lock_history_writer(
+        &self,
+        session_id: &str,
+    ) -> AppResult<Option<tokio::sync::OwnedMutexGuard<()>>> {
+        let writer = self
+            .sessions
+            .lock()
+            .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?
+            .get(session_id)
+            .map(|state| state.history_writer.clone());
+        let Some(writer) = writer else {
+            return Ok(None);
+        };
+        Ok(Some(writer.lock_owned().await))
+    }
+
     pub(super) async fn flush_session_history(&self, session_id: &str) -> AppResult<()> {
         // A detached writer can already own a batch when close or hydration
         // requests another flush. Serialize taking and appending the batches
         // so those callers observe every earlier write before returning.
         #[cfg(feature = "ssh-native")]
-        let _writer = {
-            let writer = self
-                .sessions
-                .lock()
-                .map_err(|_| AppError::Config("ssh session lock poisoned".to_string()))?
-                .get(session_id)
-                .map(|state| state.history_writer.clone());
-            let Some(writer) = writer else { return Ok(()) };
-            writer.lock_owned().await
+        let Some(_writer) = self.lock_history_writer(session_id).await?
+        else {
+            return Ok(());
         };
         let pending = {
             let mut sessions = self
@@ -411,7 +434,7 @@ impl SshService {
                     let mut restored = pending.2;
                     restored.push_str(&state.pending_output);
                     state.pending_output.clear();
-                    append_pending_output(&mut state.pending_output, &restored);
+                    append_history_output(&mut state.pending_output, &restored);
                 }
             }
             return Err(error);
@@ -484,7 +507,7 @@ impl SshService {
             #[cfg(not(feature = "ssh-native"))]
             {
                 record_session_event(state, event.clone());
-                append_pending_output(&mut state.pending_output, &event.data);
+                append_history_output(&mut state.pending_output, &event.data);
             }
             state.summary.updated_at = now.clone();
             (
@@ -636,7 +659,7 @@ impl SshService {
                         state.summary.status = "disconnected".to_string();
                         state.summary.reconnect_attempt = 0;
                         state.summary.updated_at = now;
-                        append_pending_output(&mut state.pending_output, "SSH session closed.\r\n");
+                        append_history_output(&mut state.pending_output, "SSH session closed.\r\n");
                     }
                     Some(state.summary.clone())
                 }
@@ -737,7 +760,7 @@ impl SshService {
             state.summary.status = "disconnected".to_string();
             state.summary.reconnect_attempt = 0;
             state.summary.updated_at = now.clone();
-            append_pending_output(&mut state.pending_output, "SSH reconnect cancelled.\r\n");
+            append_history_output(&mut state.pending_output, "SSH reconnect cancelled.\r\n");
             state.summary.clone()
         };
         #[cfg(feature = "ssh-native")]

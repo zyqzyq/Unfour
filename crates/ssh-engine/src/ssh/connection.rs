@@ -278,7 +278,7 @@ impl SshService {
                 state.summary.status = "disconnected".to_string();
                 state.summary.reconnect_attempt = 0;
                 state.summary.updated_at = now.clone();
-                append_pending_output(
+                append_history_output(
                     &mut state.pending_output,
                     "SSH session closed because the connection was deleted.\r\n",
                 );

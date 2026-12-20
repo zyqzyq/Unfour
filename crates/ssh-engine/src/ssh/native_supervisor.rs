@@ -327,7 +327,7 @@ impl SshService {
                     created_at: now,
                 },
             );
-            append_pending_output(&mut state.pending_output, message);
+            append_history_output(&mut state.pending_output, message);
             state.summary.workspace_id.clone()
         } else {
             return;

@@ -235,15 +235,24 @@ it("keeps the initial prompt if output is delivered before connect completes", a
   page.unmount();
 });
 
-it("leaves the source session open when a replacement disconnects before its command returns", async () => {
+it.each(["channel", "poll", "reply"])("leaves the source open when the %s reports a disconnected replacement", async (delivery) => {
   const pending = deferred<SshSessionSummary>();
   mocks.connect.mockReturnValueOnce(pending.promise);
-  mountPage();
+  const page = mountPage();
   act(() => workspaceProps().onReconnect("one-session"));
   await waitFor(() => expect(mocks.connect).toHaveBeenCalled());
-  const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
-  act(() => receive({ workspaceId: "one", sessionId: "late", status: "disconnected", data: "" }));
-  await act(async () => pending.resolve(session("one", { sessionId: "late" })));
+  if (delivery === "channel") {
+    const receive = mocks.channel.mock.lastCall![0] as (payload: SshTerminalDataPayload) => void;
+    act(() => receive({ workspaceId: "one", sessionId: "late", status: "disconnected", data: "" }));
+  } else {
+    const status = delivery === "poll" ? "disconnected" : "connected";
+    mocks.sessions.mockResolvedValue([session("one"), session("one", { sessionId: "late", status })]);
+    await act(async () => page.client.refetchQueries({ queryKey: ["ssh-sessions", "one"] }));
+    expect(page.client.getQueryData<SshSessionSummary[]>(["ssh-sessions", "one"])?.at(-1)?.status).toBe(status);
+  }
+  const closed = session("one", { sessionId: "late", status: "disconnected" });
+  mocks.sessions.mockResolvedValue([session("one"), closed]);
+  await act(async () => pending.resolve(delivery === "reply" ? closed : session("one", { sessionId: "late" })));
   await waitFor(() => expect(workspaceProps().actionError).toBeInstanceOf(Error));
   expect(mocks.close).not.toHaveBeenCalled();
   expect(workspaceProps().activeSessionId).toBe("one-session");

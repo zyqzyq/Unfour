@@ -11,7 +11,8 @@ import {
   ToolbarGroup,
   useI18n,
 } from "@unfour/ui";
-import { useTerminalStore, redactTerminalLog } from "../model/terminal-state";
+import { useTerminalStore } from "../model/terminal-state";
+import { redactTerminalLog } from "../model/errors";
 
 const EMPTY_EVENTS: never[] = [];
 
@@ -60,6 +61,7 @@ export function TerminalLogPanel({
         if (continued) fragments.push("\n");
         fragments.push(`[${event.createdAt}] ${event.kind} `);
       }
+      if (event.startsMidLine) fragments.push("<redacted>");
       fragments.push(event.data);
       continued = event.kind === "output" && !event.data.endsWith("\n");
       if (!continued && !event.data.endsWith("\n")) fragments.push("\n");

@@ -77,12 +77,16 @@ export async function trackSessionStart(client: QueryClient, workspaceId: string
   pendingConnections.add(start);
   try {
     const session = await launch();
-    const status = start.statuses.get(session.sessionId) ?? session.status;
-    if (session.workspaceId !== workspaceId || !isLiveSession(status)) {
+    // A connected snapshot on either path cannot override a reported exit
+    // or authorize source cleanup while the replacement is reconnecting.
+    const observed = start.statuses.get(session.sessionId);
+    const current = observed && observed !== "connected" && isLiveSession(session.status)
+      ? { ...session, status: observed }
+      : session;
+    if (current.workspaceId === workspaceId) recordSessionResult(client, current);
+    if (current.workspaceId !== workspaceId || !isLiveSession(current.status)) {
       throw new Error("ssh session is not connected");
     }
-    const current = status === session.status ? session : { ...session, status };
-    recordSessionResult(client, current);
     return current;
   } finally {
     pendingConnections.delete(start);
@@ -100,7 +104,11 @@ export function watchSessionActivity(client: QueryClient) {
     // session can be the sole cache row while the initial list is still loading.
     if (!partial) sessions.delete(owner);
     for (const row of rows) {
-      if (row.workspaceId === owner) trackActivity(sessions, owner, row.sessionId, isLiveSession(row.status));
+      if (row.workspaceId !== owner) continue;
+      // A poll can be the first (or only) report of a remote exit. Replayed
+      // cache rows, unlike fresh snapshots, cannot supersede in-flight events.
+      if (partial) trackActivity(sessions, owner, row.sessionId, isLiveSession(row.status));
+      else recordSessionStatus(client, owner, row.sessionId, row.status);
     }
   }
   for (const [key, rows] of client.getQueriesData<SshSessionSummary[]>({ queryKey: ["ssh-sessions"] })) {

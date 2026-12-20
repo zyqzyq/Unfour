@@ -146,7 +146,7 @@ describe("useTerminalSessionActions batch close", () => {
     expect(hook.result.current.closeConfirmSessionId).toBeNull();
     expect(closeMutation.mutate).not.toHaveBeenCalled();
     expect(connectMutation.mutate).toHaveBeenCalledWith({ connectionId: "c2", sourceSessionId: "s2" }, expect.any(Object));
-    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess());
+    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess(session({ sessionId: "new", connectionId: "c2" })));
     expect(closeMutation.mutate).toHaveBeenCalledWith("s2");
   });
 });
@@ -198,10 +198,20 @@ describe("useTerminalSessionActions failure ownership", () => {
     expect(connectMutation.mutate).toHaveBeenCalledExactlyOnceWith("c1", expect.any(Object));
     expect(dismissSession).not.toHaveBeenCalled();
     expect(removeSftpSession).not.toHaveBeenCalled();
-    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess());
+    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess(session({ sessionId: "new", connectionId: "c1" })));
     expect(closeMutation.mutate).not.toHaveBeenCalled();
     expect(dismissSession).toHaveBeenCalledExactlyOnceWith(failed.sessionId);
     expect(removeSftpSession).toHaveBeenCalledExactlyOnceWith(failed.sessionId);
+  });
+
+  it.each(["degraded", "reconnecting"] as const)("retains the source and SFTP if the replacement is already %s", (status) => {
+    const { closeMutation, connectMutation, dismissSession, hook, removeSftpSession } = setup();
+    act(() => hook.result.current.reconnectSession("s2"));
+    const replacement = session({ sessionId: "new", connectionId: "c2", status });
+    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess(replacement));
+    expect(closeMutation.mutate).not.toHaveBeenCalled();
+    expect(dismissSession).not.toHaveBeenCalled();
+    expect(removeSftpSession).not.toHaveBeenCalled();
   });
 
   it("retains the source session and SFTP through an unsuccessful reconnect until a retry succeeds", () => {
@@ -220,7 +230,7 @@ describe("useTerminalSessionActions failure ownership", () => {
     );
     expect(dismissSession).not.toHaveBeenCalled();
     expect(removeSftpSession).not.toHaveBeenCalled();
-    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess());
+    act(() => connectMutation.mutate.mock.lastCall![1].onSuccess(session({ sessionId: "new", connectionId: "c2" })));
 
     expect(closeMutation.mutate).toHaveBeenCalledExactlyOnceWith("s2");
     expect(dismissSession).toHaveBeenCalledExactlyOnceWith("s2");

@@ -56,6 +56,37 @@ it("redacts logical terminal lines even when credentials span several IPC chunks
   expect(screen.queryByText(/first-secret|second-secret/)).not.toBeInTheDocument();
 });
 
+it("does not expose field values after a prompt, color code or redacted history fragment", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const chunks = [
+    "ready\nprompt", "Authorization: Bearer first-secret\n\x1b[32mAuth",
+    "orization: second-secret\n<redacted>", "third-secret\ncredential_", "ref=fourth-secret\nafter",
+  ];
+  useTerminalStore.setState({ terminalEvents: chunks.map((data) => ({
+    sessionId: "session", kind: "output", data, createdAt: "2026-10-14",
+  })) });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Copy terminal logs" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("[2026-10-14] output ready\n<redacted>\n<redacted>\n<redacted>\n<redacted>\nafter"));
+  expect(screen.queryByText(/-secret/)).not.toBeInTheDocument();
+});
+
+it("hides a truncated first log line while leaving the interactive terminal tail intact", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const chunks = ["Authorization: Bearer ", "private-tail\n", ...Array<string>(1_999).fill("safe\n")];
+  useTerminalStore.getState().setTerminalEvents(chunks.map((data) => ({
+    sessionId: "session", kind: "output", data, createdAt: "2026-10-14",
+  })));
+  expect(useTerminalStore.getState().terminalEvents[0].data).toBe("private-tail\n");
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Copy terminal logs" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  expect(writeText.mock.calls[0][0].startsWith("<redacted>\n[2026-10-14] output safe")).toBe(true);
+  expect(screen.queryByText(/private-tail/)).not.toBeInTheDocument();
+});
+
 it("reports an unavailable clipboard instead of silently succeeding", async () => {
   vi.stubGlobal("navigator", {});
   mount("zh-CN");

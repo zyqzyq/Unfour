@@ -120,7 +120,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   useTerminalStore.getState().resetTerminalEvents();
   useWorkspaceStore.setState({ selectedSshConnectionId: connection.id });
   mocks.listConnections.mockResolvedValue([connection]);
@@ -222,10 +222,16 @@ it("keeps the session disconnected and reports history failure without reconnect
   expect(screen.queryByText(/activity log could not be saved/i)).not.toBeInTheDocument();
 });
 
-it("keeps host-key reset and retry bound to the failed connection after selection changes", async () => {
+it.each([
+  ["browser", new Error("host key verification failed")],
+  ["Tauri", {
+    code: "CONFIG_ERROR",
+    message: "configuration error: ssh connection to example.com:22 failed: configuration error: SSH host key verification failed for example.com:22: server key fingerprint does not match the previously recorded fingerprint.",
+  }],
+])("keeps %s host-key reset and retry bound to the failed connection after selection changes", async (_, error) => {
   const other = { ...connection, id: "other", name: "Other", host: "other.example" };
   mocks.listConnections.mockResolvedValue([connection, other]);
-  let reject!: (error: Error) => void;
+  let reject!: (error: unknown) => void;
   mocks.connect.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValueOnce(session());
   mocks.reset.mockResolvedValue({ deleted: true });
   renderPage();
@@ -233,7 +239,7 @@ it("keeps host-key reset and retry bound to the failed connection after selectio
   fireEvent.click(screen.getByRole("button", { name: "Open session" }));
   await waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
   act(() => useWorkspaceStore.getState().setSelectedSshConnection(other.id));
-  await act(async () => reject(new Error("host key verification failed")));
+  await act(async () => reject(error));
   fireEvent.click(await screen.findByRole("button", { name: "Reset & Reconnect" }));
   await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
   expect(mocks.reset).toHaveBeenCalledExactlyOnceWith({ workspaceId: "ws", host: connection.host, port: 22 });

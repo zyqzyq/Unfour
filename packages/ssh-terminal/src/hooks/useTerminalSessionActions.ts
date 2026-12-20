@@ -13,7 +13,7 @@ export type TerminalBatchCloseRequest = {
 };
 
 type ConnectMutation = {
-  mutate: (request: string | { connectionId: string; sourceSessionId: string }, callbacks?: { onSuccess: () => void }) => void;
+  mutate: (request: string | { connectionId: string; sourceSessionId: string }, callbacks?: { onSuccess: (session: SshSessionSummary) => void }) => void;
   reset: () => void;
 };
 
@@ -96,7 +96,12 @@ export function useTerminalSessionActions({
     connectMutation.reset();
     connectMutation.mutate(frontendFailedSessions[sessionId] ? session.connectionId : {
       connectionId: session.connectionId, sourceSessionId: sessionId,
-    }, { onSuccess: () => closeSessionNow(sessionId) });
+    }, {
+      onSuccess: (replacement) => {
+        // An auto-reconnecting transport is still live but cannot take input.
+        if (replacement.status === "connected") closeSessionNow(sessionId);
+      },
+    });
   }
 
   function requestBatchClose(kind: TerminalBatchCloseKind, sessionId?: string) {

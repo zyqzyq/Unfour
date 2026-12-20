@@ -187,6 +187,43 @@ async fn live_session() -> (SshService, String, String, String, String) {
 }
 
 #[tokio::test]
+async fn initial_history_precedes_supervisor_output_and_reports_an_early_exit() {
+    let (service, owner, _, _, session_id) = live_session().await;
+    let summary = service.sessions.lock().unwrap()[&session_id]
+        .summary
+        .clone();
+    // Stop the connect command inside its first database operation, then
+    // deliver a terminal exit and start the supervisor's final flush.
+    let lease = service.db.pool().acquire().await.unwrap();
+    let mut start = std::pin::pin!(service.start_session_history(&summary, false));
+    let mut flush = std::pin::pin!(service.flush_session_history(&session_id));
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(start.as_mut(), cx).is_pending());
+        service.set_session_health(&session_id, "disconnected", 0, " exited\r\n");
+        assert!(std::future::Future::poll(flush.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    assert_eq!(
+        service.sessions.lock().unwrap()[&session_id].pending_output,
+        "owner output exited\r\n"
+    );
+    drop(lease);
+    let (reply, persisted) = tokio::join!(start, flush);
+    assert_eq!(reply.unwrap().status, "disconnected");
+    persisted.unwrap();
+    let events = service
+        .terminal_history
+        .hydrate(&owner, &session_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        events[0].data,
+        "Connected to fixture@fixture. PTY 80x24 allocated.\r\nowner output exited\r\n"
+    );
+}
+
+#[tokio::test]
 async fn a_blocked_history_read_rechecks_the_live_sessions_after_teardown() {
     let (service, owner, _, _, session_id) = live_session().await;
     // Hold the only connection. The list must wait for disk while the
@@ -220,6 +257,23 @@ async fn deleting_a_connection_notifies_background_session_observers() {
     assert_eq!(event["sessionId"], session_id);
     assert_eq!(event["status"], "disconnected");
     assert_eq!(event["data"], "");
+}
+
+#[tokio::test]
+async fn an_overflowing_history_buffer_never_persists_a_detached_secret_tail() {
+    let (service, owner, _, _, session_id) = live_session().await;
+    service.buffer_session_output(&session_id, "\nAuthorization: Bearer ");
+    service.buffer_session_output(&session_id, &"x".repeat(MAX_PENDING_OUTPUT_BYTES));
+    service.buffer_session_output(&session_id, "private-tail\r\nafter\r\n");
+    let history = service
+        .session_history(SshCloseInput {
+            workspace_id: owner,
+            session_id,
+        })
+        .await
+        .unwrap();
+    assert!(!history[0].data.contains("private-tail"));
+    assert!(history[0].data.ends_with("after\r\n"));
 }
 
 #[tokio::test]

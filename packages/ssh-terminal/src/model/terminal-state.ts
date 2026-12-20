@@ -2,6 +2,8 @@ import { create } from "zustand";
 import type { SshLogExportInput, SshSessionEvent, SshSessionSummary } from "@unfour/command-client";
 import type { TerminalSplitMode } from "./types";
 
+type BufferedEvent = SshSessionEvent & { startsMidLine?: boolean };
+
 // Search text and the pane displaying it belong to the current workspace.
 type TerminalSlice = {
   activeSessionId: string | null;
@@ -11,24 +13,15 @@ type TerminalSlice = {
   searchPaneId: string | null;
   searchQuery: string;
   splitMode: TerminalSplitMode;
-  terminalEvents: SshSessionEvent[];
+  terminalEvents: BufferedEvent[];
   terminalInput: string;
 };
 
-type TerminalStore = {
+type TerminalStore = TerminalSlice & {
   // Bounded per-workspace archive. `activateWorkspace` swaps the flat fields
   // below to the slice for the newly active workspace and retains only the most
   // recently used workspace buffers.
   byWorkspace: Record<string, TerminalSlice>;
-  activeSessionId: string | null;
-  dismissedSessionIds: string[];
-  exportedLog: string | null;
-  frontendFailedSessions: Record<string, SshSessionSummary>;
-  searchPaneId: string | null;
-  searchQuery: string;
-  splitMode: TerminalSplitMode;
-  terminalEvents: SshSessionEvent[];
-  terminalInput: string;
   workspaceId: string | null;
   workspaceOrder: string[];
   activateWorkspace: (workspaceId: string) => void;
@@ -246,8 +239,8 @@ function appendBoundedTerminalEvents(
   nextEvents: SshSessionEvent[],
 ) {
   const terminalEvents = [...currentEvents, ...splitOversizedTerminalEvents(nextEvents)];
-  const usageBySession = new Map<string, { chars: number; events: number }>();
-  const retained: SshSessionEvent[] = [];
+  const usageBySession = new Map<string, { chars: number; events: number; head: number; full: boolean }>();
+  const retained: BufferedEvent[] = [];
   let workspaceChars = 0;
   let workspaceEvents = 0;
 
@@ -256,22 +249,30 @@ function appendBoundedTerminalEvents(
   // when older entries are discarded from a long-lived stream.
   for (let index = terminalEvents.length - 1; index >= 0; index -= 1) {
     const event = terminalEvents[index];
-    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0 };
+    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0, head: -1, full: false };
+    if (usage.full) continue;
+    usageBySession.set(event.sessionId, usage);
     if (
       workspaceEvents >= MAX_TERMINAL_EVENTS_PER_WORKSPACE ||
       workspaceChars + event.data.length > MAX_TERMINAL_CHARS_PER_WORKSPACE ||
       usage.events >= MAX_TERMINAL_EVENTS_PER_SESSION ||
       usage.chars + event.data.length > MAX_TERMINAL_CHARS_PER_SESSION
     ) {
+      // Never fill a gap with smaller, older chunks. Preserve the raw PTY
+      // tail but flag an incomplete line whose sensitive key may be gone.
+      usage.full = true;
+      const first = retained[usage.head];
+      if (first?.kind === "output" && event.kind === "output" && !event.data.endsWith("\n")) {
+        retained[usage.head] = { ...first, startsMidLine: true };
+      }
       continue;
     }
+    usage.head = retained.length;
+    usage.chars += event.data.length;
+    usage.events += 1;
     retained.push(event);
     workspaceChars += event.data.length;
     workspaceEvents += 1;
-    usageBySession.set(event.sessionId, {
-      chars: usage.chars + event.data.length,
-      events: usage.events + 1,
-    });
   }
 
   return retained.reverse();
@@ -291,20 +292,4 @@ function splitOversizedTerminalEvents(events: SshSessionEvent[]) {
     }
     return chunks;
   });
-}
-export function redactTerminalLog(value: string) {
-  return value
-    .split(/\r?\n/)
-    .map((line) => {
-      if (
-        /(^|\b)(authorization|cookie|proxy-authorization|x-api-key|x-auth-token|password|passphrase|private[-_ ]?key)(\b|:|=)/i.test(
-          line,
-        )
-      ) {
-        return "<redacted>";
-      }
-
-      return line;
-    })
-    .join("\n");
 }

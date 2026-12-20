@@ -43,19 +43,38 @@ pub(super) fn record_session_event(state: &mut SshSessionState, event: SshSessio
     }
 }
 
-pub(super) fn append_pending_output(pending: &mut String, output: &str) {
-    if output.is_empty() {
+// Temporary terminals consume the raw tail. Persisted history must additionally
+// discard an incomplete leading line: its sensitive key may have been evicted.
+pub(super) fn append_history_output(pending: &mut String, output: &str) {
+    if !append_pending_output(pending, output) {
         return;
+    }
+    if let Some(end) = pending.find('\n') {
+        pending.drain(..end);
+    } else {
+        // The continuation can arrive in a later flush. Keep it covered until
+        // the next newline, including when a previous flush ended mid-line.
+        pending.clear();
+        pending.push_str("\n<redacted>");
+    }
+}
+
+/// Returns whether the retained tail starts inside a line.
+pub(super) fn append_pending_output(pending: &mut String, output: &str) -> bool {
+    if output.is_empty() {
+        return false;
     }
     pending.push_str(output);
     if pending.len() <= MAX_PENDING_OUTPUT_BYTES {
-        return;
+        return false;
     }
     let mut start = pending.len() - MAX_PENDING_OUTPUT_BYTES;
     while !pending.is_char_boundary(start) {
         start += 1;
     }
+    let partial = !pending[..start].ends_with('\n');
     pending.drain(..start);
+    partial
 }
 
 #[cfg(any(feature = "ssh-native", test))]

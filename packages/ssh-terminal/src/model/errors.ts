@@ -69,7 +69,7 @@ export function formatTerminalError(error: unknown, t: TFunction) {
     return t("ssh.errors.ptySize");
   }
 
-  return redactTerminalError(rawMessage);
+  return redactTerminalLog(rawMessage).trim();
 }
 
 export function formatTaskHistoryLog(log: string, t: TFunction) {
@@ -87,19 +87,28 @@ function rawTerminalError(error: unknown) {
   return String(error);
 }
 
-function redactTerminalError(value: string) {
+export function hostKeyMismatchMessage(error: unknown, host: string, port: number) {
+  const message = rawTerminalError(error);
+  // Tauri rejects with a serialized AppError. Only offer to reset the pin
+  // for the endpoint that the native verifier actually rejected.
+  if (error && typeof error === "object" && "code" in error) {
+    if (error.code !== "CONFIG_ERROR" || !message.includes(`SSH host key verification failed for ${host}:${port}:`)) return null;
+  } else if (!/host key verification failed|fingerprint does not match/i.test(message)) {
+    return null;
+  }
+  return redactTerminalLog(message);
+}
+
+export function redactTerminalLog(value: string) {
+  // A prompt or color escape can immediately precede a header. A redacted
+  // history tail may also be followed by an unredacted live continuation.
   return value
     .split(/\r?\n/)
     .map((line) => {
-      if (
-        /(^|\b)(authorization|cookie|proxy-authorization|x-api-key|x-auth-token|password|passphrase|private[-_ ]?key)(\b|:|=)/i.test(
-          line,
-        )
-      ) {
+      if (/(authorization|cookie|x-api-key|x-auth-token|password|passphrase|private[-_ ]?key|credential[-_ ]?ref)\b|<redacted>/i.test(line)) {
         return "<redacted>";
       }
       return line;
     })
-    .join("\n")
-    .trim();
+    .join("\n");
 }

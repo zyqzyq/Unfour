@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@unfour/ui";
-import { formatTaskHistoryLog, formatTerminalError, formatZmodemError } from "./errors";
-import { redactTerminalLog } from "./terminal-state";
+import { formatTaskHistoryLog, formatTerminalError, formatZmodemError, hostKeyMismatchMessage, redactTerminalLog } from "./errors";
 
 const t = createTranslator("en");
+
+it("does not offer to reset the wrong native host key", () => {
+  const error = { code: "CONFIG_ERROR", message: "SSH host key verification failed for other.example:22: server key fingerprint does not match" };
+  expect(hostKeyMismatchMessage(error, "current.example", 22)).toBeNull();
+  expect(hostKeyMismatchMessage(error, "other.example", 2222)).toBeNull();
+  expect(hostKeyMismatchMessage({ ...error, code: "VALIDATION_ERROR" }, "other.example", 22)).toBeNull();
+});
 
 it.each(["en", "zh-CN"] as const)("localizes terminal upload errors and keeps native file paths private in %s", (locale) => {
   const translate = createTranslator(locale);

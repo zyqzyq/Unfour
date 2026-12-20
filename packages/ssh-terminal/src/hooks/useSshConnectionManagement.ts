@@ -17,7 +17,7 @@ import {
   sshConnectionToInput,
   sshConnectionContent,
 } from "../model/ssh-connection-state";
-import { formatTerminalError } from "../model/errors";
+import { formatTerminalError, hostKeyMismatchMessage } from "../model/errors";
 import { sshConnectionsQueryKey } from "./sshWorkspaceQueries";
 
 /** Owns connection drafts and trust dialogs; session execution stays with orchestration. */
@@ -268,11 +268,8 @@ export function useSshConnectionManagement({
     const error = connectMutation.error;
     const target = connectMutation.context;
     if (!error || !target) return;
-    const message = error instanceof Error ? error.message : String(error);
-    if (
-      message.includes("host key verification failed") ||
-      message.includes("fingerprint does not match")
-    ) {
+    const message = hostKeyMismatchMessage(error, target.host, target.port);
+    if (message) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- surfacing mutation error as trust dialog is an external-system sync
       setTrustDialogState({
         open: true,
