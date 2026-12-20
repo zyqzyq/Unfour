@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getSystemHealth,
@@ -37,13 +37,19 @@ export function useDesktopWorkspace() {
   });
   useWorkspaceInit(workspaceQuery.data?.activeWorkspaceId, workspaceLayoutQuery.data, sidebarDatabaseConnectionsQuery.data);
   useLayoutPersistence(activeWorkspace?.id ?? null);
-  const selectEnvironment = (environmentId: string | null) => {
-    // A menu callback can outlive its workspace. The mutation observer follows
-    // the current workspace, even for the shared "no environment" choice.
-    if (workspaceId && useWorkspaceStore.getState().activeWorkspaceId === workspaceId) {
-      activateMut.mutate(environmentId);
+  // The store can already be back in A while the mutation observer still
+  // targets B. Accept only the menu bound to the current observer options.
+  const { mutate: activate } = activateMut;
+  const currentMenu = useRef<typeof activate | null>(null);
+  const selectEnvironment = useCallback(function select(environmentId: string | null) {
+    if (currentMenu.current === select && workspaceId && useWorkspaceStore.getState().activeWorkspaceId === workspaceId) {
+      activate(environmentId);
     }
-  };
+  }, [activate, workspaceId]);
+  useEffect(() => {
+    currentMenu.current = selectEnvironment;
+    return () => { currentMenu.current = null; };
+  }, [selectEnvironment]);
   const refreshWorkspaceEnvironments = useCallback(() => {
     if (!activeWorkspace?.id) return;
     void queryClient.refetchQueries({ queryKey: ["workspace-environments", activeWorkspace.id] });

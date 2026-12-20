@@ -87,10 +87,9 @@ function workspaceVariable(overrides: Partial<WorkspaceVariable> = {}): Workspac
   return workspaceVariable;
 }
 
-function createWrapper() {
-  const client = new QueryClient({
-    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
-  });
+function createWrapper(client = new QueryClient({
+  defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+})) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <I18nProvider initialLocale="en">
@@ -134,6 +133,58 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+});
+
+describe("edits during variable and environment saves", () => {
+  it("retains a newly persisted variable ID across a rename while saving", async () => {
+    let finish!: () => void;
+    const first = workspaceVariable({ key: "HOST", value: "" });
+    replaceMock.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve([first]); }))
+      .mockResolvedValueOnce([{ ...first, key: "URL", revision: 2 }]);
+    renderPage(null);
+    await screen.findByRole("button", { name: "Local" });
+    fireEvent.click(screen.getByRole("button", { name: "Add variable" }));
+    const name = screen.getByPlaceholderText("Key");
+    fireEvent.change(name, { target: { value: "HOST" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledOnce());
+    fireEvent.change(name, { target: { value: "URL" } });
+    await act(async () => finish());
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(screen.getByDisplayValue("URL")).toBe(name);
+    fireEvent.click(save);
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledTimes(2));
+    expect(replaceMock.mock.calls[1][1][0]).toEqual({
+      id: first.id, key: "URL", value: "", isSecret: false, isEnabled: true, description: null, sortOrder: 0,
+    });
+  });
+
+  it("keeps edits back to the original name when a refresh sees a pending save first", async () => {
+    const client = new QueryClient();
+    const committed = environment({ name: "Submitted", revision: 2 });
+    listEnvironmentsMock.mockResolvedValueOnce([environment()]).mockResolvedValue([committed]);
+    let finish!: () => void;
+    updateMock.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(committed); }))
+      .mockResolvedValueOnce({ ...committed, revision: 3, name: "Local" });
+    render(<WorkspaceEnvironmentsPage initialEnvironmentId="env-1" workspaceId="ws-1" onClose={vi.fn()} />, {
+      wrapper: createWrapper(client),
+    });
+    const name = await screen.findByDisplayValue("Local");
+    fireEvent.change(name, { target: { value: "Submitted" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledOnce());
+    fireEvent.change(name, { target: { value: "Local" } });
+    await act(async () => client.refetchQueries({ queryKey: ["workspace-environments", "ws-1"] }));
+    await screen.findByRole("button", { name: "Submitted" });
+    await act(async () => finish());
+    await screen.findByRole("button", { name: "Save" });
+    expect(screen.getByLabelText("Name")).toHaveValue("Local");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMock).toHaveBeenLastCalledWith("ws-1", "env-1", "Local", [], committed));
+    await screen.findByRole("button", { name: "Local" });
+    expect(screen.getByLabelText("Name")).toHaveValue("Local");
+  });
 });
 
 describe("WorkspaceEnvironmentsPage", () => {

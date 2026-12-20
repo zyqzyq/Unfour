@@ -46,6 +46,16 @@ it("ignores a stale title bar choice after switching workspaces", async () => {
   await act(async () => { selectInA(null); });
   expect(commands.setActiveWorkspaceEnvironment).not.toHaveBeenCalled();
   expect(result.current.activeEnvironment?.id).toBe("b1");
+  await act(async () => {
+    // The store can lead React on the return trip. The mutation observer
+    // still targets B at the instant the stale callback runs.
+    client.setQueryData<commands.WorkspaceState>(["workspaces"], (state) =>
+      state && { ...state, activeWorkspaceId: "a" });
+    useWorkspaceStore.getState().setActiveWorkspace("a");
+    selectInA(null);
+  });
+  await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("a1"));
+  expect(commands.setActiveWorkspaceEnvironment).not.toHaveBeenCalled();
   client.clear();
 });
 
