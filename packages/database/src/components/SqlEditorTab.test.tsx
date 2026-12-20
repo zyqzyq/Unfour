@@ -10,7 +10,7 @@ const editorState = {
   cursorOffset: 0,
   notifySelection: () => undefined as void,
   selection: "",
-  completions: () => [] as Array<{ label: string; insertText: string }>,
+  completions: (_foreign = false) => [] as Array<{ label: string; insertText: string }>,
 };
 
 vi.mock("@monaco-editor/react", async () => {
@@ -28,14 +28,24 @@ vi.mock("@monaco-editor/react", async () => {
       const onMountRef = useRef(onMount);
       onMountRef.current = onMount;
       useEffect(() => {
+        const model = {
+          getOffsetAt: () => editorState.cursorOffset,
+          getValueInRange: () => editorState.selection,
+          getWordUntilPosition: () => ({ startColumn: 1, endColumn: 1 }),
+        };
+        const disposal: (() => void)[] = [];
         const editor = {
-          addCommand(keybinding: number, handler: () => void) {
-            editorState.commands.push({ handler, keybinding });
+          addAction({ keybindings, run }: { keybindings: number[]; run: () => void }) {
+            const command = { handler: run, keybinding: keybindings[0] };
+            editorState.commands.push(command);
+            return { dispose: () => { editorState.commands = editorState.commands.filter((item) => item !== command); } };
           },
-          getModel: () => ({
-            getOffsetAt: () => editorState.cursorOffset,
-            getValueInRange: () => editorState.selection,
-          }),
+          onDidDispose: (listener: () => void) => disposal.push(listener),
+          createDecorationsCollection: () => ({ clear: vi.fn(), set: vi.fn() }),
+          hasTextFocus: () => false,
+          onDidFocusEditorText: vi.fn(),
+          onDidBlurEditorText: vi.fn(),
+          getModel: () => model,
           getPosition: () => ({ column: 1, lineNumber: 1 }),
           getSelection: () => ({ endColumn: 1, endLineNumber: 1, startLineNumber: 1, startColumn: 1 }),
           layout: vi.fn(),
@@ -54,14 +64,15 @@ vi.mock("@monaco-editor/react", async () => {
             registerCompletionItemProvider: (_language: string, provider: {
               provideCompletionItems: (model: object, position: object) => { suggestions: ReturnType<typeof editorState.completions> };
             }) => {
-              editorState.completions = () => provider.provideCompletionItems(
-                { getWordUntilPosition: () => ({ startColumn: 1, endColumn: 1 }) }, { lineNumber: 1, column: 1 },
+              editorState.completions = (foreign = false) => provider.provideCompletionItems(
+                foreign ? { ...model } : model, { lineNumber: 1, column: 1 },
               ).suggestions;
-              return { dispose: vi.fn() };
+              return { dispose: () => { editorState.completions = () => []; } };
             },
           },
         };
         onMountRef.current?.(editor, monaco);
+        return () => disposal.forEach((listener) => listener());
       }, []);
       return (
         <textarea
@@ -430,7 +441,7 @@ it("displays a restored context even before catalog/schema discovery completes",
   expect(screen.getByRole("combobox", { name: "Query schema" })).toHaveValue("audit");
 });
 it("preserves quoted names in query context and completion text", () => {
-  renderEditor({ queryCatalog: " app", querySchema: " audit ", catalogOptions: ["app"], schemaOptions: ["audit"],
+  const { unmount } = renderEditor({ queryCatalog: " app", querySchema: " audit ", catalogOptions: ["app"], schemaOptions: ["audit"],
     schema: { connectionId: "conn-1", tables: [{ name: " tasks ", kind: "table",
       columns: [{ name: 'a"b', dataType: "TEXT", nullable: false, primaryKey: false }] }] },
   });
@@ -438,6 +449,11 @@ it("preserves quoted names in query context and completion text", () => {
   expect(screen.getByRole("combobox", { name: "Query schema" })).toHaveValue(" audit ");
   expect(screen.getByRole("option", { name: '" audit "' })).toBeInTheDocument();
   expect(editorState.completions().map((item) => item.insertText)).toEqual(['" tasks "', '"a""b"']);
+  expect(editorState.completions(true)).toEqual([]);
+  expect(editorState.commands).toHaveLength(2);
+  unmount();
+  expect(editorState.commands).toEqual([]);
+  expect(editorState.completions()).toEqual([]);
 });
 it("shows default search path instead of displaying an unselected first schema", () => {
   renderEditor({ queryCatalog: "app", querySchema: null, catalogOptions: ["app"], schemaOptions: ["public", "audit"] });

@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
-import type { BeforeMount } from "@monaco-editor/react";
+import type { BeforeMount, OnMount } from "@monaco-editor/react";
+import { documentWordOptions, highlightCursorWord } from "./cursor-word";
 
 type EditorDocument = {
   owner: string;
@@ -12,7 +13,9 @@ export const EditorHistory = createContext<{ models: Models; owner?: string } | 
 
 /** Keep Monaco's native undo/redo stack, without sharing its global view-state
  * cache or putting user text, resource names or workspace IDs in model URIs. */
-export function useEditorDocument(field: string, value: string, configure: BeforeMount, documentId?: string) {
+export function useEditorDocument(field: string, value: string, configure: BeforeMount, {
+  documentId, mount,
+}: { documentId?: string; mount?: OnMount } = {}) {
   const scope = useContext(EditorHistory);
   const owner = documentId ?? scope?.owner;
   const models = scope?.models;
@@ -29,8 +32,9 @@ export function useEditorDocument(field: string, value: string, configure: Befor
     if (model && model.getValue() !== value) model.dispose();
     models.set(key, { owner, path, dispose: () => monaco.editor.getModel(uri)?.dispose() });
   };
-  // Monaco 0.55 rejects pending word highlights on fast teardown. Keep
-  // selection highlighting, but avoid the cursor-driven cross-model worker.
-  const options = { occurrencesHighlight: "off", wordBasedSuggestions: "currentDocument" } as const;
-  return { path, beforeMount, keepCurrentModel: Boolean(path), saveViewState: false, options };
+  const onMount: OnMount = (editor, monaco) => {
+    highlightCursorWord(editor, monaco);
+    mount?.(editor, monaco);
+  };
+  return { path, beforeMount, onMount, keepCurrentModel: Boolean(path), saveViewState: false, options: documentWordOptions };
 }

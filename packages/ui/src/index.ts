@@ -117,6 +117,7 @@ export { VariableTable, type VariableTableItem } from "./variable-table";
 export { SecretInput, SavedSecretInput } from "./secret-input";
 
 export { EditorHistoryScope } from "./editor-history";
+export { documentWordOptions, highlightCursorWord } from "./cursor-word";
 export { useEditorDocument } from "./use-editor-document";
-export { configureEditorThemes } from "./editor-theme";
+export { configureEditorThemes, setEditorWorkerUrl } from "./editor-theme";
 export { useLiveOptions } from "./use-live-options";

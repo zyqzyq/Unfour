@@ -6,6 +6,7 @@ import {
   I18nProvider,
   ThemeProvider,
   initializeTheme,
+  setEditorWorkerUrl,
   type I18nResources,
 } from "@unfour/ui";
 import App from "./App";
@@ -18,7 +19,9 @@ import "@unfour/ui/styles.css";
 import "@unfour/app-shell/styles.css";
 import "./styles.css";
 
-loader.config({ paths: { vs: new URL(`${import.meta.env.BASE_URL}monaco/vs`, document.baseURI).href } });
+const monacoRoot = new URL(`${import.meta.env.BASE_URL}monaco/vs/`, document.baseURI);
+loader.config({ paths: { vs: monacoRoot.href.slice(0, -1) } });
+setEditorWorkerUrl(new URL("worker.js", monacoRoot));
 
 const queryClient = new QueryClient({
   defaultOptions: {

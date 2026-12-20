@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Wand2 } from "lucide-react";
 import type { KeyValue } from "@unfour/command-client";
-import { Button, Select, cn, configureEditorThemes, useI18n, useTheme } from "@unfour/ui";
+import { Button, Select, cn, configureEditorThemes, documentWordOptions, highlightCursorWord, useI18n, useTheme } from "@unfour/ui";
 import type { MultipartPart, RequestBodyMode, RequestRawBodyType } from "../model/types";
 import { PaneScroll } from "./api-tab-layout";
 import { KeyValueEditor } from "./KeyValueEditor";
@@ -97,13 +97,14 @@ export function RequestBodyEditor({
         {bodyMode === "raw" && (
           <Editor
             beforeMount={configureEditorThemes}
+            onMount={highlightCursorWord}
             defaultLanguage={rawBodyType === "json" ? "json" : "plaintext"}
             onChange={(value) => {
               setFormatError(null);
               onBodyChange(value ?? "");
             }}
             options={{
-              wordBasedSuggestions: "currentDocument",
+              ...documentWordOptions,
               fontSize: 13,
               padding: { top: 12, bottom: 12 },
               lineNumbersMinChars: 3,

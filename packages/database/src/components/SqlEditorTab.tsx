@@ -1,6 +1,6 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { AlignLeft, Eraser, History, Info, MoreHorizontal, Play, Save, Star, StopCircle, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DatabaseConnection, DatabaseSchema, SavedSql, SavedSqlInput } from "@unfour/command-client";
 import {
   Button,
@@ -104,10 +104,7 @@ export function SqlEditorTab({
 }) {
   const { t } = useI18n();
   const { theme } = useTheme();
-  const onRunRef = useRef(onRun);
-  const model = useEditorDocument("sql", sql, configureSqlEditorThemes, queryDocumentId(workspaceId, queryTabId));
   const editorRef = useRef<MonacoEditor | null>(null);
-  const completionDisposable = useRef<{ dispose: () => void } | null>(null);
   const selectedConnection = connections.find((connection) => connection.id === selectedConnectionId);
   const driver = selectedConnection?.driver ?? "sqlite";
   const completionContext = useRef({ schema, driver });
@@ -122,23 +119,6 @@ export function SqlEditorTab({
   const [savedDialogOpen, setSavedDialogOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<SavedSql | null>(null);
   const [hasSelection, setHasSelection] = useState(false);
-  const selectionDisposable = useRef<{ dispose: () => void } | null>(null);
-
-  useEffect(() => {
-    onRunRef.current = onRun;
-  }, [onRun]);
-
-  useEffect(() => {
-    completionContext.current = { schema, driver };
-  }, [schema, driver]);
-
-  useEffect(
-    () => () => {
-      completionDisposable.current?.dispose();
-      selectionDisposable.current?.dispose();
-    },
-    [],
-  );
 
   useEffect(() => {
     if (!active) return;
@@ -147,36 +127,36 @@ export function SqlEditorTab({
   }, [active]);
 
   const confirmPendingRun = () => {
-    onRunRef.current({ resume: true });
+    onRun({ resume: true });
   };
 
   // Run All always executes the full editor script. Pending confirmation is a
   // separate action: shortcuts and Run buttons must not resume the stored batch.
   const runAllFromEditor = () => {
-    if (executePending || pendingConfirmation || !sql.trim()) {
+    if (!active || !selectedConnectionId || executePending || pendingConfirmation || !sql.trim()) {
       return;
     }
-    onRunRef.current({ mode: "all" });
+    onRun({ mode: "all" });
   };
 
   // Run Selected executes only the highlighted text. No selection, current
   // statement, or full-script fallback. Do not treat this as confirmation.
   const runSelectedFromEditor = () => {
-    if (executePending || pendingConfirmation) {
+    if (!active || !selectedConnectionId || executePending || pendingConfirmation) {
       return;
     }
     const selected = editorSelectionSql(editorRef.current);
     if (!selected.trim()) {
       return;
     }
-    onRunRef.current({ sql: selected });
+    onRun({ sql: selected });
   };
 
   // Explain keeps current-statement / selection semantics and must not become Run All.
   const explainFromEditor = () => {
     const editor = editorRef.current;
     const selected = editorSelectionSql(editor);
-    onRunRef.current({
+    onRun({
       mode: "current",
       explain: true,
       sql: selected.trim() ? selected : undefined,
@@ -209,25 +189,32 @@ export function SqlEditorTab({
   };
 
   const editorActionsRef = useRef({ runAllFromEditor, runSelectedFromEditor });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    completionContext.current = { schema, driver };
     editorActionsRef.current = { runAllFromEditor, runSelectedFromEditor };
   });
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => editorActionsRef.current.runAllFromEditor());
-    editor.addCommand(
-      monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
-      () => editorActionsRef.current.runSelectedFromEditor(),
-    );
-    selectionDisposable.current?.dispose();
+    // addCommand registers globally and returns no disposable. Actions scope
+    // their shortcuts to this editor and can be released with the instance.
+    const runAll = editor.addAction({
+      id: "unfour.sql.runAll", label: t("database.actions.runAll"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+      run: () => editorActionsRef.current.runAllFromEditor(),
+    });
+    const runSelected = editor.addAction({
+      id: "unfour.sql.runSelected", label: t("database.actions.runSelected"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+      run: () => editorActionsRef.current.runSelectedFromEditor(),
+    });
     const syncSelection = () => setHasSelection(Boolean(editorSelectionSql(editor).trim()));
-    selectionDisposable.current = editor.onDidChangeCursorSelection(syncSelection);
+    const selection = editor.onDidChangeCursorSelection(syncSelection);
     syncSelection();
 
-    completionDisposable.current?.dispose();
     const provider = {
       provideCompletionItems(model: CompletionModel, position: CompletionPosition) {
+        if (model !== editor.getModel()) return { suggestions: [] };
         const word = model.getWordUntilPosition(position);
         const range = {
           startLineNumber: position.lineNumber,
@@ -270,8 +257,18 @@ export function SqlEditorTab({
         return { suggestions };
       },
     };
-    completionDisposable.current = monaco.languages.registerCompletionItemProvider("sql", provider);
+    const completion = monaco.languages.registerCompletionItemProvider("sql", provider);
+    editor.onDidDispose(() => {
+      runAll.dispose();
+      runSelected.dispose();
+      selection.dispose();
+      completion.dispose();
+      if (editorRef.current === editor) editorRef.current = null;
+    });
   };
+  const model = useEditorDocument("sql", sql, configureSqlEditorThemes, {
+    documentId: queryDocumentId(workspaceId, queryTabId), mount: handleMount,
+  });
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -288,7 +285,7 @@ export function SqlEditorTab({
                 <Play size={13} />
                 {t("database.actions.confirmRun")}
               </Button>
-              <Button disabled={executePending} onClick={() => onRunRef.current({ cancelConfirmation: true })} size="sm" type="button" variant="outline">
+              <Button disabled={executePending} onClick={() => onRun({ cancelConfirmation: true })} size="sm" type="button" variant="outline">
                 {t("common.confirm.cancel")}
               </Button>
             </>
@@ -428,7 +425,6 @@ export function SqlEditorTab({
             defaultLanguage="sql"
             height="100%"
             onChange={(value) => onSqlChange(value ?? "")}
-            onMount={handleMount}
             options={{
               fontSize: 13,
               lineHeight: 21,

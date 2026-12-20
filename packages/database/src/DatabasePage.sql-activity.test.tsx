@@ -23,8 +23,13 @@ vi.mock("@monaco-editor/react", () => ({
     const onMountRef = useRef(onMount);
     onMountRef.current = onMount;
     useEffect(() => {
+      const disposal: (() => void)[] = [];
       onMountRef.current?.({
-        addCommand: vi.fn(),
+        addAction: () => ({ dispose: vi.fn() }),
+        onDidDispose: (listener: () => void) => disposal.push(listener),
+        createDecorationsCollection: () => ({ clear: vi.fn(), set: vi.fn() }),
+        onDidFocusEditorText: vi.fn(),
+        onDidBlurEditorText: vi.fn(),
         getModel: () => ({ getOffsetAt: () => 0, getValueInRange: () => "" }),
         getPosition: () => ({ column: 1, lineNumber: 1 }),
         getSelection: () => ({ endColumn: 1, endLineNumber: 1, startColumn: 1, startLineNumber: 1 }),
@@ -39,6 +44,7 @@ vi.mock("@monaco-editor/react", () => ({
           registerCompletionItemProvider: () => ({ dispose: vi.fn() }),
         },
       });
+      return () => disposal.forEach((listener) => listener());
     }, []);
     return <textarea aria-label="sql editor" readOnly value={value} />;
   },

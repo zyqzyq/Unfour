@@ -1,14 +1,23 @@
 import { useState } from "react";
-import Editor, { type BeforeMount } from "@monaco-editor/react";
+import Editor, { type BeforeMount, type OnMount } from "@monaco-editor/react";
 import { configureEditorThemes, cn, useEditorDocument, useI18n, useTheme } from "@unfour/ui";
 
-// Monaco shares a JavaScript worker across models. Refresh the worker on
-// document changes and sync only the attached script, or even hover can
-// reveal global values declared in another request or workspace.
+// Only the attached script should be synchronized. Retained undo models
+// must never become global symbols in a different request's JS program.
 const configureScriptEditor: BeforeMount = (monaco) => {
   configureEditorThemes(monaco);
   const defaults = monaco.typescript.javascriptDefaults;
-  defaults.setDiagnosticsOptions({ ...defaults.getDiagnosticsOptions(), onlyVisible: true });
+  const diagnostics = defaults.getDiagnosticsOptions();
+  if (!diagnostics.onlyVisible) defaults.setDiagnosticsOptions({ ...diagnostics, onlyVisible: true });
+};
+
+const mountScript: OnMount = (editor, monaco) => {
+  editor.onDidDispose(() => {
+    // Monaco 0.55 keeps JS mirrors indefinitely. A defaults change releases
+    // the worker after detach, including when no other script is opened.
+    const defaults = monaco.typescript.javascriptDefaults;
+    defaults.setDiagnosticsOptions(defaults.getDiagnosticsOptions());
+  });
 };
 
 type ScriptKind = "pre" | "post";
@@ -28,7 +37,7 @@ export function RequestScriptEditors({
   const { theme } = useTheme();
   const [active, setActive] = useState<ScriptKind>("pre");
   const value = active === "pre" ? preRequestScript : postResponseScript;
-  const model = useEditorDocument(active, value, configureScriptEditor);
+  const model = useEditorDocument(active, value, configureScriptEditor, { mount: mountScript });
   const onChange = active === "pre" ? onPreRequestChange : onPostResponseChange;
 
   return (

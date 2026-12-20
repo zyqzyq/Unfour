@@ -3,13 +3,14 @@ import { TerminalTimingBreakdown } from "./TerminalTimingBreakdown";
 import { useMemo, useState, type ReactNode } from "react";
 import Editor, { type EditorProps, type OnMount } from "@monaco-editor/react";
 import { AlertCircle, CheckCircle2, Loader2, WifiOff } from "lucide-react";
-import { configureEditorThemes, Badge, Button, EmptyState, cn, useI18n, useTheme } from "@unfour/ui";
+import { Badge, Button, EmptyState, cn, configureEditorThemes, documentWordOptions, highlightCursorWord, useI18n, useTheme } from "@unfour/ui";
 import type { ApiExecutedRequestSnapshot, ApiResponse, KeyValue, ScriptExecutionResult } from "@unfour/command-client";
 import { formatByteSize } from "../request-utils";
 import { formattedResponseJson } from "../model/api-request-state";
 import { deriveTabResponseState, type ApiRequestTab } from "../model/request-tabs";
 
 const responseEditorOptions: EditorProps["options"] = {
+  ...documentWordOptions,
   automaticLayout: false,
   fontSize: 13,
   padding: { top: 12, bottom: 12 },
@@ -19,7 +20,8 @@ const responseEditorOptions: EditorProps["options"] = {
   wordWrap: "on",
 };
 
-function observeResponseEditorLayout(editor: Parameters<OnMount>[0]) {
+function observeResponseEditorLayout(editor: Parameters<OnMount>[0], monaco: Parameters<OnMount>[1]) {
+  highlightCursorWord(editor, monaco);
   let { width, height } = editor.getLayoutInfo();
   const observer = new ResizeObserver(([entry]) => {
     const size = entry.contentRect;

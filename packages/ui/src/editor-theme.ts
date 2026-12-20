@@ -3,8 +3,21 @@ import type { OnMount } from "@monaco-editor/react";
 type MonacoThemes = Pick<Parameters<OnMount>[1]["editor"], "defineTheme" | "setTheme">;
 const registered = new WeakSet<MonacoThemes>();
 
+let workerUrl: URL | undefined;
+
+export function setEditorWorkerUrl(url: URL) {
+  workerUrl = url;
+}
+
 export function configureEditorThemes(monaco: { editor: MonacoThemes }, theme?: "dark" | "light") {
   if (!registered.has(monaco.editor)) {
+    // The lazy AMD entry installs its default factory at load time. Apply
+    // the host's local worker here, before creating the first text model.
+    const url = workerUrl;
+    if (url) globalThis.MonacoEnvironment = {
+      ...globalThis.MonacoEnvironment,
+      getWorker: (_id, label) => new Worker(url, { name: label }),
+    };
     registerPalettes(monaco.editor);
     registered.add(monaco.editor);
   }

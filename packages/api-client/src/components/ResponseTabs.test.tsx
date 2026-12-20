@@ -83,12 +83,16 @@ it("keeps response editor layout when hidden and fits a resized pane when it ret
     disconnect = disconnect;
   });
   const layout = vi.fn();
-  let dispose!: () => void;
+  const disposal: (() => void)[] = [];
   const editor = {
     getContainerDomNode: () => host,
     getLayoutInfo: () => ({ width: 700, height: 250 }),
     layout,
-    onDidDispose: (callback: () => void) => { dispose = callback; },
+    createDecorationsCollection: () => ({ clear: vi.fn(), set: vi.fn() }),
+    onDidChangeCursorSelection: vi.fn(),
+    onDidFocusEditorText: vi.fn(),
+    onDidBlurEditorText: vi.fn(),
+    onDidDispose: (callback: () => void) => disposal.push(callback),
   };
   render(withI18n(<ResponseTabs tab={baseTab({ response: response({ body: "displayed" }) })}
     onOpenAuthSettings={vi.fn()} onResponseTabChange={vi.fn()} onRetry={vi.fn()} />));
@@ -104,7 +108,7 @@ it("keeps response editor layout when hidden and fits a resized pane when it ret
   deliver(630, 300);
   deliver(630, 300);
   expect(layout.mock.calls).toEqual([[{ width: 630, height: 300 }, true]]);
-  dispose();
+  disposal.forEach((listener) => listener());
   expect(disconnect).toHaveBeenCalledOnce();
 });
 
