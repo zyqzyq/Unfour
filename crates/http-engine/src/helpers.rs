@@ -15,8 +15,8 @@ pub(super) fn is_sensitive_http_field(key: &str) -> bool {
         || key.to_ascii_lowercase().contains("signature")
 }
 
-/// Keep every readable row for historical redaction. A missing or invalid
-/// enabled flag must not activate a value when the request is reopened.
+/// A missing or invalid enabled flag must not reactivate a value. An unreadable
+/// key or value can hide a credential repeated elsewhere in the same request.
 pub(super) fn history_rows(raw: &str) -> Option<Vec<KeyValue>> {
     if let Ok(rows) = serde_json::from_str(raw) {
         return Some(rows);
@@ -27,17 +27,15 @@ pub(super) fn history_rows(raw: &str) -> Option<Vec<KeyValue>> {
         return None;
     }
     let rows = serde_json::from_str::<Vec<serde_json::Value>>(raw).ok()?;
-    Some(
-        rows.iter()
-            .filter_map(|row| {
-                Some(KeyValue {
-                    key: row.get("key")?.as_str()?.to_owned(),
-                    value: row.get("value")?.as_str()?.to_owned(),
-                    enabled: row["enabled"].as_bool().unwrap_or(false),
-                })
+    rows.iter()
+        .map(|row| {
+            Some(KeyValue {
+                key: row.get("key")?.as_str()?.to_owned(),
+                value: row.get("value")?.as_str()?.to_owned(),
+                enabled: row["enabled"].as_bool().unwrap_or(false),
             })
-            .collect(),
-    )
+        })
+        .collect()
 }
 
 pub(super) fn parse_method(method: &str) -> AppResult<Method> {

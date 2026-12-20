@@ -21,6 +21,15 @@ pub(super) fn input(phase: ScriptPhase) -> ScriptRunInput {
     }
 }
 
+#[test]
+fn script_context_excludes_host_only_credentials() {
+    let mut context = input(ScriptPhase::PostResponse);
+    context.redactions.push("prior-credential".into());
+    let serialized = serde_json::to_string(&context).unwrap();
+    assert!(!serialized.contains("prior-credential"));
+    assert!(serialized.contains("secret-value")); // still available via pm.environment
+}
+
 #[tokio::test]
 async fn environment_variables_are_transactional_output() {
     let outcome = run_script(

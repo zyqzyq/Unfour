@@ -4,7 +4,7 @@ use unfour_core::models::{
     ApiRequestInput, RequestExecutionResult, ScriptExecutionResult, ScriptExecutionStatus,
     WorkspaceEnvironment, WorkspaceEnvironmentVariable, WorkspaceVariableInput,
 };
-use unfour_core::redaction::is_sensitive_key;
+use unfour_core::redaction::{is_sensitive_key, is_sensitive_workspace_variable};
 use unfour_core::AppError;
 use unfour_http_engine::{
     run_script, validate_script_config, ScriptPhase, ScriptRequestContext, ScriptResponseContext,
@@ -170,6 +170,14 @@ impl CommandBus {
                 .collect(),
             None,
         )?;
+        // The script can copy a credential into the request and then overwrite
+        // or remove its source. The final resolver only knows the new values.
+        let pre_script = input.pre_request_script.clone().unwrap_or_default();
+        let mut derived_secrets = if pre_script.trim().is_empty() {
+            Vec::new()
+        } else {
+            pre_input.redactions.clone()
+        };
         let pre = tokio::select! {
             _ = cancellation.cancelled() => {
                 return Ok(cancelled_execution(
@@ -177,7 +185,7 @@ impl CommandBus {
                     ScriptExecutionResult::skipped(),
                 ));
             }
-            result = run_script(input.pre_request_script.clone().unwrap_or_default(), pre_input) => result?,
+            result = run_script(pre_script, pre_input) => result?,
         };
 
         if matches!(
@@ -207,7 +215,6 @@ impl CommandBus {
                 "Multipart body mutation from pre-request scripts is not supported yet.".into(),
             ));
         }
-        let mut derived_secrets = Vec::new();
         if pre.environment_changed {
             let committed = self
                 .commit_script_environment(
@@ -260,6 +267,8 @@ impl CommandBus {
             &request,
             &resolved_request,
         ));
+        secrets.sort_unstable();
+        secrets.dedup();
         let http_result = if let Some(operation) = terminal_operation {
             self.send_terminal_curl(
                 resolved_request.clone(),
@@ -492,15 +501,14 @@ fn script_input(
         .collect::<HashSet<_>>();
     if let Some(environment) = active_environment {
         for variable in &environment.variables {
-            if variable.is_secret || is_sensitive_key(&variable.key) {
+            if is_sensitive_workspace_variable(&variable.key, &variable.value, variable.is_secret) {
                 insert_redaction(&mut redactions, &variable.value);
             }
         }
     }
-    for variable in &variables {
-        if is_sensitive_key(&variable.key) {
-            insert_redaction(&mut redactions, &variable.value);
-        }
+    // Temporary values never belong in durable history, regardless of key.
+    for variable in variables.iter().filter(|variable| variable.enabled) {
+        insert_redaction(&mut redactions, &variable.value);
     }
     for header in &input.headers {
         if is_sensitive_key(&header.key) || header.key.eq_ignore_ascii_case("set-cookie") {

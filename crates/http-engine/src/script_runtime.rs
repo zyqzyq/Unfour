@@ -102,6 +102,8 @@ pub struct ScriptRunInput {
     pub environment: Vec<ScriptVariable>,
     pub variables: Vec<ScriptVariable>,
     pub has_environment: bool,
+    // Host-only provenance, including credentials removed before this phase.
+    #[serde(skip)]
     pub redactions: Vec<String>,
 }
 

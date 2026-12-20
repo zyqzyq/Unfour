@@ -35,6 +35,18 @@ fn ambiguous_history() -> SafeHistory {
     }
 }
 
+fn ambiguous_request_body(input: &ApiRequestInput) -> bool {
+    input.body.as_deref().is_some_and(|body| {
+        has_duplicate_json_members(body)
+            // A form can be a JSON row collection or a raw query string.
+            // Never reinterpret unreadable JSON rows as ordinary query text.
+            || (input.body_kind.eq_ignore_ascii_case("form-urlencoded")
+                && body.trim_start().starts_with(['[', '{'])
+                && history_rows(body).is_none()
+                && serde_json::from_str::<serde::de::IgnoredAny>(body).is_ok())
+    })
+}
+
 pub(super) fn sanitize(
     input: &ApiRequestInput,
     response_headers: &[KeyValue],
@@ -49,11 +61,7 @@ pub(super) fn sanitize_with_secrets(
     response_body: &str,
     variable_secrets: &[String],
 ) -> AppResult<SafeHistory> {
-    if input
-        .body
-        .as_deref()
-        .is_some_and(has_duplicate_json_members)
-    {
+    if ambiguous_request_body(input) {
         return Ok(ambiguous_history());
     }
     let secrets = scrub_secrets(input, variable_secrets)?;
@@ -301,12 +309,7 @@ fn history_input(row: &ApiHistoryDetail, auth_json: Option<&str>) -> Option<ApiR
 pub(super) fn sanitize_summary(row: ApiHistoryDetail) -> AppResult<ApiHistoryItem> {
     // Older rows still need credential extraction from the request, including
     // secrets repeated in the name or URL. Never render or serialize bodies here.
-    let input = history_input(&row, None).filter(|input| {
-        !input
-            .body
-            .as_deref()
-            .is_some_and(has_duplicate_json_members)
-    });
+    let input = history_input(&row, None).filter(|input| !ambiguous_request_body(input));
     let (name, url, method) = if let Some(input) = input {
         let secrets = scrub_secrets(&input, &[])?;
         let scrub = |value: &str| scrub_values(value, &secrets);

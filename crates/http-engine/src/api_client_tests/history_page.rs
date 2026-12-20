@@ -50,6 +50,10 @@ async fn ambiguous_history_fields_cannot_expose_credentials_or_reactivate_parame
             '[]','none',NULL),
             ('flags','workspace-a','Report','POST','https://example.test/lookup','now','now',0,
             '[]','[{"key":"q","value":"disabled","enabled":false,"enabled":true}]','none',NULL),
+            ('header-type','workspace-a','Report header-canary','POST','https://example.test/','now','now',0,
+            '[{"key":"Authorization","value":["Bearer header-canary"]}]','[]','none',NULL),
+            ('form-type','workspace-a','Report form-canary','POST','https://example.test/','now','now',0,
+            '[]','[]','form-urlencoded','[{"key":"password","value":["form-canary"]}]'),
             ('body','workspace-a','Report body-canary','POST','https://example.test/','now','now',0,
             '[]','[]','json','{"password":"body-canary","password":""}')"#,
     )
@@ -60,7 +64,7 @@ async fn ambiguous_history_fields_cannot_expose_credentials_or_reactivate_parame
         if repaired {
             service.redact_legacy_history().await.unwrap();
         }
-        for id in ["shadowed", "flags", "body"] {
+        for id in ["shadowed", "flags", "body", "header-type", "form-type"] {
             let detail = service
                 .history_detail("workspace-a".into(), id.into())
                 .await

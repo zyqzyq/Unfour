@@ -3,6 +3,16 @@ use super::*;
 #[derive(Clone, Default)]
 struct CapturedDiagnostics(std::sync::Arc<std::sync::Mutex<String>>);
 
+impl CapturedDiagnostics {
+    fn install(&self) -> (tracing::subscriber::DefaultGuard, tracing::Dispatch) {
+        // With only one registered dispatch, tracing caches the interest of
+        // whichever thread hits a callsite first. Keep the silent dispatcher
+        // registered too, so tracing checks the current thread on every hit.
+        let silent = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::new());
+        (tracing::subscriber::set_default(self.clone()), silent)
+    }
+}
+
 impl tracing::field::Visit for CapturedDiagnostics {
     fn record_debug(&mut self, _: &tracing::field::Field, value: &dyn std::fmt::Debug) {
         use std::fmt::Write;
@@ -26,6 +36,23 @@ impl tracing::Subscriber for CapturedDiagnostics {
     }
     fn enter(&self, _: &tracing::span::Id) {}
     fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[test]
+fn diagnostics_capture_is_local_even_when_another_thread_registers_the_event_first() {
+    fn emit(marker: &str) {
+        tracing::info!(event = marker);
+    }
+
+    let diagnostics = CapturedDiagnostics::default();
+    let _subscriber = diagnostics.install();
+    std::thread::spawn(|| emit("unrelated-thread"))
+        .join()
+        .unwrap();
+    emit("local-test");
+    let logs = diagnostics.0.lock().unwrap();
+    assert!(logs.contains("local-test"));
+    assert!(!logs.contains("unrelated-thread"));
 }
 
 fn variable(key: &str, value: &str, secret: bool, enabled: bool) -> WorkspaceVariableInput {
@@ -77,8 +104,30 @@ async fn secret_projection_scripted_method_validation_keeps_errors_safe() {
 
 #[tokio::test]
 async fn secret_projection_scripted_method_is_hidden_in_history_and_activity() {
+    check_secret_method("pm.request.method = pm.environment.get('ordinary');", false).await;
+}
+
+#[tokio::test]
+async fn secret_projection_keeps_redacting_a_secret_replaced_before_send() {
+    check_secret_method(
+        "pm.request.method = pm.environment.get('ordinary'); pm.environment.set('ordinary', 'replacement');",
+        false,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn secret_projection_keeps_redacting_a_temporary_value_removed_before_send() {
+    check_secret_method(
+        "pm.request.method = pm.variables.get('ordinary'); pm.variables.unset('ordinary');",
+        true,
+    )
+    .await;
+}
+
+async fn check_secret_method(script: &str, temporary: bool) {
     let diagnostics = CapturedDiagnostics::default();
-    let _subscriber = tracing::subscriber::set_default(diagnostics.clone());
+    let _subscriber = diagnostics.install();
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
     let sentinel = format!("MCP-METHOD-{}", unfour_core::id::new_id()).to_uppercase();
@@ -86,16 +135,25 @@ async fn secret_projection_scripted_method_is_hidden_in_history_and_activity() {
         .workspace_environment_create(workspace.clone(), "Method".into())
         .await
         .unwrap();
-    bus.workspace_environment_variable_create(
-        workspace.clone(),
-        environment.id.clone(),
-        variable("ordinary", &sentinel, true, true),
-    )
-    .await
-    .unwrap();
     let (url, receiver) = spawn_api_test_server();
     let mut input = api_script_test_input(workspace.clone(), url);
-    input.pre_request_script = Some("pm.request.method = pm.environment.get('ordinary');".into());
+    if temporary {
+        input.temporary_variables.push(KeyValue {
+            key: "ordinary".into(),
+            value: sentinel.clone(),
+            enabled: true,
+        });
+    } else {
+        bus.workspace_environment_variable_create(
+            workspace.clone(),
+            environment.id.clone(),
+            variable("ordinary", &sentinel, true, true),
+        )
+        .await
+        .unwrap();
+    }
+    input.pre_request_script = Some(script.into());
+    input.post_response_script = Some("console.log('after', pm.request.method);".into());
     let result = bus
         .send_api_request_with_scripts_in_environment(input, Some(environment.id))
         .await
@@ -104,6 +162,9 @@ async fn secret_projection_scripted_method_is_hidden_in_history_and_activity() {
         .recv_timeout(std::time::Duration::from_secs(2))
         .unwrap();
     assert!(wire.starts_with(&sentinel));
+    let post = serde_json::to_string(&result.post_response.console).unwrap();
+    assert!(post.contains("after"));
+    assert!(!post.contains(&sentinel));
     let response = result.response.unwrap();
     let history = bus
         .api_history_detail(workspace.clone(), response.history_id)
@@ -181,7 +242,7 @@ async fn secret_projection_execution_keeps_effective_credentials_and_safe_histor
     use std::io::{Read, Write};
 
     let diagnostics = CapturedDiagnostics::default();
-    let _subscriber = tracing::subscriber::set_default(diagnostics.clone());
+    let _subscriber = diagnostics.install();
 
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
@@ -335,7 +396,8 @@ async fn secret_projection_execution_keeps_effective_credentials_and_safe_histor
         assert!(observable.contains("visible-public-value"));
     }
     let logs = diagnostics.0.lock().unwrap();
-    assert!(logs.contains("api_request_completed"));
+    // Both the direct and scripted requests must actually reach diagnostics.
+    assert_eq!(logs.matches("api_request_completed").count(), 2);
     for sentinel in [
         &workspace_secret,
         &environment_secret,
