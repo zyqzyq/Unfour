@@ -4,7 +4,9 @@ import { prepareWorkbenchScene } from "./workbench-fixtures";
 // Monaco's real undo stack can retain the previous controlled value even
 // though a textarea stand-in displays the new document correctly.
 for (const target of ["SQL tab", "script phase"]) {
-  test(`undo cannot copy another ${target}'s text into a new execution`, async ({ page }) => {
+  test(`undo and redo stay with each ${target}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     await prepareWorkbenchScene(page, "light");
     await page.goto("/");
     const newQuery = page.getByRole("button", { name: "New Query", exact: true });
@@ -16,6 +18,9 @@ for (const target of ["SQL tab", "script phase"]) {
     }
     const editor = page.locator(".monaco-editor:visible").first();
     const focus = () => editor.click({ position: { x: 105, y: 23 } });
+    const select = (index: number) => target === "SQL tab"
+      ? page.getByRole("tab", { name: /Query \d+/ }).nth(index + 1).click()
+      : page.getByRole("button", { name: index ? "Post-response" : "Pre-request", exact: true }).click();
     await focus();
     await page.keyboard.press("Control+A");
     await page.keyboard.insertText("original_marker");
@@ -33,8 +38,78 @@ for (const target of ["SQL tab", "script phase"]) {
     await page.keyboard.insertText(" next_marker");
     await expect(editor).toContainText("next_marker");
     await expect(editor).not.toContainText("original_marker");
+    await page.keyboard.press("Control+z");
+    await expect(editor).not.toContainText("next_marker");
+
+    // Leave a redo pending in both documents, then restore them independently.
+    await select(0);
+    await expect(editor).toContainText("original_marker");
+    await focus();
+    await page.keyboard.press("Control+z");
+    await expect(editor).not.toContainText("original_marker");
+    await select(1);
+    await focus();
+    await page.keyboard.press("Control+y");
+    await expect(editor).toContainText("next_marker");
+    await expect(editor).not.toContainText("original_marker");
+    await select(0);
+    await focus();
+    await page.keyboard.press("Control+y");
+    await expect(editor).toContainText("original_marker");
+    await expect(editor).not.toContainText("next_marker");
+
+    // Closing one owner releases all its models, but not sibling SQL tabs.
+    const uri = await editor.getAttribute("data-uri");
+    if (target === "SQL tab") {
+      await page.getByRole("button", { name: "Close Query 2", exact: true }).click();
+      await page.getByRole("button", { name: "Discard and close", exact: true }).click();
+    } else {
+      await page.getByRole("tablist", { name: "Open API requests" }).getByRole("button", { name: /^Close / }).first().click();
+      await page.getByRole("button", { name: "Don't Save", exact: true }).click();
+    }
+    await expect.poll(() => page.evaluate((uri) => {
+      const { monaco } = window as Window & { monaco: typeof import("monaco-editor") };
+      const models = monaco.editor.getModels();
+      return {
+        closed: models.some((model) => model.uri.toString() === uri),
+        sibling: models.some((model) => model.getValue().includes("next_marker")),
+      };
+    }, uri)).toEqual({ closed: false, sibling: target === "SQL tab" });
+    expect(errors).toEqual([]);
   });
 }
+
+test("the script language service cannot inspect another request's symbols", async ({ page }) => {
+  await prepareWorkbenchScene(page, "light");
+  await page.goto("/");
+  const scripts = page.getByRole("button", { name: "Scripts", exact: true });
+  const editor = page.locator(".monaco-editor:visible").first();
+  const inspect = async (text: string) => {
+    await editor.click({ position: { x: 105, y: 23 } });
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(text);
+    await expect(editor).toContainText("privateMarker");
+    return editor.evaluate(async (node) => {
+      const { monaco } = window as Window & { monaco: typeof import("monaco-editor") };
+      const uri = monaco.Uri.parse(node.getAttribute("data-uri")!);
+      const worker = await (await monaco.typescript.getJavaScriptWorker())(uri);
+      const text = monaco.editor.getModel(uri)!.getValue();
+      const inspectAt = (identifier: string) => worker.getQuickInfoAtPosition(uri.toString(), text.lastIndexOf(identifier) + 1);
+      return {
+        own: Boolean(await inspectAt("ownMarker")),
+        foreign: JSON.stringify(await inspectAt("privateMarker")) ?? "",
+      };
+    });
+  };
+  await scripts.click();
+  const first = await inspect("const ownMarker = 1; const privateMarker = 123456789; privateMarker");
+  expect(first.foreign).toContain("123456789");
+  await page.getByRole("button", { name: "New Request", exact: true }).click();
+  await scripts.click();
+  const second = await inspect("const ownMarker = 2; privateMarker");
+  expect(second.own).toBe(true);
+  expect(second.foreign).not.toContain("123456789");
+});
 
 // All executions below use disposable browser command-bus fixtures. No native
 // database, SSH connection, production workspace or external HTTP is accessed.

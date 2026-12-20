@@ -103,6 +103,7 @@ export function RequestBodyEditor({
               onBodyChange(value ?? "");
             }}
             options={{
+              wordBasedSuggestions: "currentDocument",
               fontSize: 13,
               padding: { top: 12, bottom: 12 },
               lineNumbersMinChars: 3,

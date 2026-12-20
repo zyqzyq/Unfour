@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { connectionTemporaryHandle, databaseActionContext, databaseConnectionStamp, type DatabaseConnection, type DatabaseTable } from "@unfour/command-client";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { onWorkspaceDeleted, useWorkspaceStore } from "@unfour/workspace-core";
 import {
   ConfirmDialog,
+  EditorHistoryScope,
   useI18n,
 } from "@unfour/ui";
 import { DatabaseTestResultDialog } from "./components/DatabaseTestResultDialog";
@@ -16,6 +17,7 @@ import { DatabaseStart } from "./components/DatabaseStart";
 import { useDatabaseConnections } from "./hooks/useDatabaseConnections";
 import { useDatabaseConnectionMutations } from "./hooks/useDatabaseConnectionMutations";
 import { useDatabaseWorkspaceController } from "./hooks/useDatabaseWorkspaceController";
+import { queryDocumentId, resetDatabaseTabStore, useDatabaseTabStore } from "./model/database-tab-state";
 import { useDatabaseTabs } from "./hooks/useDatabaseTabs";
 import { useDatabaseLeaveGuard } from "./hooks/useDatabaseLeaveGuard";
 import { MAX_HISTORY_ENTRIES, useQueryHistory } from "./hooks/useQueryHistory";
@@ -55,6 +57,10 @@ export function DatabasePage({
     formatQueryTitle: (index) => t("database.editor.queryTitle", { index }),
     workspaceId,
   });
+  useEffect(() => onWorkspaceDeleted(resetDatabaseTabStore), []);
+  const byWorkspace = useDatabaseTabStore((state) => state.byWorkspace);
+  const open = new Set(Object.entries({ ...byWorkspace, [workspaceId]: databaseTabs })
+    .flatMap(([id, { tabs }]) => tabs.filter((tab) => tab.kind === "query").map((tab) => queryDocumentId(id, tab.id))));
   const connectionStates = useDatabaseConnectionStore(
     (state) => state.byWorkspace[workspaceId] ?? EMPTY_CONNECTION_STATES,
   );
@@ -383,6 +389,7 @@ export function DatabasePage({
       !tab.loading && !tab.pendingConfirmation && !tab.executionNotice);
 
   return (
+    <EditorHistoryScope open={open}>
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--u-color-surface)]">
       {showConnectionStart ? <DatabaseStart
         recent={recent}
@@ -507,5 +514,6 @@ export function DatabasePage({
         title={t("database.tree.deleteTitle")}
       />
     </div>
+    </EditorHistoryScope>
   );
 }

@@ -150,24 +150,16 @@ export function DatabaseWorkspace({
   const activeQuery = activeTab?.kind === "query" ? activeTab : null;
   const activeTable = activeTab?.kind === "table" ? activeTab : null;
 
-  // Keep-alive: remember the last active query/table so their component trees
-  // (especially the Monaco editor inside SqlEditorTab) stay mounted when the
-  // other tab type is active.  This prevents the white flash that occurs when
-  // React unmounts one branch and mounts a fresh one (e.g. switching from a
-  // table tab to a new query tab).
-  const [lastQuery, setLastQuery] = useState(activeQuery);
-  if (activeQuery && activeQuery !== lastQuery) {
-    setLastQuery(activeQuery);
-  }
-  const [lastTable, setLastTable] = useState(activeTable);
-  if (activeTable && activeTable !== lastTable) {
-    setLastTable(activeTable);
-  }
+  // Keep hidden editors mounted while the tab is open, never after close.
+  const [lastQueryId, setLastQueryId] = useState(activeQuery?.id);
+  if (activeQuery && activeQuery.id !== lastQueryId) setLastQueryId(activeQuery.id);
+  const [lastTableId, setLastTableId] = useState(activeTable?.id);
+  if (activeTable && activeTable.id !== lastTableId) setLastTableId(activeTable.id);
 
-  // Use the active tab when available; fall back to the last-seen tab so the
-  // branch keeps rendering (hidden) with valid props instead of unmounting.
-  const renderQuery = activeQuery ?? lastQuery;
-  const renderTable = activeTable ?? lastTable;
+  const query = activeQuery ?? tabs.find((tab) => tab.id === lastQueryId);
+  const table = activeTable ?? tabs.find((tab) => tab.id === lastTableId);
+  const renderQuery = query?.kind === "query" ? query : null;
+  const renderTable = table?.kind === "table" ? table : null;
 
   const showQuery = Boolean(activeQuery);
   const showTable = Boolean(activeTable);

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Button, EmptyState, useI18n } from "@unfour/ui";
-import { useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
+import { Button, EditorHistoryScope, EmptyState, useI18n } from "@unfour/ui";
+import { onWorkspaceDeleted, useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
 import { formatError } from "./model/api-request-state";
 import { historyReplayBlock, historyReplayError } from "./model/history-replay";
 import { useApiLeaveGuard } from "./hooks/useApiLeaveGuard";
-import { useApiRequestTabStore } from "./model/api-request-tab-state";
+import { resetApiRequestTabStore, useApiRequestTabStore } from "./model/api-request-tab-state";
 import { useApiRequestTabs } from "./hooks/useApiRequestTabs";
 import { useApiRequestSelection } from "./hooks/useApiRequestSelection";
 import { useApiCollections } from "./hooks/useApiCollections";
@@ -32,7 +32,16 @@ type ApiClientPageProps = {
 
 export function ApiClientPage(props: ApiClientPageProps) {
   // Drafts live in the store. Dialogs and close queues belong to just one workspace.
-  return <WorkspaceApiClient key={props.workspaceId} {...props} />;
+  useEffect(() => onWorkspaceDeleted(resetApiRequestTabStore), []);
+  const byWorkspace = useApiRequestTabStore((state) => state.byWorkspace);
+  const current = byWorkspace[props.workspaceId];
+  const active = current?.tabs.find((tab) => tab.id === current.activeTabId);
+  const open = new Set(Object.values(byWorkspace).flatMap(({ tabs }) => tabs.map((tab) => tab.editorId)));
+  return (
+    <EditorHistoryScope open={open} owner={active?.editorId}>
+      <WorkspaceApiClient key={props.workspaceId} {...props} />
+    </EditorHistoryScope>
+  );
 }
 
 function isInitialBlankRequest(tab: ApiRequestTab) {

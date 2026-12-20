@@ -44,6 +44,20 @@ describe("API request tab state", () => {
     const next = reconcileSavedRequests(opened, [{ ...saved, name: "External", revision: saved.revision + 1 }]);
     expect(next.tabs[0]).toMatchObject({ externalChange: "updated", draft: { name: saved.name }, savedRevision: saved.revision });
   });
+  it("keeps script history through first save and rename, but resets it on replacement and reload", () => {
+    const saved = savedRequest("req-1");
+    const opened = createNewRequestTab(emptyApiTabsState("ws-1"), "new:1");
+    const id = opened.tabs[0].editorId;
+    const first = completeTabSave(startTabSave(opened, "new:1"), "new:1", saved);
+    const renamed = reconcileSavedRequests(first, [{ ...saved, revision: 2, name: "Renamed" }]);
+    expect(renamed.tabs[0].editorId).toBe(id);
+    const updated = { ...saved, revision: 3, preRequestScript: "const updated = 1" };
+    const replaced = reconcileSavedRequests(renamed, [updated]);
+    expect(replaced.tabs[0].editorId).not.toBe(id);
+    const reloaded = reloadSavedRequest(replaced, "saved:req-1", updated);
+    expect(reloaded.tabs[0].editorId).not.toBe(replaced.tabs[0].editorId);
+  });
+
   it("preserves dirty drafts and execution results, flags changes, and reloads only on request", () => {
     const saved = savedRequest("req-1");
     const opened = openSavedRequest(emptyApiTabsState("ws-1"), saved);

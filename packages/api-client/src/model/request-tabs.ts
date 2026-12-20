@@ -68,6 +68,7 @@ export function createNewRequestTab(
     baseline: null,
     cancelling: false,
     draft: emptyDraft(),
+    editorId: crypto.randomUUID(),
     execution: null,
     id,
     executionId: null,
@@ -110,6 +111,7 @@ export function openSavedRequest(
         baseline: normalizeRequestDraft(draft),
         cancelling: false,
         draft,
+        editorId: crypto.randomUUID(),
         execution: null,
         id,
         executionId: null,
@@ -144,7 +146,9 @@ function refreshSavedTab(tab: ApiRequestTab, saved: ApiSavedRequest | undefined,
   }
   draft.multipartParts = attachMultipartBindings(draft.multipartParts, tab.draft.multipartParts);
   draft.envVariables = tab.draft.envVariables;
-  return { ...tab, draft, baseline, savedRevision: saved.revision, externalChange: undefined, saveError: null };
+  const editorId = draft.preRequestScript === tab.draft.preRequestScript && draft.postResponseScript === tab.draft.postResponseScript
+    ? tab.editorId : crypto.randomUUID();
+  return { ...tab, editorId, draft, baseline, savedRevision: saved.revision, externalChange: undefined, saveError: null };
 }
 
 /** Query refreshes may replace clean drafts, but never unsaved edits or execution results. */
@@ -161,7 +165,7 @@ export function reloadSavedRequest(state: ApiTabsState, tabId: string, saved: Ap
     const draft = inputToDraft(savedRequestToInput(saved, state.workspaceId));
     draft.temporaryHandle = tab.draft.temporaryHandle;
     draft.temporaryExecutionMode = tab.draft.temporaryExecutionMode;
-    return { ...tab, draft, baseline: normalizeRequestDraft(draft), savedRevision: saved.revision, externalChange: undefined, saveError: null };
+    return { ...tab, editorId: crypto.randomUUID(), draft, baseline: normalizeRequestDraft(draft), savedRevision: saved.revision, externalChange: undefined, saveError: null };
   });
 }
 
@@ -186,6 +190,7 @@ export function openHistoryRequest(
         baseline: normalizeRequestDraft(draft),
         cancelling: false,
         draft,
+        editorId: crypto.randomUUID(),
         execution: null,
         id,
         executionId: null,

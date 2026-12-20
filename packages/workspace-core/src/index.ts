@@ -12,6 +12,19 @@ export type {
 } from "./sidebar-layout";
 export { resolveWorkspaceVariables } from "@unfour/command-client";
 
+// A failed or cancelled deletion must leave open documents intact. Let each
+// mounted feature release its own state only after a committed deletion.
+const deletionListeners = new Set<(workspaceId: string) => void>();
+
+export function onWorkspaceDeleted(listener: (workspaceId: string) => void) {
+  deletionListeners.add(listener);
+  return () => { deletionListeners.delete(listener); };
+}
+
+export function notifyWorkspaceDeleted(workspaceId: string) {
+  for (const listener of deletionListeners) listener(workspaceId);
+}
+
 /** Supplied on demand by the owning editor. Never include draft contents or credentials. */
 export type WorkspaceLeaveItem = {
   workspaceId: string;

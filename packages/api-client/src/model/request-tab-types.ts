@@ -26,6 +26,8 @@ export type ApiRequestTab = {
   cancelling: boolean;
   cancelError?: string | null;
   draft: RequestDraft;
+  // The tab's resource ID changes on first save. Keep the open document's identity.
+  editorId: string;
   execution: RequestExecutionResult | null;
   id: string;
   executionId: string | null;

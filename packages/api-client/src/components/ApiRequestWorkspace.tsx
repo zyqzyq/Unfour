@@ -116,7 +116,7 @@ export function ApiRequestWorkspace({
           resizable
         >
           <ApiRequestEditor
-            key={activeTab.id}
+            key={activeTab.editorId}
             auth={activeTab.draft.auth}
             body={activeTab.draft.body}
             bodyMode={activeTab.draft.bodyMode}

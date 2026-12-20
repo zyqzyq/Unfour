@@ -73,6 +73,10 @@ export function databaseTableTabId(connectionId: string, table: DatabaseTable) {
   return `database-tab:${databaseTableTreeId(connectionId, table)}`;
 }
 
+export function queryDocumentId(workspaceId: string, tabId: string) {
+  return JSON.stringify([workspaceId, tabId]);
+}
+
 function defaultQueryTitle(index: number) {
   return `Query ${index}`;
 }

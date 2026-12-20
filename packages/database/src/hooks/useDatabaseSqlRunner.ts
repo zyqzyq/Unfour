@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import { databaseRouteVersion, stopDatabaseScript, type DatabaseConnectionStamp, type DatabaseQueryResult } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { useDatabaseTabs } from "./useDatabaseTabs";
@@ -11,6 +10,13 @@ import type {
 
 import { canConfirmBatch, createSqlBatch, executeSqlBatch, sqlAwaitingConfirmation, type SqlBatchState } from "../model/run-sql-batch";
 import { describeDatabaseError, isConfirmationRequired } from "../result-utils";
+
+// The runner is shared by the window. A tab owns both the running lock and
+// Stop intent even while its controller is unmounted.
+function hasRunningQuery(state: ReturnType<typeof useDatabaseTabStore.getState>) {
+  return Object.values(state.byWorkspace).some(({ tabs }) =>
+    tabs.some((tab) => tab.kind === "query" && Boolean(tab.executionRunId)));
+}
 
 export function useDatabaseSqlRunner({
   activeQueryTab,
@@ -40,9 +46,7 @@ export function useDatabaseSqlRunner({
   t: ReturnType<typeof useI18n>["t"];
   workspaceId: string;
 }) {
-  const activeRunRef = useRef<SqlBatchState | null>(null);
-  const stopRequestedRef = useRef(false);
-  const [sqlRunning, setSqlRunning] = useState(false);
+  const sqlRunning = useDatabaseTabStore(hasRunningQuery);
 
   // The controller can be remounted or retargeted while Rust is still running.
   // A changed route invalidates the output, but the owner still needs to settle.
@@ -51,19 +55,15 @@ export function useDatabaseSqlRunner({
     if (tab?.kind !== "query" || tab.executionRunId !== batch.input.runId) return;
     if (tab.connectionId === batch.input.connectionId &&
       (batch.routeVersion ?? 0) === databaseRouteVersion(workspaceId, batch.input.connectionId)) return tab;
-    databaseTabs.updateQueryTab(tab.id, { executionRunId: null, loading: false, executionNotice: null });
+    databaseTabs.updateQueryTab(tab.id, { executionRunId: null, stopRequested: false, loading: false, executionNotice: null });
   }
 
   async function runSqlBatch(batch: SqlBatchState, confirmed: boolean) {
-    if (activeRunRef.current) return;
-    activeRunRef.current = batch;
-    stopRequestedRef.current = false;
-    setSqlRunning(true);
     databaseTabs.updateQueryTab(batch.tabId, {
       error: null, loading: true, pendingConfirmation: false, pendingSqlBatch: null,
       result: null, results: [], statements: [], activeResultIndex: 0, resultTab: "results",
       executionNotice: null,
-      executionRunId: batch.input.runId, confirmationSql: null,
+      executionRunId: batch.input.runId, stopRequested: false, confirmationSql: null,
     });
     try {
       const output = await executeSqlBatch(batch, confirmed);
@@ -76,7 +76,7 @@ export function useDatabaseSqlRunner({
         activeResultIndex: index, error: null, loading: false, pendingConfirmation: false,
         result: selected?.result ?? null, results, statements: output.statements, resultTab: "results",
         executionNotice: [t(output.stopped ? "database.batch.stopped" : "database.batch.sessionEnded"), ...(output.warnings ?? []).map((key) => t(key))].join(" "),
-        executionRunId: null,
+        executionRunId: null, stopRequested: false,
       });
       for (const entry of output.statements) {
         const execution = { connectionId: batch.input.connectionId, catalog: entry.catalog === undefined ? batch.input.catalog : entry.catalog, schema: batch.input.schema, sql: entry.sql };
@@ -90,23 +90,18 @@ export function useDatabaseSqlRunner({
       const tab = currentRunTab(batch);
       if (!tab) return;
       const preflight = isConfirmationRequired(error);
-      const confirmation = preflight && !stopRequestedRef.current && canConfirmBatch(batch, tab, workspaceId);
+      const confirmation = preflight && !tab.stopRequested && canConfirmBatch(batch, tab, workspaceId);
       databaseTabs.updateQueryTab(batch.tabId, {
         // CONFIRMATION_REQUIRED is a preflight prompt, not an execution failure.
         error: preflight ? null : error,
         loading: false, pendingConfirmation: confirmation, pendingSqlBatch: confirmation ? batch : null,
         resultTab: "results",
         executionNotice: preflight && !confirmation
-          ? t(stopRequestedRef.current ? "database.batch.stopped" : "database.batch.confirmationChanged") : null,
-        executionRunId: null, confirmationSql: confirmation ? sqlAwaitingConfirmation(batch, error) : null,
+          ? t(tab.stopRequested ? "database.batch.stopped" : "database.batch.confirmationChanged") : null,
+        executionRunId: null, stopRequested: false, confirmationSql: confirmation ? sqlAwaitingConfirmation(batch, error) : null,
       });
       // Preflight/transport failures are not statement executions.
       if (!preflight) updateConnectionError(batch.input.connectionId, error);
-    } finally {
-      if (activeRunRef.current === batch) {
-        activeRunRef.current = null;
-        setSqlRunning(false);
-      }
     }
   }
 
@@ -118,7 +113,7 @@ export function useDatabaseSqlRunner({
   }
 
   function runSql(options?: string | RunSqlOptions) {
-    if (!activeQueryTab || activeRunRef.current || activeQueryTab.loading) return;
+    if (!activeQueryTab || activeQueryTab.loading || hasRunningQuery(useDatabaseTabStore.getState())) return;
     const request = typeof options === "string" ? { mode: "current" as const, sql: options } : options ?? {};
     if (request.cancelConfirmation) {
       discardConfirmation(activeQueryTab.id);
@@ -151,7 +146,7 @@ export function useDatabaseSqlRunner({
   }
 
   function clearSql() {
-    if (!activeQueryTab || activeRunRef.current || activeQueryTab.loading) return;
+    if (!activeQueryTab || activeQueryTab.loading || hasRunningQuery(useDatabaseTabStore.getState())) return;
     databaseTabs.updateQueryTab(activeQueryTab.id, {
       activeResultIndex: 0, error: null, pendingConfirmation: false, pendingSqlBatch: null,
       result: null, results: [], statements: [], executionNotice: null, confirmationSql: null, sql: "",
@@ -172,14 +167,11 @@ export function useDatabaseSqlRunner({
     const runId = activeQueryTab?.executionRunId;
     if (!activeQueryTab || !runId) return;
     const tabId = activeQueryTab.id;
-    const batch = activeRunRef.current;
-    if (batch) {
-      if (batch.input.workspaceId !== workspaceId || batch.tabId !== tabId || batch.input.runId !== runId) return;
-      stopRequestedRef.current = true;
-    }
+    const owner = useDatabaseTabStore.getState().byWorkspace[workspaceId]?.tabs.find((item) => item.id === tabId);
+    if (owner?.kind !== "query" || owner.executionRunId !== runId) return;
     const showRetry = () => databaseTabs.updateQueryTab(tabId, (tab) => tab.executionRunId === runId
       ? { executionNotice: t("database.batch.stopRetry") } : {});
-    databaseTabs.updateQueryTab(tabId, { executionNotice: t("database.batch.stopping") });
+    databaseTabs.updateQueryTab(tabId, { stopRequested: true, executionNotice: t("database.batch.stopping") });
     void stopDatabaseScript(workspaceId, runId).then((accepted) => {
       if (!accepted) showRetry();
     }, showRetry);

@@ -77,6 +77,23 @@ describe("SQL runner ownership", () => {
     expect(connection).not.toHaveBeenCalled();
   });
 
+  it("keeps the running lock and Stop intent across a controller remount", async () => {
+    let fail!: (reason: unknown) => void;
+    execute.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    stop.mockResolvedValue(true);
+    const initial = setup();
+    act(() => initial.result.current.runner.runSql({ mode: "all" }));
+    initial.unmount();
+    const { result } = renderRunner();
+    const running = result.current.runner.sqlRunning;
+    act(() => result.current.runner.stopQuery());
+    await act(async () => fail({ code: "CONFIRMATION_REQUIRED", message: "Confirm script" }));
+    expect(result.current.tab?.pendingConfirmation).toBe(false);
+    expect(result.current.tab?.executionNotice).toBe("database.batch.stopped");
+    expect(running).toBe(true);
+    expect(result.current.runner.sqlRunning).toBe(false);
+  });
+
   it("does not replace a newer run with a late result", async () => {
     const { result, success } = setup();
     execute.mockResolvedValueOnce({ statements: [entry(1, "success")], stopped: false });

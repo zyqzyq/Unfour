@@ -10,7 +10,7 @@ import {
 } from "@unfour/command-client";
 import type { Workspace, WorkspaceEnvironmentType } from "@unfour/command-client";
 import { Button, Input, Select, useFeedbackErrorHandler, useI18n } from "@unfour/ui";
-import { useWorkspaceStore } from "@unfour/workspace-core";
+import { notifyWorkspaceDeleted, useWorkspaceStore } from "@unfour/workspace-core";
 import { WorkspaceSecurityDialog } from "@unfour/workspace-local";
 
 function hasWorkspaceName(workspaces: Workspace[], name: string, exceptId?: string) {
@@ -115,8 +115,9 @@ export function WorkspaceDialogs({
 
   const deleteWorkspaceMutation = useMutation({
     mutationFn: deleteWorkspace,
-    onSuccess: (state) => {
+    onSuccess: (state, workspaceId) => {
       setActiveWorkspace(state.activeWorkspaceId);
+      notifyWorkspaceDeleted(workspaceId);
       queryClient.invalidateQueries({ queryKey: ["workspaces"] });
       onDeleteClose();
     },

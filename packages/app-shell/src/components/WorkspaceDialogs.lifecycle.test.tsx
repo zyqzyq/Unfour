@@ -3,6 +3,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { onWorkspaceDeleted } from "@unfour/workspace-core";
 import { I18nProvider } from "@unfour/ui";
 import { createWorkspace, deleteWorkspace, type Workspace } from "@unfour/command-client";
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
@@ -10,7 +11,10 @@ import { WorkspaceLeaveContext } from "./workspace-leave-context";
 
 const { handleError, setActiveWorkspace } = vi.hoisted(() => ({ handleError: vi.fn(), setActiveWorkspace: vi.fn() }));
 vi.mock("@unfour/ui", async (original) => ({ ...await original<typeof import("@unfour/ui")>(), useFeedbackErrorHandler: () => handleError }));
-vi.mock("@unfour/workspace-core", () => ({ useWorkspaceStore: () => ({ setActiveWorkspace }) }));
+vi.mock("@unfour/workspace-core", async (original) => ({
+  ...await original<typeof import("@unfour/workspace-core")>(),
+  useWorkspaceStore: () => ({ setActiveWorkspace }),
+}));
 vi.mock("@unfour/workspace-local", () => ({ WorkspaceSecurityDialog: () => null }));
 vi.mock("@unfour/command-client", () => ({ createWorkspace: vi.fn(), deleteWorkspace: vi.fn(), renameWorkspace: vi.fn() }));
 
@@ -112,7 +116,9 @@ for (const action of ["create", "delete"] as const) {
     expect(leave).toHaveBeenCalledOnce();
   });
 
-  it(`keeps ${action} retryable after failure and switches once on success`, async () => {
+  it(`keeps ${action} retryable after failure and switches once on success`, async ({ onTestFinished }) => {
+    const deleted = vi.fn();
+    onTestFinished(onWorkspaceDeleted(deleted));
     const creation = deferred<Workspace>();
     const deletion = deferred<Awaited<ReturnType<typeof deleteWorkspace>>>();
     vi.mocked(createWorkspace).mockReturnValue(creation.promise);
@@ -123,6 +129,7 @@ for (const action of ["create", "delete"] as const) {
     const error = new Error("Isolated failure");
     await act(async () => { (action === "create" ? creation : deletion).reject(error); });
     await waitFor(() => expect(submit).toBeEnabled());
+    expect(deleted).not.toHaveBeenCalled();
     expect(handleError).toHaveBeenCalledWith(error, { key: `feedback.workspace.${action}Failed` });
     expect(close).not.toHaveBeenCalled();
     expect(setActiveWorkspace).not.toHaveBeenCalled();
@@ -138,6 +145,8 @@ for (const action of ["create", "delete"] as const) {
     fireEvent.click(submit);
     await waitFor(() => expect(close).toHaveBeenCalledOnce());
     expect(command).toHaveBeenCalledTimes(2);
+    if (action === "delete") expect(deleted).toHaveBeenCalledExactlyOnceWith(workspace.id);
+    else expect(deleted).not.toHaveBeenCalled();
     expect(setActiveWorkspace).toHaveBeenCalledExactlyOnceWith(action === "create" ? "new" : fallback.id);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     if (action === "create") expect(createWorkspace).toHaveBeenLastCalledWith("New fixture", "test");

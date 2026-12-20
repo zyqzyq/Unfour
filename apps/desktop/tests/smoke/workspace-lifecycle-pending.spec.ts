@@ -5,7 +5,7 @@ type LifecycleRace = {
   pending: { resolve: () => void; reject: (error: Error) => void }[];
 };
 
-async function fixture(page: Page) {
+async function fixture(page: Page, draft: "flow" | "script" = "flow") {
   await page.addInitScript(() => localStorage.setItem("unfour.locale", "en"));
   await page.route("**/browser-mocks/state.ts*", async (route) => {
     const response = await route.fetch();
@@ -30,6 +30,12 @@ async function fixture(page: Page) {
     ` });
   });
   await page.goto("/");
+  if (draft === "script") {
+    await page.getByRole("button", { name: "Scripts", exact: true }).click();
+    await page.locator(".monaco-editor:visible").click({ position: { x: 105, y: 23 } });
+    await page.keyboard.insertText("deleted_workspace_script");
+    return;
+  }
   await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "Flow", exact: true }).click();
   await page.getByRole("button", { name: "New Flow", exact: true }).click();
   await page.getByRole("textbox", { name: "Flow name", exact: true }).fill("Preserved Flow draft");
@@ -46,6 +52,28 @@ async function finish(page: Page, fail = false) {
     if (fail) pending.reject(new Error("Isolated lifecycle failure")); else pending.resolve();
   }, fail);
 }
+
+test("release script history only after workspace deletion succeeds", async ({ page }) => {
+  await fixture(page, "script");
+  const retained = () => page.evaluate(() => {
+    const { monaco } = window as Window & { monaco: typeof import("monaco-editor") };
+    return monaco.editor.getModels().some((model) => model.getValue().includes("deleted_workspace_script"));
+  });
+  await page.getByRole("button", { name: /Original fixture/ }).click();
+  await page.getByRole("menuitem", { name: "Delete current", exact: true }).click();
+  const submit = page.getByRole("button", { name: "Delete", exact: true });
+  for (const fail of [true, false]) {
+    await submit.click();
+    const leave = page.getByRole("dialog", { name: "Unsaved work", exact: true });
+    await expect(leave).toContainText("API request");
+    await leave.getByRole("button", { name: "Delete workspace", exact: true }).click();
+    await expect.poll(async () => (await calls(page)).length).toBe(fail ? 1 : 2);
+    expect(await retained()).toBe(true);
+    await finish(page, fail);
+  }
+  await expect(page.getByRole("button", { name: /Fallback fixture/ })).toBeVisible();
+  await expect.poll(retained).toBe(false);
+});
 
 for (const action of ["create", "delete"] as const) {
   for (const outcome of ["success", "retry", "cancel"] as const) {

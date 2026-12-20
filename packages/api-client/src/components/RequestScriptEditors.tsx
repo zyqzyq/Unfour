@@ -1,6 +1,15 @@
 import { useState } from "react";
-import Editor from "@monaco-editor/react";
-import { configureEditorThemes, cn, useI18n, useTheme } from "@unfour/ui";
+import Editor, { type BeforeMount } from "@monaco-editor/react";
+import { configureEditorThemes, cn, useEditorDocument, useI18n, useTheme } from "@unfour/ui";
+
+// Monaco shares a JavaScript worker across models. Refresh the worker on
+// document changes and sync only the attached script, or even hover can
+// reveal global values declared in another request or workspace.
+const configureScriptEditor: BeforeMount = (monaco) => {
+  configureEditorThemes(monaco);
+  const defaults = monaco.typescript.javascriptDefaults;
+  defaults.setDiagnosticsOptions({ ...defaults.getDiagnosticsOptions(), onlyVisible: true });
+};
 
 type ScriptKind = "pre" | "post";
 
@@ -19,6 +28,7 @@ export function RequestScriptEditors({
   const { theme } = useTheme();
   const [active, setActive] = useState<ScriptKind>("pre");
   const value = active === "pre" ? preRequestScript : postResponseScript;
+  const model = useEditorDocument(active, value, configureScriptEditor);
   const onChange = active === "pre" ? onPreRequestChange : onPostResponseChange;
 
   return (
@@ -57,8 +67,8 @@ export function RequestScriptEditors({
       )}
       <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
         <Editor
-          key={active}
-          beforeMount={configureEditorThemes}
+          key={model.path ?? active}
+          {...model}
           language="javascript"
           onChange={(next) => onChange(next ?? "")}
           options={{
@@ -68,6 +78,7 @@ export function RequestScriptEditors({
             minimap: { enabled: false },
             scrollBeyondLastLine: false,
             tabSize: 2,
+            ...model.options,
             wordWrap: "on",
           }}
           theme={theme === "dark" ? "unfour-dark" : "unfour-light"}

@@ -151,6 +151,7 @@ export type DatabaseQueryWorkspaceTab = {
   statements?: DatabaseStatementResult[];
   executionNotice?: string | null;
   executionRunId?: string | null;
+  stopRequested?: boolean;
   confirmationSql?: string | null;
   resultTab: DatabaseResultTab;
   /** Client retention cap sent as `limit`. Distinct from any LIMIT in `sql`. */

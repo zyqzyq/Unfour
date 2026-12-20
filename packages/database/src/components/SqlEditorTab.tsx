@@ -22,6 +22,7 @@ import {
   Select,
   Toolbar,
   ToolbarGroup,
+  useEditorDocument,
   useI18n,
   useTheme,
 } from "@unfour/ui";
@@ -37,6 +38,7 @@ import {
 import type { RunSqlOptions } from "../model/types";
 import { formatSql } from "../result-utils";
 import { formatDatabaseError } from "../result-utils";
+import { queryDocumentId } from "../model/database-tab-state";
 import { configureSqlEditorThemes } from "./sql-editor-theme";
 
 type MonacoEditor = Parameters<OnMount>[0];
@@ -103,6 +105,7 @@ export function SqlEditorTab({
   const { t } = useI18n();
   const { theme } = useTheme();
   const onRunRef = useRef(onRun);
+  const model = useEditorDocument("sql", sql, configureSqlEditorThemes, queryDocumentId(workspaceId, queryTabId));
   const editorRef = useRef<MonacoEditor | null>(null);
   const completionDisposable = useRef<{ dispose: () => void } | null>(null);
   const selectedConnection = connections.find((connection) => connection.id === selectedConnectionId);
@@ -421,7 +424,7 @@ export function SqlEditorTab({
         // its split pane instead of collapsing to zero height.
         <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
           <Editor
-            beforeMount={configureSqlEditorThemes}
+            {...model}
             defaultLanguage="sql"
             height="100%"
             onChange={(value) => onSqlChange(value ?? "")}
@@ -432,6 +435,7 @@ export function SqlEditorTab({
               minimap: { enabled: false },
               padding: { top: 14, bottom: 14 },
               scrollBeyondLastLine: false,
+              ...model.options,
               wordWrap: "on",
             }}
             theme={`unfour-${theme}`}
