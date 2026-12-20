@@ -68,10 +68,9 @@ function environment(overrides: Partial<WorkspaceEnvironment>): WorkspaceEnviron
   };
 }
 
-function createWrapper() {
-  const client = new QueryClient({
-    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
-  });
+function createWrapper(client = new QueryClient({
+  defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+})) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
@@ -81,6 +80,55 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.resetAllMocks());
 
 describe("useWorkspaceEnvironments", () => {
+  it.each(["changed", "deleted"])("does not restore stale variables when an environment was %s before the save reply", async (change) => {
+    const first = environment({ id: "env-2", variables: [environmentVariable()] });
+    const saved = { ...first, variables: [environmentVariable({ revision: 2, value: "saved" })] };
+    // Editing variables alone leaves the parent revision unchanged.
+    const current = change === "deleted" ? [] :
+      [{ ...first, variables: [environmentVariable({ revision: 3, value: "current" })] }];
+    listMock.mockResolvedValueOnce([first]).mockResolvedValue(current);
+    let finish!: () => void;
+    updateMock.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(saved); }));
+    const client = new QueryClient();
+    const { result } = renderHook(() => useWorkspaceEnvironments("ws-1"), { wrapper: createWrapper(client) });
+    await waitFor(() => expect(result.current.environments).toHaveLength(1));
+    const write = result.current.updateMut.mutateAsync({ id: first.id, name: first.name, variables: saved.variables });
+    await waitFor(() => expect(updateMock).toHaveBeenCalledOnce());
+    await client.refetchQueries({ queryKey: ["workspace-environments", "ws-1"] });
+    finish();
+    await write;
+    expect(client.getQueryData(["workspace-environments", "ws-1"])).toEqual(current);
+  });
+
+  it("keeps a concurrent activation when another write interrupts the reconciliation read", async () => {
+    const first = environment({ isActive: true });
+    const second = environment({ id: "env-2", name: "Test" });
+    const edited = { ...first, name: "Edited", revision: 2 };
+    const copy = environment({ id: "env-3", name: "Copy" });
+    const switched = [{ ...edited, isActive: false }, { ...second, isActive: true }];
+    let activate!: () => void;
+    let finishRead!: () => void;
+    activateMock.mockImplementationOnce(() => new Promise((resolve) => {
+      activate = () => resolve([{ ...first, isActive: false }, switched[1]]);
+    }));
+    updateMock.mockResolvedValueOnce(edited);
+    createMock.mockResolvedValueOnce(copy);
+    listMock.mockResolvedValueOnce([first, second])
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRead = () => resolve(switched); }))
+      .mockResolvedValue([...switched, copy]);
+    const { result } = renderHook(() => useWorkspaceEnvironments("ws-1"), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.environments).toHaveLength(2));
+    const pending = result.current.activateMut.mutateAsync(second.id);
+    await waitFor(() => expect(activateMock).toHaveBeenCalledOnce());
+    await result.current.updateMut.mutateAsync({ id: first.id, name: edited.name, variables: [] });
+    activate();
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await result.current.createMut.mutateAsync(copy.name);
+    finishRead();
+    await pending;
+    await waitFor(() => expect(result.current.environments).toEqual([...switched, copy]));
+  });
+
   it.each(["save", "activation"])("keeps one active environment and fresh content when %s replies last", async (last) => {
     const first = environment({ isActive: true });
     const second = environment({ id: "env-2", name: "Test" });

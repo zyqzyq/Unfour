@@ -37,8 +37,13 @@ export function useDesktopWorkspace() {
   });
   useWorkspaceInit(workspaceQuery.data?.activeWorkspaceId, workspaceLayoutQuery.data, sidebarDatabaseConnectionsQuery.data);
   useLayoutPersistence(activeWorkspace?.id ?? null);
-  const selectEnvironment = (environmentId: string | null) =>
-    activeWorkspace && activateMut.mutate(environmentId);
+  const selectEnvironment = (environmentId: string | null) => {
+    // A menu callback can outlive its workspace. The mutation observer follows
+    // the current workspace, even for the shared "no environment" choice.
+    if (workspaceId && useWorkspaceStore.getState().activeWorkspaceId === workspaceId) {
+      activateMut.mutate(environmentId);
+    }
+  };
   const refreshWorkspaceEnvironments = useCallback(() => {
     if (!activeWorkspace?.id) return;
     void queryClient.refetchQueries({ queryKey: ["workspace-environments", activeWorkspace.id] });

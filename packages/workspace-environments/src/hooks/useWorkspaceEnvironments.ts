@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createWorkspaceEnvironment,
   deleteWorkspaceEnvironment,
@@ -11,21 +11,20 @@ import {
 } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
 import { variableWriteKey } from "../environment-utils";
+import { replaceUnchangedList, writeVariableList } from "./writeVariableList";
 
-// Activation and deletion return entire lists. If another operation changed
-// the cache during IPC, the list may already be stale. Only reread on overlap.
-async function writeEnvironmentList(
-  client: QueryClient,
-  workspaceId: string,
-  write: () => Promise<WorkspaceEnvironment[]>,
+// A variable-only edit does not bump its parent environment revision.
+// Structural sharing keeps unchanged rows stable across cache updates.
+function mergeEnvironmentResult(
+  before: WorkspaceEnvironment[] | undefined,
+  rows: WorkspaceEnvironment[],
+  saved: WorkspaceEnvironment,
 ) {
-  const queryKey = ["workspace-environments", workspaceId];
-  const before = client.getQueryData(queryKey);
-  const saved = await write();
-  await client.cancelQueries({ queryKey });
-  if (client.getQueryData(queryKey) === before) client.setQueryData(queryKey, saved);
-  else await client.invalidateQueries({ queryKey, refetchType: "all" });
-  return saved;
+  const existing = rows.find((row) => row.id === saved.id);
+  if (existing !== before?.find((row) => row.id === saved.id)) return undefined;
+  if (!existing) return [...rows, saved];
+  if (existing.revision > saved.revision) return undefined;
+  return rows.map((row) => row === existing ? { ...saved, isActive: row.isActive } : row);
 }
 
 export function useWorkspaceEnvironmentSelection(workspaceId: string) {
@@ -45,7 +44,7 @@ export function useWorkspaceEnvironmentSelection(workspaceId: string) {
     mutationKey,
     scope: { id: `workspace-environment-activation:${workspaceId}` },
     mutationFn: (environmentId: string | null) =>
-      writeEnvironmentList(queryClient, workspaceId, () => setActiveWorkspaceEnvironment(workspaceId, environmentId)),
+      writeVariableList(queryClient, queryKey, () => setActiveWorkspaceEnvironment(workspaceId, environmentId), replaceUnchangedList),
     onError: (error) => handleError(error, { key: "feedback.api.environmentActivateFailed" }),
   });
   const environments = useMemo(() => query.data ?? [], [query.data]);
@@ -64,23 +63,10 @@ export function useWorkspaceEnvironments(workspaceId: string) {
   const handleError = useFeedbackErrorHandler();
   const queryKey = ["workspace-environments", workspaceId] as const;
   const mutationKey = variableWriteKey(workspaceId);
-  const mergeEnvironment = async (saved: WorkspaceEnvironment) => {
-    await queryClient.cancelQueries({ queryKey });
-    queryClient.setQueryData<WorkspaceEnvironment[]>(queryKey, (current = []) => {
-      const index = current.findIndex((environment) => environment.id === saved.id);
-      if (index < 0) return [...current, saved];
-      return current.map((environment) =>
-        environment.id === saved.id && environment.revision <= saved.revision
-          ? { ...saved, isActive: environment.isActive } : environment,
-      );
-    });
-  };
   const createMut = useMutation({
     mutationKey,
-    mutationFn: (name: string) => createWorkspaceEnvironment(workspaceId, name),
-    // Use mutation results only — do not invalidate here. create→update save
-    // can race a stale list refetch and wipe variables just written by update.
-    onSuccess: mergeEnvironment,
+    mutationFn: (name: string) =>
+      writeVariableList(queryClient, queryKey, () => createWorkspaceEnvironment(workspaceId, name), mergeEnvironmentResult),
   });
   const updateMut = useMutation({
     mutationKey,
@@ -89,21 +75,20 @@ export function useWorkspaceEnvironments(workspaceId: string) {
       name: string;
       variables: WorkspaceVariableInput[];
       expected?: WorkspaceEnvironment;
-    }) =>
+    }) => writeVariableList(queryClient, queryKey, () =>
       updateWorkspaceEnvironmentVariables(
         workspaceId,
         input.id,
         input.name,
         input.variables,
         input.expected,
-      ),
-    onSuccess: mergeEnvironment,
+      ), mergeEnvironmentResult),
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });
   const deleteMut = useMutation({
     mutationKey,
     mutationFn: (environmentId: string) =>
-      writeEnvironmentList(queryClient, workspaceId, () => deleteWorkspaceEnvironment(workspaceId, environmentId)),
+      writeVariableList(queryClient, queryKey, () => deleteWorkspaceEnvironment(workspaceId, environmentId), replaceUnchangedList),
     onError: (error) =>
       handleError(error, { key: "feedback.api.environmentDeleteFailed" }),
   });

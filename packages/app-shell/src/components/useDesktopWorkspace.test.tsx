@@ -7,11 +7,10 @@ import * as commands from "@unfour/command-client";
 import { useWorkspaceStore } from "@unfour/workspace-core";
 import { useDesktopWorkspace } from "./useDesktopWorkspace";
 
-vi.mock("./useWorkspaceInit", () => ({ useWorkspaceInit: () => {} }));
 vi.mock("./useLayoutPersistence", () => ({ useLayoutPersistence: () => {} }));
 vi.mock("@unfour/command-client", async (original) => ({
   ...await original<typeof import("@unfour/command-client")>(),
-  getSystemHealth: vi.fn().mockResolvedValue({}), getWorkspaceLayout: vi.fn().mockResolvedValue({}),
+  getSystemHealth: vi.fn().mockResolvedValue({}), getWorkspaceLayout: vi.fn().mockResolvedValue(null),
   listDatabaseConnections: vi.fn().mockResolvedValue([]), getWorkspaceState: vi.fn(),
   listWorkspaceEnvironments: vi.fn(), setActiveWorkspaceEnvironment: vi.fn(),
 }));
@@ -23,6 +22,12 @@ function setup() {
   const hook = renderHook(() => useDesktopWorkspace(), { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
   return { ...hook, client };
 }
+function switchToB(client: QueryClient) {
+  act(() => {
+    client.setQueryData<commands.WorkspaceState>(["workspaces"], (state) =>
+      state && { ...state, activeWorkspaceId: "b" });
+  });
+}
 beforeEach(() => {
   vi.clearAllMocks();
   useWorkspaceStore.getState().setActiveWorkspace("a");
@@ -30,6 +35,19 @@ beforeEach(() => {
   vi.mocked(commands.listWorkspaceEnvironments).mockImplementation(async (id) => [env(id, id + "1")]);
 });
 afterEach(cleanup);
+
+it("ignores a stale title bar choice after switching workspaces", async () => {
+  vi.mocked(commands.setActiveWorkspaceEnvironment).mockResolvedValue([]);
+  const { result, client } = setup();
+  await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("a1"));
+  const selectInA = result.current.selectEnvironment;
+  switchToB(client);
+  await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("b1"));
+  await act(async () => { selectInA(null); });
+  expect(commands.setActiveWorkspaceEnvironment).not.toHaveBeenCalled();
+  expect(result.current.activeEnvironment?.id).toBe("b1");
+  client.clear();
+});
 
 it("serializes rapid selections, keeps pending through the queue and scopes late results to their workspace", async () => {
   const completions: ((value: commands.WorkspaceEnvironment[]) => void)[] = [];
@@ -42,7 +60,7 @@ it("serializes rapid selections, keeps pending through the queue and scopes late
   await act(async () => completions[0]([env("a", "a2")]));
   await waitFor(() => expect(completions).toHaveLength(2));
   expect(result.current.environmentSwitching).toBe(true);
-  act(() => useWorkspaceStore.getState().setActiveWorkspace("b"));
+  switchToB(client);
   await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("b1"));
   expect(result.current.environmentSwitching).toBe(false);
   await act(async () => completions[1]([env("a", "a3")]));
@@ -81,7 +99,7 @@ it("continues queued choices after failure and keeps different workspace queues 
   await waitFor(() => expect(commands.setActiveWorkspaceEnvironment).toHaveBeenCalledTimes(2));
   expect(result.current.activeEnvironment?.id).toBe("a1");
   expect(result.current.environmentSwitching).toBe(true);
-  act(() => useWorkspaceStore.getState().setActiveWorkspace("b"));
+  switchToB(client);
   await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("b1"));
   act(() => result.current.selectEnvironment("b2"));
   await waitFor(() => expect(result.current.activeEnvironment?.id).toBe("b2"));

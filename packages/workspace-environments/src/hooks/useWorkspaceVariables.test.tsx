@@ -39,10 +39,9 @@ function workspaceVariable(
   };
 }
 
-function createWrapper() {
-  const client = new QueryClient({
-    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
-  });
+function createWrapper(client = new QueryClient({
+  defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+})) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
@@ -52,6 +51,24 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.resetAllMocks());
 
 describe("useWorkspaceVariables", () => {
+  it("keeps a newer workspace variable snapshot when the replace reply arrives last", async () => {
+    const first = [workspaceVariable()];
+    const saved = [workspaceVariable({ value: "saved", revision: 2 })];
+    const current = [workspaceVariable({ value: "current", revision: 3 })];
+    listMock.mockResolvedValueOnce(first).mockResolvedValue(current);
+    let finish!: () => void;
+    replaceMock.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(saved); }));
+    const client = new QueryClient();
+    const { result } = renderHook(() => useWorkspaceVariables("ws-1"), { wrapper: createWrapper(client) });
+    await waitFor(() => expect(result.current.variables).toEqual(first));
+    const write = result.current.replaceMut.mutateAsync({ variables: saved, expected: first });
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledOnce());
+    await client.refetchQueries({ queryKey: ["workspace-variables", "ws-1"] });
+    finish();
+    await write;
+    expect(client.getQueryData(["workspace-variables", "ws-1"])).toEqual(current);
+  });
+
   it("writes replace results into the query cache without a list refetch", async () => {
     listMock.mockResolvedValue([]);
     const saved = [workspaceVariable()];

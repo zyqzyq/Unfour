@@ -195,7 +195,10 @@ describe("WorkspaceEnvironmentsPage", () => {
     const created = environment({ id: "new", name: "QA" });
     createMock.mockResolvedValueOnce(created);
     listEnvironmentsMock.mockResolvedValueOnce([]).mockResolvedValue([created]);
-    updateMock.mockRejectedValueOnce(new Error("Write failed"));
+    updateMock.mockRejectedValueOnce(new Error("Write failed")).mockResolvedValueOnce({
+      ...created,
+      variables: [environmentVariable({ environmentId: created.id, key: "HOST", value: "" })],
+    });
     renderPage(null);
     fireEvent.click(await screen.findByRole("button", { name: "New variable environment" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "QA" } });
@@ -210,6 +213,9 @@ describe("WorkspaceEnvironmentsPage", () => {
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
     expect(updateMock).toHaveBeenLastCalledWith("ws-1", "new", "QA", [expect.objectContaining({ key: "HOST" })], created);
     expect(createMock).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(screen.queryByText("Write failed")).toBeNull();
+    expect(screen.getByDisplayValue("HOST")).toBeVisible();
   });
 
   it("keeps a failed write reviewable after releasing the save lock", async () => {

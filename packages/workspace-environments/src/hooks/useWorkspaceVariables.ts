@@ -6,6 +6,7 @@ import {
   type WorkspaceVariableInput,
 } from "@unfour/command-client";
 import { variableWriteKey } from "../environment-utils";
+import { replaceUnchangedList, writeVariableList } from "./writeVariableList";
 
 export function useWorkspaceVariables(workspaceId: string) {
   const queryClient = useQueryClient();
@@ -19,13 +20,7 @@ export function useWorkspaceVariables(workspaceId: string) {
   const replaceMut = useMutation({
     mutationKey: variableWriteKey(workspaceId),
     mutationFn: ({ variables, expected }: { variables: WorkspaceVariableInput[]; expected: WorkspaceVariable[] }) =>
-      replaceWorkspaceVariables(workspaceId, variables, expected),
-    // Write the mutation result directly so the editor sync effect does not
-    // briefly rehydrate from a stale list while invalidate is in flight.
-    onSuccess: async (saved: WorkspaceVariable[]) => {
-      await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, saved);
-    },
+      writeVariableList(queryClient, queryKey, () => replaceWorkspaceVariables(workspaceId, variables, expected), replaceUnchangedList),
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });
 
