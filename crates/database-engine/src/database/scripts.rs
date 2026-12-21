@@ -7,7 +7,8 @@ use std::sync::{
 };
 use unfour_core::models::{DatabaseScriptInput, DatabaseScriptResult, DatabaseStatementResult};
 
-type RunKey = (String, String);
+// None reserves the workspace for deletion until the transaction finishes.
+type RunKey = (String, Option<String>);
 type Runs = Mutex<HashMap<RunKey, Arc<AtomicBool>>>;
 static RUNS: OnceLock<Runs> = OnceLock::new();
 
@@ -42,6 +43,23 @@ fn select_statements(
 }
 
 impl DatabaseService {
+    /// Exclude new batches until the workspace deletion transaction commits
+    /// or rolls back.
+    pub fn guard_workspace_deletion(&self, workspace_id: &str) -> AppResult<impl Drop + use<>> {
+        let mut runs = RUNS
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| AppError::Config("SQL run registry unavailable".into()))?;
+        if runs.keys().any(|(owner, _)| owner == workspace_id) {
+            return Err(AppError::Validation(
+                "Workspace is busy with a SQL batch or deletion".into(),
+            ));
+        }
+        let key = (workspace_id.to_owned(), None);
+        runs.insert(key.clone(), Arc::new(AtomicBool::new(false)));
+        Ok(RunGuard(key))
+    }
+
     /// Stop schedules no more statements. The current statement is allowed to
     /// finish (or timeout); its actual outcome is preserved, never called rolled back.
     pub fn stop_script(&self, workspace_id: String, run_id: String) -> AppResult<bool> {
@@ -50,7 +68,7 @@ impl DatabaseService {
             .get_or_init(Default::default)
             .lock()
             .map_err(|_| AppError::Config("SQL run registry unavailable".into()))?;
-        if let Some(flag) = runs.get(&(workspace_id, run_id)) {
+        if let Some(flag) = runs.get(&(workspace_id, Some(run_id))) {
             flag.store(true, Ordering::SeqCst);
             return Ok(true);
         }
@@ -66,13 +84,18 @@ impl DatabaseService {
         if input.run_id.trim().is_empty() || input.run_id.len() > 128 {
             return Err(AppError::Validation("invalid SQL run id".into()));
         }
-        let key = (input.query.workspace_id.clone(), input.run_id.clone());
+        let key = (input.query.workspace_id.clone(), Some(input.run_id.clone()));
         let stopped = Arc::new(AtomicBool::new(false));
         {
             let mut runs = RUNS
                 .get_or_init(Default::default)
                 .lock()
                 .map_err(|_| AppError::Config("SQL run registry unavailable".into()))?;
+            if runs.contains_key(&(key.0.clone(), None)) {
+                return Err(AppError::Validation(
+                    "Workspace deletion in progress".into(),
+                ));
+            }
             if runs.contains_key(&key) {
                 return Err(AppError::Validation("SQL run is already active".into()));
             }

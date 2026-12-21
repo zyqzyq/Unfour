@@ -343,6 +343,8 @@ async fn stop_is_workspace_scoped_skips_the_suffix_and_releases_the_run_id() {
     })
     .await
     .expect("active run registration");
+    assert!(service.guard_workspace_deletion(&workspace).is_err());
+    assert!(service.guard_workspace_deletion("unrelated").is_ok());
     let output = task.await.unwrap();
     assert!(output.stopped);
     assert_eq!(output.statements[1].status, "skipped");
@@ -351,6 +353,9 @@ async fn stop_is_workspace_scoped_skips_the_suffix_and_releases_the_run_id() {
         .unwrap());
     let mut next = input(&workspace, &connection.id, "SELECT 1;");
     next.run_id = run_id;
+    let deleting = service.guard_workspace_deletion(&workspace).unwrap();
+    assert!(service.execute_script(next.clone()).await.is_err());
+    drop(deleting);
     assert_eq!(
         service.execute_script(next).await.unwrap().statements[0].status,
         "success"

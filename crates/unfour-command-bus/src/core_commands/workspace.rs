@@ -271,6 +271,7 @@ impl CommandBus {
     }
 
     pub async fn delete_workspace(&self, workspace_id: String) -> AppResult<WorkspaceState> {
+        let _guard = self.database.guard_workspace_deletion(&workspace_id)?;
         let temporary_workspace_id = workspace_id.clone();
         let context = unfour_core::domain::CommandContext::local("workspace.delete");
         let executor_context = context.clone();

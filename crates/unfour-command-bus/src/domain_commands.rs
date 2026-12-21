@@ -174,6 +174,15 @@ impl CommandBus {
         &self,
         page: ExternalApplyPage,
     ) -> AppResult<ExternalApplyReport> {
+        let mut deletion_guards = std::collections::HashMap::new();
+        for change in &page.workspaces {
+            if let ExternalWorkspaceApply::Delete(delete) = change {
+                let id = &delete.entity.workspace_id;
+                if !deletion_guards.contains_key(id) {
+                    deletion_guards.insert(id.clone(), self.database.guard_workspace_deletion(id)?);
+                }
+            }
+        }
         let counts = serde_json::json!({
             "flowDefinitionCount": page.flow_definitions.len(),
             "workspaceCount": page.workspaces.len(),

@@ -3,8 +3,7 @@ use unfour_command_bus::CommandBus;
 use unfour_core::models::{DatabaseConnectionInput, DatabaseQueryInput, DatabaseScriptInput};
 use unfour_local_storage::LocalDb;
 
-#[tokio::test]
-async fn script_activity_failure_does_not_hide_executed_mutations() {
+async fn script_fixture() -> (CommandBus, LocalDb, DatabaseScriptInput, std::path::PathBuf) {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect_with(
@@ -51,11 +50,6 @@ async fn script_activity_failure_does_not_hide_executed_mutations() {
         })
         .await
         .unwrap();
-    // Only the local activity sink fails; SQL runs against a separate test DB.
-    sqlx::query("DROP TABLE activity_events")
-        .execute(db.pool())
-        .await
-        .unwrap();
     let request = DatabaseScriptInput {
         query: DatabaseQueryInput {
             workspace_id,
@@ -73,6 +67,41 @@ async fn script_activity_failure_does_not_hide_executed_mutations() {
         cursor_offset: None,
         explain: false,
     };
+    (bus, db, request, path)
+}
+
+#[tokio::test]
+async fn deleting_a_workspace_cannot_orphan_an_active_batch() {
+    use std::{future::Future, task::Poll};
+    let (bus, db, request, path) = script_fixture().await;
+    let workspace = request.query.workspace_id.clone();
+    // Hold the local connection so the batch is registered but no statement has run.
+    let held = db.pool().acquire().await.unwrap();
+    let batch = bus.execute_database_script(request.clone());
+    tokio::pin!(batch);
+    assert!(
+        std::future::poll_fn(|cx| Poll::Ready(batch.as_mut().poll(cx)))
+            .await
+            .is_pending()
+    );
+    drop(held);
+    let error = bus.delete_workspace(workspace.clone()).await.unwrap_err();
+    assert!(error.to_string().contains("SQL batch"));
+    assert!(bus.stop_database_script(workspace, request.run_id).unwrap());
+    let result = batch.await.unwrap();
+    assert!(result.stopped);
+    assert!(result.statements.iter().all(|s| s.status == "skipped"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn script_activity_failure_does_not_hide_executed_mutations() {
+    let (bus, db, request, path) = script_fixture().await;
+    // Only the local activity sink fails; SQL runs against a separate test DB.
+    sqlx::query("DROP TABLE activity_events")
+        .execute(db.pool())
+        .await
+        .unwrap();
     let result = bus.execute_database_script(request.clone()).await.unwrap();
     assert!(result.statements.iter().all(|s| s.status == "success"));
     assert_eq!(result.warnings, ["database.batch.activityFailed"]);
