@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@unfour/ui";
 import type { RegisterLeaveGuard, WorkspaceLeaveItem } from "@unfour/workspace-core";
@@ -13,27 +13,37 @@ export function useDatabaseLeaveGuard(
 ) {
   const { t } = useI18n();
   const client = useQueryClient();
+  // Unstaged values stay inside their editor. Track only the owning tab.
+  const drafts = useRef(new Set<{ tabId: string }>());
+  const trackDraft = useCallback((tabId: string) => {
+    const entry = { tabId };
+    drafts.current.add(entry);
+    return () => { drafts.current.delete(entry); };
+  }, []);
   useLayoutEffect(() => register?.((reason) => {
-    if (reason === "workspace") return [];
+    if (reason === "workspace" && !drafts.current.size) return [];
     const items: WorkspaceLeaveItem[] = [];
     const { byWorkspace, setActiveTabId } = useDatabaseTabStore.getState();
     // The editor and the sidebar own separate mutation observers. Check the
     // shared cache at close time, even if the editor has since unmounted.
     const workspaces = new Set([currentWorkspaceId, ...Object.keys(byWorkspace)]);
     for (const workspaceId of workspaces) {
-      if (reason === "delete" && workspaceId !== currentWorkspaceId) continue;
-      if (workspaceId === savingRowsIn || client.isMutating({ mutationKey: savedSqlQueryKey(workspaceId) })) {
+      if (reason !== "window" && workspaceId !== currentWorkspaceId) continue;
+      if (reason !== "workspace" && (workspaceId === savingRowsIn || client.isMutating({ mutationKey: savedSqlQueryKey(workspaceId) }))) {
         items.push({ workspaceId, label: t("database.leaveSaving"), busy: true });
       }
       const tabs = byWorkspace[workspaceId]?.tabs ?? [];
       // The page stays mounted across workspace changes. A batch still belongs
       // to the tab where it started, even while another workspace is visible.
-      if (reason === "window" && tabs.some((tab) => tab.kind === "query" && tab.executionRunId)) {
-        items.push({ workspaceId, label: t("database.leaveRunning"), running: true });
+      const runs = tabs.flatMap((tab) => tab.kind === "query" && tab.executionRunId ? [tab.executionRunId] : []);
+      if (reason !== "workspace" && runs.length) {
+        items.push({ workspaceId, id: JSON.stringify(runs.sort()), label: t("database.leaveRunning"), running: true, busy: reason === "delete" });
       }
       tabs.forEach((tab, index) => {
         if (tab.kind === "redis") return;
-        if (tab.kind === "query" ? !queryTabHasUnsavedDraft(tab) : !tab.pendingChanges.length) return;
+        const editing = workspaceId === currentWorkspaceId && tab.kind === "table" &&
+          [...drafts.current].some((draft) => draft.tabId === tab.id);
+        if (!editing && (reason === "workspace" || (tab.kind === "query" ? !queryTabHasUnsavedDraft(tab) : !tab.pendingChanges.length))) return;
         const id = tab.id;
         items.push({
           workspaceId,
@@ -46,4 +56,5 @@ export function useDatabaseLeaveGuard(
     }
     return items;
   }), [client, currentWorkspaceId, register, savingRowsIn, t]);
+  return trackDraft;
 }

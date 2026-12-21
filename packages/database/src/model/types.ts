@@ -22,6 +22,7 @@ export type TableEditing = {
   rowKey: (row: Array<string | null>) => string;
   onApply: () => void;
   onDeleteRow: (row: Array<string | null>, rowKey?: string) => void;
+  trackDraft?: () => () => void;
   onInsertRow: (values: DatabaseCellValue[]) => void;
   onRevert: () => void;
   onUpdateCell: (
@@ -150,6 +151,7 @@ export type DatabaseQueryWorkspaceTab = {
   results: DatabaseQueryResult[];
   statements?: DatabaseStatementResult[];
   executionNotice?: string | null;
+  resultConnection?: DatabaseConnectionStamp;
   executionRunId?: string | null;
   stopRequested?: boolean;
   confirmationSql?: string | null;

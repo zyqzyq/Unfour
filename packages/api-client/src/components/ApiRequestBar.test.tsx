@@ -111,6 +111,13 @@ describe("ApiRequestBar", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     expect(onUpdate).toHaveBeenCalledWith({ historyReviewConfirmed: true });
   });
+  it("disables history review and saving when workspace variables are unavailable", () => {
+    const tab = { ...requestTab(), source: "history" as const };
+    render(<I18nProvider initialLocale="en"><ApiRequestBar tab={tab} reviewReady={false} onNameCommit={vi.fn()} onSave={vi.fn()} onSend={vi.fn()} onUpdate={vi.fn()} /></I18nProvider>);
+    expect(screen.getByRole("checkbox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Save/ })).toBeDisabled();
+  });
+
   it("replaces Send with Stop and prevents repeated cancellation", () => {
     const onStop = vi.fn();
     const sending = { ...requestTab(), sending: true };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { connectionTemporaryHandle, databaseActionContext, databaseConnectionStamp, type DatabaseConnection, type DatabaseTable } from "@unfour/command-client";
 import { onWorkspaceDeleted, useWorkspaceStore } from "@unfour/workspace-core";
@@ -179,13 +179,13 @@ export function DatabasePage({
           databaseTabs.closeTab(tab.id);
         }
       }
-      if (tab.kind === "query") databaseTabs.updateQueryTab(tab.id, { result: null, results: [], statements: [],
+      if (tab.kind === "query") databaseTabs.updateQueryTab(tab.id, { resultConnection: undefined, result: null, results: [], statements: [],
         error: null, pendingConfirmation: false, pendingSqlBatch: null, confirmationSql: null, executionNotice: null });
     }
     setSelectedTable(null);
   }
   const lastDefinitions = useRef(new Map<string, DisplayedDefinition>());
-  useEffect(() => {
+  useLayoutEffect(() => {
     const next = new Map<string, DisplayedDefinition>();
     for (const connection of connections) {
       const key = JSON.stringify([workspaceId, connection.id]);
@@ -197,7 +197,7 @@ export function DatabasePage({
         resetRouteViews(connection.id, old, old.target === target ? connection : undefined);
       } else if (!old && databaseTabs.tabs.some((tab) => {
         if (tab.connectionId !== connection.id || tab.kind === "redis") return false;
-        const expected = tab.kind === "query" ? tab.pendingSqlBatch?.input.expectedConnection
+        const expected = tab.kind === "query" ? tab.pendingSqlBatch?.input.expectedConnection ?? tab.resultConnection
           : !tab.detachedDriver && tab.expectedConnection;
         return expected && JSON.stringify(expected) !== stamp;
       })) {
@@ -319,7 +319,7 @@ export function DatabasePage({
 
   useDatabaseTreeRootLoading({ active, connections, connectionStates, loadConnectionRoot });
   const executePending = sqlRunning || browseMutation.isPending || rowMutation.isPending;
-  useDatabaseLeaveGuard(registerLeaveGuard, workspaceId, rowMutation.isPending ? rowMutation.variables?.workspaceId : undefined);
+  const trackTableDraft = useDatabaseLeaveGuard(registerLeaveGuard, workspaceId, rowMutation.isPending ? rowMutation.variables?.workspaceId : undefined);
   useDatabaseShellIntegration({
     active,
     activeRedis,
@@ -460,7 +460,9 @@ export function DatabasePage({
           structure={structureQuery.data}
           structureError={structureQuery.error}
           structureLoading={context.structureEnabled && structureQuery.isFetching}
-          tableEditing={tableEditing}
+          tableEditing={tableEditing && activeTableTab ? {
+            ...tableEditing, trackDraft: () => trackTableDraft(activeTableTab.id),
+          } : null}
           tabs={databaseTabs.tabs}
           workspaceId={workspaceId}
         />

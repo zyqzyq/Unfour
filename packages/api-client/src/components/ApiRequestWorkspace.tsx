@@ -75,6 +75,7 @@ export function ApiRequestWorkspace({
     <RequestVariablePreview active={active} workspaceId={workspaceId} environmentId={environmentId} tab={activeTab}>
       <ApiRequestBar
         key={`${workspaceId}:${activeTab.id}`}
+        reviewReady={variablesReady}
         routeReady={routing.ready && variablesReady && !(activeTab.draft.temporaryHandle && activeTab.draft.temporaryExecutionMode === "terminalCurl" && !activeTab.draft.terminalConfirmed)}
         routeControl={active && <ApiRoutePicker key={workspaceId} routing={routing} environmentName={environmentName} draft={activeTab.draft.route}
           temporaryExecutionMode={activeTab.draft.temporaryExecutionMode}

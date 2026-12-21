@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Code2, Database, Download, Plus, RefreshCw, RotateCcw, Table2 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type {
   DatabaseCellValue,
   DatabaseActionContext,
@@ -219,6 +219,7 @@ export function TableDataTab({
       {editing ? (
         <>
           <AddRowDialog
+            trackDraft={editing.trackDraft}
             columns={tableMeta?.columns ?? []}
             onOpenChange={setAddOpen}
             onSubmit={(values) => {
@@ -297,12 +298,14 @@ function defaultMode(column: DatabaseTableColumn): DatabaseCellValue["mode"] {
 }
 
 function AddRowDialog({
+  trackDraft,
   columns,
   onOpenChange,
   onSubmit,
   open,
   pending,
 }: {
+  trackDraft?: TableEditing["trackDraft"];
   columns: DatabaseTableColumn[];
   onOpenChange: (open: boolean) => void;
   onSubmit: (values: DatabaseCellValue[]) => void;
@@ -316,6 +319,10 @@ function AddRowDialog({
   function modeFor(column: DatabaseTableColumn) {
     return modes.get(column.name) ?? defaultMode(column);
   }
+
+  const dirty = open && columns.some((column) =>
+    modeFor(column) !== defaultMode(column) || Boolean(draft.get(column.name)));
+  useLayoutEffect(() => dirty ? trackDraft?.() : undefined, [dirty, trackDraft]);
 
   function submit() {
     const values = columns.map((column): DatabaseCellValue => {

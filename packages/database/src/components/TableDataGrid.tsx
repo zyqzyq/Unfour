@@ -43,7 +43,7 @@ const ROW_ACTION_COLUMN_WIDTH = 72;
 
 type CellViewer = { columnName: string; value: string | null };
 type DataRow = Array<string | null> & { pendingRowKey?: string };
-type EditTarget = { row: DataRow; columnIndex: number };
+type EditTarget = { row: DataRow; columnIndex: number; initial: string | null };
 type IndexedPendingChange = {
   change: PendingTableChange;
   valuesByColumn: Map<string, PendingTableChange["values"][number]>;
@@ -112,6 +112,9 @@ export function TableDataGrid({
   const [edit, setEdit] = useState<EditTarget | null>(null);
   const [editValue, setEditValue] = useState("");
   const [editMode, setEditMode] = useState<"value" | "null">("value");
+  const dirty = edit && (editMode === "null" ? null : editValue) !== edit.initial;
+  const trackDraft = editing?.trackDraft;
+  useLayoutEffect(() => dirty ? trackDraft?.() : undefined, [dirty, trackDraft]);
   const [selection, setSelection] = useState<DataTableSelection | null>(null);
   const activeCell = selectedDataCell(selection);
   const [columnsWidths, setColumnsWidths] = useState<Record<string, number>>(() => ({
@@ -367,7 +370,7 @@ export function TableDataGrid({
                 ? () => {
                     setEditValue(value ?? "");
                     setEditMode(value === null ? "null" : "value");
-                    setEdit({ row, columnIndex });
+                    setEdit({ row, columnIndex, initial: value });
                   }
                 : undefined
             }

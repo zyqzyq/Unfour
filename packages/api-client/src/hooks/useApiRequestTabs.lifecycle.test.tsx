@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getApiRoutes, listSshConnections, listTemporaryRoutes, sendApiRequest, saveApiRequest, type RequestExecutionResult, type SshConnection } from "@unfour/command-client";
+import { listWorkspaceVariables, getApiRoutes, listSshConnections, listTemporaryRoutes, sendApiRequest, saveApiRequest, type RequestExecutionResult, type SshConnection } from "@unfour/command-client";
 import { useApiRequestTabs } from "./useApiRequestTabs";
 import { parseCurl } from "../model/curl-import";
 import { resetApiRequestTabStore, useApiRequestTabStore } from "../model/api-request-tab-state";
@@ -12,6 +12,7 @@ vi.mock("@unfour/command-client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@unfour/command-client")>(),
   listSavedApiRequests: vi.fn().mockResolvedValue([]),
   listApiHistory: vi.fn().mockResolvedValue([]),
+  listWorkspaceVariables: vi.fn().mockResolvedValue([]),
   listWorkspaceEnvironments: vi.fn().mockResolvedValue([]),
   getApiRoutes: vi.fn().mockResolvedValue({ request: { mode: "inherit" }, environment: { mode: "direct" }, effective: { mode: "direct" }, environmentId: null }),
   listSshConnections: vi.fn().mockResolvedValue([]),
@@ -83,6 +84,28 @@ it("blocks both sending and saving a history snapshot until reviewed and repaire
   expect(sendApiRequest).not.toHaveBeenCalled();
   expect(saveApiRequest).not.toHaveBeenCalled();
   expect(result.current.activeTab!.saveError).toContain("Replace or remove");
+});
+
+it("revokes a history review when a refresh fails despite cached variables, without pinning saved templates", async () => {
+  const { result } = await setup();
+  const source = (value: "history" | "saved") => act(() => {
+    const workspace = useApiRequestTabStore.getState().byWorkspace.w;
+    useApiRequestTabStore.setState({ byWorkspace: { w: { ...workspace, tabs: workspace.tabs.map((tab) => ({ ...tab, source: value })) } } });
+  });
+  source("history");
+  await waitFor(() => expect(result.current.reviewVariables.isSuccess).toBe(true));
+  act(() => result.current.updateDraft("new:1", { historyReviewConfirmed: true }));
+  vi.mocked(listWorkspaceVariables).mockRejectedValueOnce(new Error("offline"));
+  await act(async () => { await result.current.reviewVariables.refetch(); });
+  expect(result.current.activeTab?.draft.historyReviewConfirmed).toBe(false);
+  act(() => result.current.updateDraft("new:1", { historyReviewConfirmed: true }));
+  await act(async () => { await result.current.saveTab(result.current.activeTab!); });
+  expect(saveApiRequest).not.toHaveBeenCalled();
+  source("saved");
+  vi.mocked(sendApiRequest).mockResolvedValueOnce(execution);
+  await act(async () => result.current.sendTab(result.current.activeTab!));
+  expect(sendApiRequest).toHaveBeenCalledOnce();
+  expect(vi.mocked(sendApiRequest).mock.lastCall![2]).not.toHaveProperty("expectedVariables");
 });
 
 it("ignores repeated sends, including calls with the same stale tab object", async () => {

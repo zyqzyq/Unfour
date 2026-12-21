@@ -11,7 +11,8 @@ function reviewInputs(client: QueryClient, workspaceId: string) {
   const environment = client.getQueryData<WorkspaceEnvironment[]>(["workspace-environments", workspaceId])?.find((e) => e.isActive);
   return {
     environment,
-    variables: client.getQueryData<WorkspaceVariable[]>(["workspace-variables", workspaceId]),
+    variables: client.getQueryState(["workspace-variables", workspaceId])?.status === "success"
+      ? client.getQueryData<WorkspaceVariable[]>(["workspace-variables", workspaceId]) : undefined,
     routes: client.getQueryData<ApiRoutes>(routeQueryKey(workspaceId, null, environment?.id)),
     hosts: client.getQueryData<SshConnection[]>(["ssh-connections", workspaceId]),
   };
@@ -71,7 +72,7 @@ export function useHistoryReview(workspaceId: string, enabled: boolean, environm
 
 export function historyVariableVersions(client: QueryClient, workspaceId: string) {
   const { variables, environment } = reviewInputs(client, workspaceId);
-  if (!variables || client.getQueryState(["workspace-variables", workspaceId])?.status !== "success") return;
+  if (!variables) return;
   const revisions = (rows: WorkspaceVariable[]) => Object.fromEntries(rows.map(({ id, revision }) => [id, revision]));
   return { workspace: revisions(variables), environment: revisions(environment?.variables ?? []) };
 }

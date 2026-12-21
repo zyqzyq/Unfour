@@ -133,7 +133,7 @@ export function SqlEditorTab({
   // Run All always executes the full editor script. Pending confirmation is a
   // separate action: shortcuts and Run buttons must not resume the stored batch.
   const runAllFromEditor = () => {
-    if (!active || !selectedConnectionId || executePending || pendingConfirmation || !sql.trim()) {
+    if (!active || !selectedConnection || executePending || pendingConfirmation || !sql.trim()) {
       return;
     }
     onRun({ mode: "all" });
@@ -142,7 +142,7 @@ export function SqlEditorTab({
   // Run Selected executes only the highlighted text. No selection, current
   // statement, or full-script fallback. Do not treat this as confirmation.
   const runSelectedFromEditor = () => {
-    if (!active || !selectedConnectionId || executePending || pendingConfirmation) {
+    if (!active || !selectedConnection || executePending || pendingConfirmation) {
       return;
     }
     const selected = editorSelectionSql(editorRef.current);
@@ -281,7 +281,7 @@ export function SqlEditorTab({
             </Button>
           ) : pendingConfirmation ? (
             <>
-              <Button disabled={executePending} onClick={confirmPendingRun} size="sm" type="button">
+              <Button disabled={executePending || !selectedConnection} onClick={confirmPendingRun} size="sm" type="button">
                 <Play size={13} />
                 {t("database.actions.confirmRun")}
               </Button>
@@ -292,7 +292,7 @@ export function SqlEditorTab({
           ) : (
             <>
               <Button
-                disabled={executePending || !selectedConnectionId || !sql.trim()}
+                disabled={executePending || !selectedConnection || !sql.trim()}
                 onClick={runAllFromEditor}
                 size="sm"
                 type="button"
@@ -301,7 +301,7 @@ export function SqlEditorTab({
                 {t("database.actions.runAll")}
               </Button>
               <Button
-                disabled={executePending || !selectedConnectionId || !sql.trim() || !hasSelection}
+                disabled={executePending || !selectedConnection || !sql.trim() || !hasSelection}
                 onClick={runSelectedFromEditor}
                 size="sm"
                 type="button"
@@ -313,7 +313,7 @@ export function SqlEditorTab({
             </>
           )}
           <Button
-            disabled={!selectedConnectionId || !sql.trim() || executePending}
+            disabled={!selectedConnection || !sql.trim() || executePending}
             onClick={explainFromEditor}
             size="sm"
             type="button"
@@ -380,9 +380,9 @@ export function SqlEditorTab({
             className="h-7 w-[180px] text-[12px]"
             onChange={(event) => onSelectConnection(event.target.value)}
             options={connections.map((connection) => ({ label: connection.name, value: connection.id }))}
-            value={selectedConnectionId ?? ""}
+            value={selectedConnection?.id ?? ""}
           >
-            {!selectedConnectionId && <option value="">{t("database.connection.select")}</option>}
+            {!selectedConnection && connections.length > 0 && <option value="">{t("database.connection.select")}</option>}
             {!connections.length && <option value="">{t("database.connection.none")}</option>}
           </Select>
           {(catalogOptions.length > 0 || queryCatalog) && (
@@ -413,12 +413,7 @@ export function SqlEditorTab({
           </span>
         </ToolbarGroup>
       </Toolbar>
-      {connections.length === 0 ? (
-        <EmptyState className="m-2 min-h-0 flex-1">{t("database.editor.empty")}</EmptyState>
-      ) : (
-        // Monaco defaults to height:100%, which only resolves against a parent
-        // with a definite height. Give it a flex-sized box so the editor fills
-        // its split pane instead of collapsing to zero height.
+      {/* Recent SQL remains editable before the first connection is set up. */}
         <div className="min-h-0 flex-1 bg-[var(--u-color-canvas)]">
           <Editor
             {...model}
@@ -438,7 +433,6 @@ export function SqlEditorTab({
             value={sql}
           />
         </div>
-      )}
       {saveInput && <Dialog onOpenChange={(open) => !open && saveDialog.close()} open>
         <DialogContent title={t("database.saved.saveTitle")}>
           <DialogHeader>

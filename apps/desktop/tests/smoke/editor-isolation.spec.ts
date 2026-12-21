@@ -56,7 +56,7 @@ for (const kind of ["SQL", "script"]) {
       await button(page, "New Query").click();
     } else await button(page, "Scripts").click();
     await typeInEditor(page, "cursorWord + cursorWord + cursorWordSuffix");
-    await page.keyboard.press("Home");
+    await page.keyboard.press("Control+Home");
     await page.keyboard.press("ArrowRight");
     const highlights = editor(page).locator(".wordHighlightText, .wordHighlight, .wordHighlightStrong");
     await expect(highlights).toHaveCount(2);
@@ -65,7 +65,7 @@ for (const kind of ["SQL", "script"]) {
     await button(page, kind === "SQL" ? "New Query" : "Post-response").click();
     await expect(editor(page)).not.toHaveAttribute("data-uri", original!);
     await typeInEditor(page, "cursorWord + cursorWord");
-    await page.keyboard.press("Home");
+    await page.keyboard.press("Control+Home");
     await expect(highlights).toHaveCount(2);
     expect(errors).toEqual([]);
   });
@@ -147,7 +147,7 @@ test("request and response bodies highlight locally and cancel pending work on u
   await page.getByText("raw", { exact: true }).first().click();
   await typeInEditor(page, "bodyword + bodyword");
   const highlights = editor(page).locator(".wordHighlightText, .wordHighlight, .wordHighlightStrong");
-  await page.keyboard.press("Home");
+  await page.keyboard.press("Control+Home");
   await expect(highlights).toHaveCount(2);
   await page.keyboard.press("End");
   await button(page, "New Request").evaluate((node: HTMLElement) => node.click());
@@ -156,7 +156,7 @@ test("request and response bodies highlight locally and cancel pending work on u
   await button(page, "Send").first().click();
   await expect(editor(page)).toContainText("echo");
   await editor(page).click({ position: { x: 105, y: 24 } });
-  await page.keyboard.press("Home");
+  await page.keyboard.press("Control+Home");
   await expect(highlights).toHaveCount(2);
   await page.keyboard.press("End");
   await button(page, "New Request").evaluate((node: HTMLElement) => node.click());

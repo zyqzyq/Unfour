@@ -95,6 +95,20 @@ it("reconciles a refresh received during a save after that save fails", async ()
   expect(result.current.activeTab?.draft.name).toBe("Local");
 });
 
+it("does not discard edits made after Reload was requested", async () => {
+  const { result, client } = await setup();
+  const latest = { ...saved, revision: 2, name: "External" };
+  act(() => result.current.updateDraft("saved:r", { name: "Old draft" }));
+  act(() => client.setQueryData(["api-saved", "w"], [latest]));
+  await waitFor(() => expect(result.current.activeTab?.externalChange).toBe("updated"));
+  let finish!: (rows: ApiSavedRequest[]) => void;
+  vi.mocked(listSavedApiRequests).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const reload = result.current.reloadTab(result.current.activeTab!);
+  act(() => result.current.updateDraft("saved:r", { name: "New draft" }));
+  await act(async () => { finish([latest]); await reload; });
+  expect(result.current.activeTab).toMatchObject({ draft: { name: "New draft" }, externalChange: "updated" });
+});
+
 it("keeps the draft when explicit reload fails instead of applying stale cached data", async () => {
   const { result } = await setup();
   act(() => result.current.updateDraft("saved:r", { name: "Local draft" }));

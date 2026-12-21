@@ -26,6 +26,7 @@ export function ApiRequestBar({
   urlInputRef,
   routeControl,
   routeReady = true,
+  reviewReady = true,
 }: {
   onNameCommit: (name: string) => void;
   onNameEditingChange?: (editing: boolean) => void;
@@ -37,6 +38,7 @@ export function ApiRequestBar({
   urlInputRef?: RefObject<HTMLInputElement | null>;
   routeControl?: ReactNode;
   routeReady?: boolean;
+  reviewReady?: boolean;
 }) {
   const { t } = useI18n();
   const isMac = usePlatform() === "macos";
@@ -127,7 +129,7 @@ export function ApiRequestBar({
           aria-busy={tab.saving}
           aria-keyshortcuts={isMac ? "Meta+S" : "Control+S"}
           className="h-[38px] min-w-20 px-2.5"
-          disabled={tab.saving || Boolean(tab.externalChange) || Boolean(reviewBlock)}
+          disabled={tab.saving || !reviewReady || Boolean(tab.externalChange) || Boolean(reviewBlock)}
           ref={saveButtonRef}
           size="sm"
           onClick={handleSave}
@@ -148,7 +150,7 @@ export function ApiRequestBar({
             </p>
           )}
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={Boolean(tab.draft.historyReviewConfirmed)} disabled={redacted}
+            <input type="checkbox" checked={Boolean(tab.draft.historyReviewConfirmed)} disabled={redacted || !reviewReady}
               data-history-review={redacted ? undefined : tab.id}
               onChange={(event) => onUpdate({ historyReviewConfirmed: event.target.checked })} />
             {t("api.history.reviewConfirmed")}

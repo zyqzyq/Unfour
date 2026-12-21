@@ -80,6 +80,20 @@ describe("TableDataGrid", () => {
     expect(clipboardData.setData).toHaveBeenCalledWith("text/plain", `1\tAda Lovelace\r\n\t"first\t""${"x".repeat(260)}""\nlast"`);
   });
 
+  it("registers a changed cell before blur and drops it on Escape without staging", () => {
+    const release = vi.fn();
+    const trackDraft = vi.fn(() => release);
+    render(<TableDataGrid editing={{ ...editing, pendingChanges: [], trackDraft }} result={result} />);
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Ada" }));
+    const editor = screen.getByDisplayValue("Ada");
+    expect(trackDraft).not.toHaveBeenCalled();
+    fireEvent.change(editor, { target: { value: "edited" } });
+    expect(trackDraft).toHaveBeenCalledOnce();
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(release).toHaveBeenCalledOnce();
+    expect(editing.onUpdateCell).not.toHaveBeenCalled();
+  });
+
   it("keeps native shortcut and copy behavior in an active cell editor", () => {
     render(<TableDataGrid editing={editing} result={result} />);
     const cell = screen.getByRole("button", { name: "Ada Lovelace" });

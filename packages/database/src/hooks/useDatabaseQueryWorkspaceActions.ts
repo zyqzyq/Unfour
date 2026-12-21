@@ -185,6 +185,7 @@ export function useDatabaseQueryWorkspaceActions({
       databaseTabs.updateQueryTab(activeQueryTab.id, {
         catalog: connections.find((item) => item.id === connectionId && item.driver !== "sqlite")?.database || null,
         connectionId,
+        resultConnection: undefined, result: null, results: [], statements: [], executionNotice: null, activeResultIndex: 0,
         error: null,
         pendingConfirmation: false,
         pendingSqlBatch: null,

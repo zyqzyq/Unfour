@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@unfour/ui";
-import { databaseConnectionStamp, executeDatabaseScript, listDatabaseConnections, saveSavedSql, type SavedSql } from "@unfour/command-client";
+import { listDatabaseQueryHistory, databaseConnectionStamp, executeDatabaseScript, listDatabaseConnections, saveSavedSql, type SavedSql } from "@unfour/command-client";
 import { useWorkspaceStore, type RegisterLeaveGuard } from "@unfour/workspace-core";
 import { DatabasePage } from "./DatabasePage";
 import { connection, deferred, table } from "./hooks/database-controller.test-fixtures";
@@ -15,9 +15,11 @@ import { resetDatabaseTabStore, useDatabaseTabStore } from "./model/database-tab
 vi.mock("@monaco-editor/react", () => ({
   default: function MockEditor({
     onMount,
+    onChange,
     value,
   }: {
     onMount?: (editor: unknown, monaco: unknown) => void;
+    onChange?: (value: string) => void;
     value?: string;
   }) {
     const onMountRef = useRef(onMount);
@@ -46,7 +48,7 @@ vi.mock("@monaco-editor/react", () => ({
       });
       return () => disposal.forEach((listener) => listener());
     }, []);
-    return <textarea aria-label="sql editor" readOnly value={value} />;
+    return <textarea aria-label="sql editor" onChange={(event) => onChange?.(event.target.value)} value={value} />;
   },
 }));
 
@@ -94,6 +96,27 @@ async function openSaveDialog() {
   fireEvent.click(await screen.findByRole("menuitem", { name: "Save SQL" }));
   fireEvent.change(await screen.findByPlaceholderText("Snippet name"), { target: { value: "Original snippet" } });
 }
+
+it("opens and edits Recent SQL with no connection, leaving execution disabled", async () => {
+  resetDatabaseTabStore();
+  useWorkspaceStore.setState({ selectedDatabaseConnectionId: null });
+  vi.mocked(listDatabaseConnections).mockResolvedValue([]);
+  vi.mocked(listDatabaseQueryHistory).mockResolvedValueOnce([{
+    id: "old", workspaceId: "ws", sql: "SELECT 42", connectionName: "Gone", connectionId: "gone",
+    executedAt: "2026-01-01T00:00:00Z", classification: null, status: "success", rowCount: 1,
+    error: null, durationMs: null, affectedRows: null,
+  }]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><I18nProvider initialLocale="en">
+    <DatabasePage workspaceId="ws" />
+  </I18nProvider></QueryClientProvider>);
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Recent SQL" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /SELECT 42/ }));
+  fireEvent.change(await screen.findByDisplayValue("SELECT 42"), { target: { value: "SELECT 43" } });
+  expect(screen.getByLabelText("sql editor")).toHaveValue("SELECT 43");
+  expect(screen.getByRole("button", { name: "Run All" })).toBeDisabled();
+  expect(execute).not.toHaveBeenCalled();
+});
 
 it("keeps a SQL save with its original tab when closing the window leads to Review", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -263,15 +286,16 @@ it("shows the SQL editor activity warning without rerunning the script", async (
   const client = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
-  render(
-    <QueryClientProvider client={client}>
+  const page = (workspaceId: string) => <QueryClientProvider client={client}>
       <I18nProvider initialLocale="en" storageKey="sql-activity-test">
-        <DatabasePage workspaceId="ws" workspaceName="Workspace" />
+        <DatabasePage workspaceId={workspaceId} workspaceName="Workspace" />
       </I18nProvider>
-    </QueryClientProvider>,
-  );
+    </QueryClientProvider>;
+  const view = render(page("ws"));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Run All" }));
+  const run = await screen.findByRole("button", { name: "Run All" });
+  await waitFor(() => expect(run).toBeEnabled());
+  fireEvent.click(run);
   expect(await screen.findByText("kept-row")).toBeVisible();
   expect(screen.getByText(/local activity logging failed/)).toBeVisible();
   const query = useDatabaseTabStore.getState().byWorkspace.ws.tabs.find(
@@ -284,8 +308,16 @@ it("shows the SQL editor activity warning without rerunning the script", async (
   expect(execute).toHaveBeenCalledTimes(1);
   expect(execute.mock.calls[0][0]).toEqual(expect.objectContaining({
     confirmMutation: false,
+    expectedConnection: databaseConnectionStamp(connection("pg", "postgres")),
     connectionId: "pg",
     sql: "INSERT INTO effects(n) VALUES (1);",
   }));
-  await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+  view.rerender(page("other"));
+  const moved = { ...connection("pg", "postgres"), revision: 2, host: "new.example.test" };
+  vi.mocked(listDatabaseConnections).mockResolvedValue([moved]);
+  client.setQueryData(databaseConnectionsQueryKey("ws"), [moved]);
+  view.rerender(page("ws"));
+  await waitFor(() => expect(screen.queryByText("kept-row")).not.toBeInTheDocument());
+  expect(screen.getByLabelText("sql editor")).toHaveValue("INSERT INTO effects(n) VALUES (1);");
+  expect(execute).toHaveBeenCalledTimes(1);
 });

@@ -53,7 +53,7 @@ export function useDatabaseSqlRunner({
   function currentRunTab(batch: SqlBatchState) {
     const tab = useDatabaseTabStore.getState().byWorkspace[workspaceId]?.tabs.find((item) => item.id === batch.tabId);
     if (tab?.kind !== "query" || tab.executionRunId !== batch.input.runId) return;
-    if (tab.connectionId === batch.input.connectionId &&
+    if (tab.connectionId === batch.input.connectionId && tab.resultConnection === batch.input.expectedConnection &&
       (batch.routeVersion ?? 0) === databaseRouteVersion(workspaceId, batch.input.connectionId)) return tab;
     databaseTabs.updateQueryTab(tab.id, { executionRunId: null, stopRequested: false, loading: false, executionNotice: null });
   }
@@ -63,6 +63,7 @@ export function useDatabaseSqlRunner({
       error: null, loading: true, pendingConfirmation: false, pendingSqlBatch: null,
       result: null, results: [], statements: [], activeResultIndex: 0, resultTab: "results",
       executionNotice: null,
+      resultConnection: batch.input.expectedConnection,
       executionRunId: batch.input.runId, stopRequested: false, confirmationSql: null,
     });
     try {

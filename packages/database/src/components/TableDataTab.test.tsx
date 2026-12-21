@@ -53,14 +53,19 @@ describe("TableDataTab", () => {
     const columns = ["constructor", "__proto__", " state "].map((name) => ({
       name, dataType: "TEXT", nullable: false, primaryKey: false,
     }));
+    const release = vi.fn();
+    const trackDraft = vi.fn(() => release);
     const onInsertRow = vi.fn();
-    render(<TableDataTab editing={{ ...editing, onInsertRow }} executePending={false}
+    render(<TableDataTab editing={{ ...editing, onInsertRow, trackDraft }} executePending={false}
       onPageChange={vi.fn()} onRefresh={vi.fn()} onTableFilter={vi.fn()} onTableSort={vi.fn()}
       result={result} table={{ ...table, columns }} tableFilter="" tableSort={null}
       tableView={{ pageIndex: 0, pageSize: 50, readOnly: false, tableName: "events", totalRows: 1 }} />);
     fireEvent.click(screen.getByRole("button", { name: "Add Row" }));
     fireEvent.change(screen.getByLabelText('Value for " state "'), { target: { value: "done" } });
+    expect(trackDraft).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Stage Row" }));
+    expect(release).toHaveBeenCalledOnce();
     expect(onInsertRow).toHaveBeenCalledWith([
       { column: "constructor", mode: "value", value: "" },
       { column: "__proto__", mode: "value", value: "" },

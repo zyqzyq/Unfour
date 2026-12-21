@@ -368,7 +368,8 @@ export function useApiRequestTabs(workspaceId: string) {
         useApiRequestTabStore.getState().failTabSave(workspaceId, tab.id, t(`api.external.${tab.externalChange}`));
         return null;
       }
-      const replayError = historyReplayError(tab, t);
+      const replayError = historyReplayError(tab, t) ?? (tab.source === "history" && !historyVariableVersions(queryClient, workspaceId)
+        ? t("api.history.variablesUnavailable") : null);
       if (replayError) {
         useApiRequestTabStore.getState().failTabSave(workspaceId, tab.id, replayError);
         return null;
@@ -391,7 +392,7 @@ export function useApiRequestTabs(workspaceId: string) {
         return null;
       }
     },
-    [saveRequest, workspaceId, t],
+    [queryClient, saveRequest, workspaceId, t],
   );
 
   return {
@@ -418,7 +419,12 @@ export function useApiRequestTabs(workspaceId: string) {
       const result = await savedQuery.refetch();
       if (!result.isSuccess) return;
       const saved = result.data?.find((item) => item.id === tab.savedRequestId);
-      if (saved) useApiRequestTabStore.getState().reloadSaved(workspaceId, tab.id, saved);
+      const store = useApiRequestTabStore.getState();
+      const current = store.byWorkspace[workspaceId]?.tabs.find((item) => item.id === tab.id);
+      // Reload discards only the draft the user saw when clicking the button.
+      if (saved && current?.draft === tab.draft && !current.nameEditing && current.editorId === tab.editorId) {
+        store.reloadSaved(workspaceId, tab.id, saved);
+      }
     },
     saveTab,
     selectTab: (tabId: string) =>

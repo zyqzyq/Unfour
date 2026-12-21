@@ -69,6 +69,30 @@ it("attributes a row save and running query to the workspace where they started"
   expect(guard()("window")).toEqual([]);
 });
 
+it("guards the owning table before edits have reached pending changes", () => {
+  const { result, guard } = mount();
+  const id = useDatabaseTabStore.getState().openTableTab("A", "db", {
+    catalog: null, schema: null, name: "private", kind: "table", columns: [],
+  });
+  const stop = result.current(id);
+  for (const reason of ["window", "workspace", "delete"] as const) {
+    expect(guard()(reason)).toMatchObject([{ workspaceId: "A", label: "database.leaveTable" }]);
+  }
+  stop();
+  expect(guard()("window")).toEqual([]);
+});
+
+it("blocks deletion of the owning workspace until the SQL batch settles", () => {
+  const { guard } = mount();
+  const store = useDatabaseTabStore.getState();
+  const id = store.openQueryTab("A");
+  store.updateQueryTab("A", id, { executionRunId: "run" });
+  expect(guard()("delete")).toMatchObject([{ workspaceId: "A", busy: true, running: true }]);
+  expect(guard()("window")).toMatchObject([{ workspaceId: "A", busy: false, running: true }]);
+  store.updateQueryTab("A", id, { executionRunId: null });
+  expect(guard()("delete")).toEqual([]);
+});
+
 it("guards an unmounted editor's SQL save in another workspace only until the write settles", async () => {
   const { guard } = mount();
   useDatabaseTabStore.getState().openQueryTab("B");
