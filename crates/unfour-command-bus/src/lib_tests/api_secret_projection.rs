@@ -264,13 +264,16 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
     for item in [
         variable("source", marker, true, true),
         variable("before", "old", false, true),
+        // An older client stored the same response value under an ordinary key.
+        variable("renewed", "response-script-copy-canary", false, true),
+        variable("unrelated", "https://example.test/v2", false, true),
     ] {
         bus.workspace_environment_variable_create(workspace.clone(), environment.id.clone(), item)
             .await
             .unwrap();
     }
     let (url, _receiver) = spawn_api_test_server_with_body(|_| {
-        r#"{"data":[{"access_token":"response-script-copy-canary","token_count":3}]}"#.into()
+        r#"{"data":[{"access_token":"response-script-copy-canary","token_count":3,"api_key":"v2"}]}"#.into()
     });
     let mut input = api_script_test_input(workspace.clone(), url);
     input.temporary_variables.push(KeyValue {
@@ -299,6 +302,7 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         pm.environment.set('visibleAfter', pm.environment.get('visible'));
         pm.environment.set('baseAfter', pm.environment.get('base'));
         pm.environment.set('session', 'Bearer ' + pm.response.json().data[0].access_token);
+        pm.environment.set('renewed', pm.response.json().data[0].access_token);
         pm.environment.set('count', String(pm.response.json().data[0].token_count));
     "#
         .into(),
@@ -324,6 +328,7 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         ("after", marker),
         ("fromHeader", header),
         ("session", "Bearer response-script-copy-canary"),
+        ("renewed", "response-script-copy-canary"),
     ] {
         let stored = active.variables.iter().find(|row| row.key == name).unwrap();
         assert_eq!(stored.value, value);
@@ -352,6 +357,7 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         .await
         .unwrap();
     assert_eq!(exported.content.matches("public-value").count(), 2);
+    assert!(exported.content.contains("https://example.test/v2"));
     assert_eq!(
         exported.content.matches("https://example.test/v1").count(),
         2

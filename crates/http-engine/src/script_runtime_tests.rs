@@ -14,6 +14,7 @@ pub(super) fn input(phase: ScriptPhase) -> ScriptRunInput {
             key: "token".to_string(),
             value: "secret-value".to_string(),
             enabled: true,
+            written: false,
         }],
         variables: vec![],
         has_environment: true,
@@ -43,6 +44,14 @@ async fn environment_variables_are_transactional_output() {
     assert_eq!(outcome.environment.len(), 1);
     assert_eq!(outcome.environment[0].key, "next");
     assert_eq!(outcome.environment[0].value, "secret-value");
+    assert!(outcome.environment[0].written);
+    let mut next = input(ScriptPhase::PostResponse);
+    next.environment = outcome.environment;
+    let after = run_script("pm.environment.set('other', 'public');".into(), next)
+        .await
+        .unwrap();
+    assert!(!after.environment[0].written);
+    assert!(after.environment[1].written);
 }
 
 #[tokio::test]
@@ -52,6 +61,7 @@ async fn temporary_variables_override_environment() {
         key: "token".to_string(),
         value: "temporary".to_string(),
         enabled: true,
+        written: false,
     });
     let outcome = run_script(
         r#"pm.request.url = "https://example.test/" + pm.variables.get("token");"#.to_string(),

@@ -73,8 +73,18 @@ async fn script_fixture() -> (CommandBus, LocalDb, DatabaseScriptInput, std::pat
 #[tokio::test]
 async fn deleting_a_workspace_cannot_orphan_an_active_batch() {
     use std::{future::Future, task::Poll};
+    use unfour_core::domain::{
+        DomainEntityKey, DomainEntityType, ExternalDelete, ExternalWorkspaceApply,
+    };
     let (bus, db, request, path) = script_fixture().await;
     let workspace = request.query.workspace_id.clone();
+    let sync_bus = CommandBus::from_db(db.clone()).await.unwrap();
+    let remote_delete = || {
+        ExternalWorkspaceApply::Delete(ExternalDelete {
+            entity: DomainEntityKey::new(DomainEntityType::Workspace, &workspace, &workspace),
+            deleted_at: "2026-12-20T09:00:00Z".into(),
+        })
+    };
     // Hold the local connection so the batch is registered but no statement has run.
     let held = db.pool().acquire().await.unwrap();
     let batch = bus.execute_database_script(request.clone());
@@ -87,10 +97,30 @@ async fn deleting_a_workspace_cannot_orphan_an_active_batch() {
     drop(held);
     let error = bus.delete_workspace(workspace.clone()).await.unwrap_err();
     assert!(error.to_string().contains("SQL batch"));
-    assert!(bus.stop_database_script(workspace, request.run_id).unwrap());
+    let blocked = sync_bus
+        .apply_external_workspaces(vec![remote_delete()])
+        .await;
+    assert!(
+        matches!(blocked, Err(unfour_core::AppError::Validation(message)) if message.contains("SQL batch"))
+    );
+    assert!(bus
+        .stop_database_script(workspace.clone(), request.run_id)
+        .unwrap());
     let result = batch.await.unwrap();
     assert!(result.stopped);
     assert!(result.statements.iter().all(|s| s.status == "skipped"));
+    assert_eq!(
+        bus.list_workspaces().await.unwrap().active_workspace_id,
+        workspace
+    );
+    sync_bus
+        .apply_external_workspaces(vec![remote_delete()])
+        .await
+        .unwrap();
+    assert_ne!(
+        bus.list_workspaces().await.unwrap().active_workspace_id,
+        workspace
+    );
     let _ = std::fs::remove_file(path);
 }
 

@@ -3,7 +3,7 @@
 use super::support::*;
 use unfour_cloud_sync::PushOperation;
 
-fn queue_download_snapshot(
+pub(super) fn queue_download_snapshot(
     transport: &MockTransport,
     workspace_id: &str,
     cursor: i64,

@@ -457,7 +457,10 @@ impl CommandBus {
                 let current = existing.get(variable.key.as_str()).copied();
                 // A copied credential must not become public on export or sync
                 // merely because its new variable has an innocuous key.
-                let copied = current.is_none_or(|old| old.value != variable.value)
+                // Re-evaluate an explicit refresh of a legacy public value even
+                // when the server returns the same token. Leave other rows alone.
+                let copied = (variable.written
+                    || current.is_none_or(|old| old.value != variable.value))
                     && credentials
                         .iter()
                         .any(|value| !value.is_empty() && variable.value.contains(value.as_str()));
@@ -526,6 +529,7 @@ fn script_input(
                     key: variable.key.clone(),
                     value: variable.value.clone(),
                     enabled: variable.is_enabled,
+                    written: false,
                 })
                 .collect()
         })
@@ -581,6 +585,7 @@ fn script_variable_from_key_value(value: &KeyValue) -> ScriptVariable {
         key: value.key.clone(),
         value: value.value.clone(),
         enabled: value.enabled,
+        written: false,
     }
 }
 
