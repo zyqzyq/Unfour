@@ -14,6 +14,8 @@ import { FlowEditorDialogs } from "./FlowEditorDialogs";
 import { useFlowWorkspaceData } from "./useFlowWorkspaceData";
 import { useFlowEditor } from "./useFlowEditor";
 import { useFlowRuns } from "./useFlowRuns";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
+import { useDesktopFlowRuns } from "./useDesktopFlowRuns";
 import { getFlowPageValidation } from "./flowPageValidation";
 
 type FlowPageProps = {
@@ -22,16 +24,18 @@ type FlowPageProps = {
   onExpandSidebar?: () => void;
   workspaceId: string; onSidebarContentChange: (node: ReactNode) => void; onDirtyChange?: (dirty: boolean) => void;
   onSavingChange?: (saving: boolean) => void;
+  registerLeaveGuard?: RegisterLeaveGuard;
   redisIntent?: RedisFlowIntent | null; onRedisIntentHandled?: () => void;
 };
 export function FlowPage(props: FlowPageProps) {
-  return <WorkspaceFlowPage key={props.workspaceId} {...props} />;
+  const launch = useDesktopFlowRuns(props.registerLeaveGuard, props.workspaceId);
+  return <WorkspaceFlowPage key={props.workspaceId} {...props} launch={launch} />;
 }
-function WorkspaceFlowPage({ active = true, onOpenApi, onExpandSidebar, workspaceId, onSidebarContentChange, onDirtyChange, onSavingChange, redisIntent, onRedisIntentHandled }: FlowPageProps) {
+function WorkspaceFlowPage({ launch, active = true, onOpenApi, onExpandSidebar, workspaceId, onSidebarContentChange, onDirtyChange, onSavingChange, redisIntent, onRedisIntentHandled }: FlowPageProps & { launch: ReturnType<typeof useDesktopFlowRuns> }) {
   const { t } = useI18n();
   const data = useFlowWorkspaceData(workspaceId);
   const editor = useFlowEditor(workspaceId, data.flows, data.environments);
-  const execution = useFlowRuns(workspaceId, editor, active);
+  const execution = useFlowRuns(workspaceId, editor, active, launch);
   const runTrigger = useRef<HTMLButtonElement>(null);
   const backToEditor = useRef<HTMLButtonElement>(null);
   const { draft, busy, dirty, resetSelection: resetEditor, setPendingSelection } = editor;
@@ -43,11 +47,11 @@ function WorkspaceFlowPage({ active = true, onOpenApi, onExpandSidebar, workspac
   useLayoutEffect(() => () => onSavingChange?.(false), [onSavingChange]);
   const { resetSelection: resetRuns } = execution;
   // Reset both contexts in the same interaction, before any new Flow is rendered.
-  const resetSelection = useCallback((flow: FlowDefinition) => {
+  const resetSelection = useCallback((flow: FlowDefinition | null) => {
     resetEditor(flow);
     resetRuns();
   }, [resetEditor, resetRuns]);
-  const select = useCallback((flow: FlowDefinition) => {
+  const select = useCallback((flow: FlowDefinition | null) => {
     if (busy) return;
     if (dirty) {
       setPendingSelection({ flow });
@@ -100,7 +104,7 @@ function WorkspaceFlowPage({ active = true, onOpenApi, onExpandSidebar, workspac
   const validation = getFlowPageValidation(draft, editor, data);
   return (
     <div className="flow-page flex h-full min-h-0 min-w-0 flex-col text-[13px]">
-      <FlowToolbar active={active} draft={draft} editor={editor} execution={execution} validation={validation} runTrigger={runTrigger} />
+      <FlowToolbar active={active} onRecent={() => select(null)} draft={draft} editor={editor} execution={execution} validation={validation} runTrigger={runTrigger} />
       <FlowProblems onOpenApi={onOpenApi} draft={draft} editor={editor} execution={execution} validation={validation} resourcesQuery={data.resourcesQuery} />
       <FlowRunToolbar active={active} editor={editor} execution={execution} validation={validation} backToEditor={backToEditor} />
       <div className="flow-workbench flex min-h-0 flex-1 overflow-hidden">

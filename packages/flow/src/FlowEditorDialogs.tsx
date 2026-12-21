@@ -4,7 +4,7 @@ import { START } from "./canvasGraph";
 import type { FlowEditor } from "./useFlowEditor";
 
 export function FlowEditorDialogs({ editor, resetSelection }: {
-  editor: FlowEditor; resetSelection: (flow: FlowDefinition) => void;
+  editor: FlowEditor; resetSelection: (flow: FlowDefinition | null) => void;
 }) {
   const { t } = useI18n();
   const { confirm, setConfirm, busy, removingNode, setRemovingNode, impact, pendingSelection, setPendingSelection } = editor;

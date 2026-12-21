@@ -21,7 +21,7 @@ export function UnsavedWorkDialog({ navigation, workspaces }: {
     : drafts ? t(closing ? "app.leave.discardAndClose" : "app.leave.discard")
     : t(closing ? "app.leave.disconnect" : "app.leave.leaveWorkspace");
   const orderedItems = running ? [...items.filter((item) => !item.running), ...items.filter((item) => item.running)] : items;
-  const blocked = items.some((item) => (item.review || item.module === "flow") && !item.busy && !canReview(item));
+  const blocked = items.some((item) => (item.review || (item.module === "flow" && !item.running)) && !item.busy && !canReview(item));
   return (
     <Dialog open onOpenChange={(open) => !open && cancelLeave()}>
       <DialogContent onOpenAutoFocus={(event) => {
@@ -57,7 +57,7 @@ export function UnsavedWorkDialog({ navigation, workspaces }: {
               );
             })}
           </ul>
-          {busy && <p role="status">{t("app.leave.busy")}</p>}
+          {busy && <p role="status">{t(items.some((item) => item.busy && item.running) ? "app.leave.waitForRun" : "app.leave.busy")}</p>}
           {blocked && <p>{t("app.leave.reviewFirst")}</p>}
         </DialogBody>
         <DialogFooter>

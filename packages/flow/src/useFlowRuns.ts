@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cancelFlowRun, getFlowRun, listFlowRuns, runFlow } from "@unfour/command-client";
+import { cancelFlowRun, getFlowRun, listFlowRuns, type runFlow } from "@unfour/command-client";
 import { useI18n } from "@unfour/ui";
 import { START } from "./canvasGraph";
 import type { FlowEditor } from "./useFlowEditor";
@@ -16,7 +16,7 @@ function useRunRecords(workspaceId: string, editor: FlowEditor, active: boolean)
     queryKey: ["flow-runs", workspaceId, flowId],
     queryFn: () => listFlowRuns(workspaceId, flowId!),
     enabled: active && Boolean(flowId) && (historyOpen || showRecent),
-    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 500 : false,
+    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 500 : 5000,
   });
   // History summaries arrive newest first. Both views share the same detail cache.
   const detailId = selectedRun ?? (showRecent ? runs.data?.[0]?.id : null);
@@ -29,7 +29,7 @@ function useRunRecords(workspaceId: string, editor: FlowEditor, active: boolean)
   return { runs, runDetail, selectedRun, setHistoryOpen, setSelectedRun, inspectorMode, setInspectorMode, showRecent };
 }
 
-export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boolean) {
+export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boolean, launch: typeof runFlow) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const { draft, dirty, busy } = editor;
@@ -69,7 +69,7 @@ export function useFlowRuns(workspaceId: string, editor: FlowEditor, active: boo
     if (!draft) return;
     return editor.perform(async () => {
       if (validation.invalidRun || dirty || editor.environmentPending) return;
-      const run = await runFlow({
+      const run = await launch({
         workspaceId, flowId: draft.id, environmentId: editor.environmentId || null,
         inputs: validation.resolvedInputs, secretInputNames: validation.manualSecrets,
         initiator: "human", confirmEffects: true,

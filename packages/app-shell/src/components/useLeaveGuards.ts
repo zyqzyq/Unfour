@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import type { RegisterLeaveGuard, WorkspaceLeaveItem } from "@unfour/workspace-core";
 
 type Guard = Parameters<RegisterLeaveGuard>[0];
-type Module = "api" | "ssh" | "database";
-export type LeaveItem = WorkspaceLeaveItem & { module: Module | "flow" | "variables" };
+type Module = "api" | "ssh" | "database" | "flow";
+export type LeaveItem = WorkspaceLeaveItem & { module: Module | "variables" };
 
 export function sameItem(left: LeaveItem, right: LeaveItem) {
   return left.module === right.module && left.workspaceId === right.workspaceId &&
@@ -33,6 +33,7 @@ export function useLeaveGuards() {
     };
     return {
       api: register("api"),
+      flow: register("flow"),
       ssh: register("ssh"),
       database: register("database"),
       collect(reason: Parameters<Guard>[0]) {

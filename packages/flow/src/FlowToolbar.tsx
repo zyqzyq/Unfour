@@ -4,10 +4,11 @@ import type { FlowRuns } from "./useFlowRuns";
 import type { FlowPageValidation } from "./flowPageValidation";
 import type { RefObject } from "react";
 import { Button, Input, useI18n } from "@unfour/ui";
-import { Play, Save, Trash2, Workflow } from "lucide-react";
+import { ArrowLeft, Play, Save, Trash2 } from "lucide-react";
 import { RunHistory } from "./RunHistory";
 
-export function FlowToolbar({ active, draft, editor, execution, validation, runTrigger }: {
+export function FlowToolbar({ active, draft, editor, execution, validation, runTrigger, onRecent }: {
+  onRecent: () => void;
   active: boolean;
   draft: FlowDefinition; editor: FlowEditor; execution: FlowRuns; validation: FlowPageValidation;
   runTrigger: RefObject<HTMLButtonElement | null>;
@@ -19,7 +20,9 @@ export function FlowToolbar({ active, draft, editor, execution, validation, runT
   const runBlockedReason = execution.blockedReason(validation);
   return (
     <div className="flow-toolbar flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--u-color-border)] px-4 py-2">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--u-radius-md)] bg-[var(--u-color-primary-soft)] text-[var(--u-color-primary)]"><Workflow aria-hidden="true" size={17} /></span>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={onRecent}>
+        <ArrowLeft aria-hidden="true" size={14} />{t("flow.recent.title")}
+      </Button>
       <Input
         className="flow-title-input min-w-32 flex-1"
         aria-label={t("flow.name")}

@@ -47,7 +47,7 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | null>(null);
-  const [pendingSelection, setPendingSelection] = useState<{ flow: FlowDefinition; latest?: boolean; runtimeInputs?: Record<string, unknown> } | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<{ flow: FlowDefinition | null; latest?: boolean; runtimeInputs?: Record<string, unknown> } | null>(null);
   // Keep the revision pinned for run confirmations and dirty drafts, but make
   // external edits/deletions visible as soon as the definitions query refreshes.
   const externallyChanged = Boolean(draft?.id && flows.isSuccess &&
@@ -62,12 +62,12 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
   }, [runDialog, runEnvironment, environments.isSuccess, environments.data]);
 
   // Selection and explicit discard share one reset. Query refreshes never replace a draft.
-  const resetSelection = useCallback((flow: FlowDefinition) => {
-    const normalized = { ...flow, inputs: normalizeInputs(flow.inputs) };
+  const resetSelection = useCallback((flow: FlowDefinition | null) => {
+    const normalized = flow && { ...flow, inputs: normalizeInputs(flow.inputs) };
     setDraft(normalized);
-    setSavedDefinition(flow.id ? normalized : undefined);
-    const first = flow.steps[0];
-    setSelectedNode(!flow.id && first?.kind === "action" && !first.action.resourceId ? first.id : START);
+    setSavedDefinition(normalized?.id ? normalized : undefined);
+    const first = flow?.steps[0];
+    setSelectedNode(!flow?.id && first?.kind === "action" && !first.action.resourceId ? first.id : START);
     setRemovingNode(null);
     setInputs({});
     setSecretInputNames("");
@@ -153,11 +153,12 @@ export function useFlowEditor(workspaceId: string, flows: FlowWorkspaceData["flo
       setPendingSelection({ flow: latest, latest: true });
     });
   }
-  function discardSelection(reset: (flow: FlowDefinition) => void) {
+  function discardSelection(reset: (flow: FlowDefinition | null) => void) {
     if (pendingSelection) {
-      if (pendingSelection.latest) {
+      const latest = pendingSelection.flow;
+      if (pendingSelection.latest && latest) {
         queryClient.setQueryData<FlowDefinition[]>(["flows", workspaceId], (cached) =>
-          cached?.map((flow) => flow.id === pendingSelection.flow.id ? pendingSelection.flow : flow));
+          cached?.map((flow) => flow.id === latest.id ? latest : flow));
       }
       reset(pendingSelection.flow);
       if (pendingSelection.runtimeInputs) setInputs(pendingSelection.runtimeInputs);

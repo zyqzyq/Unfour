@@ -1,14 +1,60 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { flow, flowPageView, mount, run, summary } from "./FlowPage.test.fixture";
+import type { RegisterLeaveGuard } from "@unfour/workspace-core";
 import * as commands from "@unfour/command-client";
 
 const recent: commands.RecentFlowRun = {
   ...summary(run), status: "succeeded", definitionRevision: 2, conditions: [false], otherChecks: false,
 };
+
+it("observes an external run after an initially idle recent list, without owning it", async () => {
+  let guard!: Parameters<RegisterLeaveGuard>[0];
+  const registerLeaveGuard: RegisterLeaveGuard = (read) => { guard = read; return () => {}; };
+  const client = new QueryClient();
+  vi.mocked(commands.listRecentFlowRuns).mockResolvedValueOnce([]).mockResolvedValue([recent]);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    render(flowPageView(client, { registerLeaveGuard }));
+    await screen.findByRole("list", { name: "Recent Flows" });
+    await act(() => vi.advanceTimersByTimeAsync(5100));
+    expect(await screen.findByText("Condition not met")).toBeVisible();
+    expect(guard("window")).toEqual([]);
+    expect(commands.getFlowRun).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("follows only this window's launches through workspace changes and failed status reads", async () => {
+  let guard!: Parameters<RegisterLeaveGuard>[0];
+  const registerLeaveGuard: RegisterLeaveGuard = (read) => { guard = read; return () => {}; };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let finish!: (run: commands.FlowRun) => void;
+  vi.mocked(commands.runFlow).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const view = render(flowPageView(client, { registerLeaveGuard }));
+  fireEvent.click(await screen.findByText("Release"));
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  fireEvent.change(screen.getByLabelText("version", { exact: true }), { target: { value: "42" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await waitFor(() => expect(guard("window")).toMatchObject([{ workspaceId: "ws", id: expect.any(String), running: true }]));
+  view.rerender(flowPageView(client, { workspaceId: "other", active: false, registerLeaveGuard }));
+  await act(async () => finish(run));
+  const owned = [{ workspaceId: "ws", id: run.id }];
+  await waitFor(() => expect(guard("window")).toMatchObject(owned));
+  expect(guard("delete")).toEqual([]);
+  expect(guard("workspace")).toEqual([]);
+  const queryKey = ["flow-run", "ws", run.id];
+  vi.mocked(commands.getFlowRun).mockRejectedValueOnce(new Error("unavailable"));
+  await act(async () => { await client.refetchQueries({ queryKey }); });
+  expect(guard("window")).toMatchObject(owned);
+  vi.mocked(commands.getFlowRun).mockResolvedValue({ ...run, status: "succeeded" });
+  await act(async () => { await client.refetchQueries({ queryKey }); });
+  await waitFor(() => expect(guard("window")).toEqual([]));
+});
 
 it("shows execution, condition and revision separately, fetching only the chosen snapshot on demand", async () => {
   vi.mocked(commands.listRecentFlowRuns).mockResolvedValue([recent]);

@@ -28,7 +28,8 @@ vi.mock("@unfour/command-client", async (original) => ({
   getWorkspaceState: vi.fn(), getWorkspaceLayout: vi.fn(), setActiveWorkspace: vi.fn(),
   listSshConnections: vi.fn(async () => []), listSshSessions: vi.fn(async () => []),
   listTemporarySsh: vi.fn(async () => []), listSshTasks: vi.fn(), getSshTask: vi.fn(),
-  saveSshTask: vi.fn(), runSshTask: vi.fn(),
+  saveSshTask: vi.fn(), runSshTask: vi.fn(), runFlow: vi.fn(), getFlowRun: vi.fn(),
+  listFlowRuns: vi.fn(async () => []), listRecentFlowRuns: vi.fn(async () => []),
 }));
 
 const date = "2026-01-01T00:00:00Z";
@@ -90,6 +91,51 @@ function requestClose() {
   act(() => native.onCloseRequested.mock.lastCall![0]({ preventDefault }));
   expect(preventDefault).toHaveBeenCalledOnce();
 }
+
+it("warns on native close for a Flow SSH task without ever opening the SSH module", async () => {
+  const definition: commands.FlowDefinition = {
+    id: "flow", workspaceId: "alpha", name: "Deploy flow", revision: 1, inputs: [],
+    steps: [{ id: "step", name: "Deploy", kind: "action", timeoutMs: 10000, next: null,
+      action: { capability: "ssh", resourceId: task.id, connectionId: "host", arguments: {} } }],
+  };
+  const run: commands.FlowRun = {
+    id: "run", flowId: definition.id, workspaceId: "alpha", definition, status: "running",
+    startedAt: date, finishedAt: null, resources: {}, error: null, steps: [],
+    context: { workspaceId: "alpha", flowId: definition.id, environmentId: null, inputs: {}, initiator: "human", confirmEffects: true },
+  };
+  vi.mocked(commands.getWorkspaceLayout).mockImplementation(async (id) => ({
+    ...useWorkspaceStore.getState().snapshotLayout(id), activeTabId: "flow-main",
+  }));
+  vi.mocked(commands.runFlow).mockResolvedValue(run);
+  vi.mocked(commands.getFlowRun).mockResolvedValue(run);
+  client.setQueryData(["flows", "alpha"], [definition]);
+  client.setQueryData(["workspace-environments", "alpha"], []);
+  client.setQueryData(["flow-workspace-variables", "alpha"], []);
+  client.setQueryData(["flow-resources", "alpha"], {
+    api: [], ssh: [task], connections: [{ id: "host", name: "Host" }], database: [], redis: [],
+  });
+  render(<QueryClientProvider client={client}>
+    <I18nProvider initialLocale="en"><DesktopApp /></I18nProvider>
+  </QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: definition.name, exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Run" }));
+  await waitFor(() => expect(commands.runFlow).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "API Client" }));
+  requestClose();
+  const dialog = await screen.findByRole("dialog", { name: t("app.leave.active") });
+  expect(dialog).toHaveTextContent("Flow");
+  expect(dialog).toHaveTextContent("Alpha");
+  expect(within(dialog).queryByRole("button", { name: "Review" })).toBeNull();
+  expect(commands.listSshSessions).not.toHaveBeenCalled();
+  expect(native.destroy).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await act(async () => { client.setQueryData(["flow-run", "alpha", run.id], { ...run, status: "succeeded" }); });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  requestClose();
+  expect(native.destroy).toHaveBeenCalledOnce();
+});
 
 it("protects edits hidden behind Connections and another module until workspace discard is explicit", async () => {
   await editTask();

@@ -386,6 +386,7 @@
       "disconnect": "Close window",
       "discardAndClose": "Discard and close",
       "busy": "A save is in progress. Cancel and try again after it finishes.",
+      "waitForRun": "Wait for execution to finish before deleting this workspace.",
       "reviewFirst": "Resolve unsaved edits in the current editor or workspace before switching.",
       "closeFailed": "The window could not process the close request."
     },

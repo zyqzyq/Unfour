@@ -386,6 +386,7 @@
       "disconnect": "关闭窗口",
       "discardAndClose": "丢弃并关闭",
       "busy": "正在保存。请先取消，等待保存完成后再试。",
+      "waitForRun": "请等执行结束后再删除此工作区。",
       "reviewFirst": "请先处理当前编辑器或工作区中的未保存更改，再切换查看其他项目。",
       "closeFailed": "无法处理窗口关闭请求。"
     },

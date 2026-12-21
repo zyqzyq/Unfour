@@ -29,6 +29,9 @@ test("Run dialog and History keep execution details beside the Canvas", async ({
   await page.goto("/");
   await page.getByRole("navigation", { name: "Modules" }).getByRole("button", { name: "Flow" }).click();
   await page.getByRole("button", { name: "Release check", exact: true }).click();
+  await page.getByRole("button", { name: "Recent Flows", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Recent Flows" })).toContainText("Release check");
+  await page.getByRole("button", { name: "Release check", exact: true }).click();
   await expect(page.getByText("Run inputs & history")).toHaveCount(0);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Run", exact: true });

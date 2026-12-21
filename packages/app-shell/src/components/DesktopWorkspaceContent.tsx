@@ -77,7 +77,7 @@ export function DesktopWorkspaceContent({
   return <MainWorkspace className="[&>section]:p-0" tabBar={null}>
     {!activeWorkspace && <WorkspaceStartupState query={workspaceQuery} onCreate={onCreateWorkspace} />}
     {activeWorkspace && mounts.shouldMountFlow && <div className={activeTab.kind === "flow" && !variableManagerOpen ? "h-full" : "hidden"}>
-      <FlowModule key={activeWorkspace.id} active={activeTab.kind === "flow" && !variableManagerOpen} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
+      <FlowModule registerLeaveGuard={navigation.guards.flow} active={activeTab.kind === "flow" && !variableManagerOpen} workspaceId={activeWorkspace.id} onSidebarContentChange={onFlowSidebarChange} onDirtyChange={navigation.setFlowDirty}
         onSavingChange={navigation.setFlowSaving}
         onExpandSidebar={expandSidebar}
         onOpenApi={() => navigation.handleSelectModule("api-main")}

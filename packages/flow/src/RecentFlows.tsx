@@ -35,7 +35,7 @@ export function RecentFlows({ active, workspaceId, flows, onOpen }: {
     queryKey: ["flow-recent-runs", workspaceId],
     enabled: active,
     queryFn: () => listRecentFlowRuns(workspaceId),
-    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 2000 : false,
+    refetchInterval: (query) => query.state.data?.some((run) => run.status === "running") ? 2000 : 5000,
     retry: false,
   });
   if (recent.isPending) return <p role="status">{t("flow.loading")}</p>;

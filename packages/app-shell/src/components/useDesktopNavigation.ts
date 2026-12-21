@@ -171,7 +171,7 @@ export function useDesktopNavigation({ workspaces, activeWorkspace, activeEnviro
     if (activeWorkspace?.id === item.workspaceId) focusEditor(item);
   }, [activatingWorkspace, activeWorkspace?.id, focusEditor, layoutWorkspaceId]);
   const canReviewIn = (item: LeaveItem, decision: typeof pending) => {
-    if (!decision || item.busy || (!item.exclusive && decision.items.some((entry) => entry.exclusive))) return false;
+    if (!decision || item.busy || (item.running && !item.review) || (!item.exclusive && decision.items.some((entry) => entry.exclusive))) return false;
     if (item.module === "variables") return true;
     if (protectVariables || (!item.review && item.module !== "flow")) return false;
     return item.workspaceId === workspaceId || (!activatingWorkspace && !decision.blocksSwitch);

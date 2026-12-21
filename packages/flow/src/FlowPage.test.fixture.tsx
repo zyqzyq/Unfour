@@ -106,13 +106,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-type HarnessProps = { workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void; onSavingChange?: (saving: boolean) => void; onOpenApi?: () => void; onExpandSidebar?: () => void };
-function Harness({ workspaceId = "ws", active = true, onDirtyChange, onSavingChange, onOpenApi, onExpandSidebar }: HarnessProps) {
+type HarnessProps = { registerLeaveGuard?: React.ComponentProps<typeof FlowPage>["registerLeaveGuard"]; workspaceId?: string; active?: boolean; onDirtyChange?: (dirty: boolean) => void; onSavingChange?: (saving: boolean) => void; onOpenApi?: () => void; onExpandSidebar?: () => void };
+function Harness({ registerLeaveGuard, workspaceId = "ws", active = true, onDirtyChange, onSavingChange, onOpenApi, onExpandSidebar }: HarnessProps) {
   const [sidebar, setSidebar] = useState<ReactNode>(null);
   return (
     <>
       {sidebar}
-      <FlowPage active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} onOpenApi={onOpenApi} onExpandSidebar={onExpandSidebar} />
+      <FlowPage registerLeaveGuard={registerLeaveGuard} active={active} workspaceId={workspaceId} onSidebarContentChange={setSidebar} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} onOpenApi={onOpenApi} onExpandSidebar={onExpandSidebar} />
     </>
   );
 }

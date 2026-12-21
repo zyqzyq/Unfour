@@ -16,7 +16,11 @@ export function ValueEditor({ label, value, variables, onChange, onValidity, typ
   const [picking, setPicking] = useState(false);
   const validity = useRef(onValidity);
   useEffect(() => { validity.current = onValidity; }, [onValidity]);
-  useEffect(() => { validity.current(validReferences(value)); }, [value]);
+  // Re-parsing the advanced JSON creates new objects even for unchanged
+  // operands. Do not clear a rejected local edit still shown by JsonField.
+  const serialized = JSON.stringify(value);
+  const referencesValid = validReferences(value);
+  useEffect(() => { validity.current(referencesValid); }, [serialized, referencesValid]);
   // Hidden inspectors stay mounted. Only removed/replaced fields clear their draft errors.
   useEffect(() => () => validity.current(true), []);
   return <div className="grid gap-1">
