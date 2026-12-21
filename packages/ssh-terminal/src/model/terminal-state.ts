@@ -236,46 +236,60 @@ const MAX_TERMINAL_EVENT_CHARS = 64_000;
 export const MAX_CACHED_TERMINAL_WORKSPACES = 4;
 export const MAX_DISMISSED_SESSION_IDS = 100;
 
+type SessionUsage = {
+  chars: number;
+  events: number;
+  head: number;
+  dropping: boolean;
+  full: boolean;
+  unknownStart: boolean;
+};
+
+function exceedsTerminalLimit(usage: SessionUsage, events: number, chars: number, size: number) {
+  return events >= MAX_TERMINAL_EVENTS_PER_WORKSPACE || chars + size > MAX_TERMINAL_CHARS_PER_WORKSPACE ||
+    usage.events >= MAX_TERMINAL_EVENTS_PER_SESSION || usage.chars + size > MAX_TERMINAL_CHARS_PER_SESSION;
+}
+
 function appendBoundedTerminalEvents(
   currentEvents: SshSessionEvent[],
   nextEvents: SshSessionEvent[],
   streamed = false,
 ) {
   const terminalEvents = [...currentEvents, ...splitOversizedTerminalEvents(nextEvents)];
-  const usageBySession = new Map<string, { chars: number; events: number; head: number; full: boolean; unknownStart: boolean }>();
+  const usageBySession = new Map<string, SessionUsage>();
   const retained: BufferedEvent[] = [];
   let workspaceChars = 0;
-  let workspaceEvents = 0;
 
   // Retain the newest bounded tail for every session. Events stay immutable so
   // TerminalPane can use object identity as its incremental-render cursor even
   // when older entries are discarded from a long-lived stream.
   for (let index = terminalEvents.length - 1; index >= 0; index -= 1) {
     const event = terminalEvents[index];
-    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0, head: -1, full: false, unknownStart: false };
+    const usage = usageBySession.get(event.sessionId) ?? { chars: 0, events: 0, head: -1, full: false, dropping: false, unknownStart: false };
     if (usage.full) continue;
     usageBySession.set(event.sessionId, usage);
-    if (
-      workspaceEvents >= MAX_TERMINAL_EVENTS_PER_WORKSPACE ||
-      workspaceChars + event.data.length > MAX_TERMINAL_CHARS_PER_WORKSPACE ||
-      usage.events >= MAX_TERMINAL_EVENTS_PER_SESSION ||
-      usage.chars + event.data.length > MAX_TERMINAL_CHARS_PER_SESSION
-    ) {
+    if (usage.dropping || exceedsTerminalLimit(usage, retained.length, workspaceChars, event.data.length)) {
       // Never fill a gap with smaller, older chunks. Preserve the raw PTY
       // tail but flag an incomplete line whose sensitive key may be gone.
-      usage.full = true;
-      usage.unknownStart = event.kind === "output" && !event.data.endsWith("\n");
+      usage.dropping = true;
+      // A close/resize before the retained tail does not end a PTY line.
+      // Keep looking back to the first discarded output for this session.
+      if (event.kind === "output") {
+        usage.full = true;
+        usage.unknownStart = !event.data.endsWith("\n");
+      }
       continue;
     }
-    usage.head = retained.length;
     // The first live chunk after clear or complete eviction can be the tail
     // of a credential. A connection banner or hydrated history has context.
-    usage.unknownStart = streamed && index >= currentEvents.length;
+    if (event.kind === "output") {
+      usage.head = retained.length;
+      usage.unknownStart = streamed && index >= currentEvents.length;
+    }
     usage.chars += event.data.length;
     usage.events += 1;
     retained.push(event);
     workspaceChars += event.data.length;
-    workspaceEvents += 1;
   }
 
   for (const { head, unknownStart } of usageBySession.values()) {

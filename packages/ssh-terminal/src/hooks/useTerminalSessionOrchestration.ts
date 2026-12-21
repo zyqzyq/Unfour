@@ -121,10 +121,11 @@ export function useTerminalSessionOrchestration({
       if (!target) return;
       return {
         connectionId, host: target.host, port: target.port,
+        reconnect: typeof request !== "string" && request.reconnect,
         sourceSessionId: typeof request === "string" ? undefined : request.sourceSessionId,
       };
     },
-    mutationFn: (request: string | { connectionId: string; sourceSessionId: string }) => {
+    mutationFn: (request: string | { connectionId: string; sourceSessionId: string; reconnect?: boolean }) => {
       const connectionId = typeof request === "string" ? request : request.connectionId;
       const input = { workspaceId, connectionId, cols: 120, rows: 32 };
       return trackSessionStart(queryClient, workspaceId, () => typeof request === "string"

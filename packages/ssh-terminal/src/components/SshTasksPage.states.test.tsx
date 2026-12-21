@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as commands from "@unfour/command-client";
 import { createTranslator, I18nProvider, type Locale } from "@unfour/ui";
 import type { RegisterLeaveGuard } from "@unfour/workspace-core";
+import { trackSavedTaskStart, recordTaskState } from "../model/live-ssh-work";
 import { SshTasksPage } from "./SshTasksPage";
 
 vi.mock("@unfour/command-client", async (original) => ({
@@ -88,6 +89,19 @@ it.each([{ workspaceId: "other" }, { id: "other" }, { deletedAt: "now" }])("reje
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByDisplayValue(task.name)).toBeVisible();
   expect(commands.runSshTask).not.toHaveBeenCalled();
+});
+
+it("guards pending and accepted task starts until the terminal event", async () => {
+  let guard!: Parameters<RegisterLeaveGuard>[0];
+  const client = mount("en", (read) => { guard = read; return () => {}; });
+  let resolve!: (run: commands.SshTaskRun) => void;
+  const starting = trackSavedTaskStart(client, "workspace", () => new Promise((done) => { resolve = done; }));
+  expect(guard("window")).toMatchObject([{ workspaceId: "workspace", running: true }]);
+  expect(guard("workspace")).toEqual([]);
+  await act(async () => { resolve({ ...run, status: "running" }); await starting; });
+  expect(guard("window")).toMatchObject([{ workspaceId: "workspace", running: true }]);
+  recordTaskState(client, "workspace", run.id, false);
+  expect(guard("window")).toEqual([]);
 });
 
 it("guards each edited task until saved or reverted and reviews the requested tab without saving", async () => {

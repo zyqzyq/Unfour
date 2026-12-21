@@ -60,6 +60,7 @@ function WorkspaceConnections({
     connections,
     connectionsLoaded: active && connectionsQuery.isSuccess && connectionsQuery.fetchStatus === "idle",
     connectMutation: terminal.connectMutation,
+    reconnectSession: terminal.reconnectSession,
     workspaceId,
   });
   const { activeSessionId, setActiveSessionId, visibleSessions } = terminal;

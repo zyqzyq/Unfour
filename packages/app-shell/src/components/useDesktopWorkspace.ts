@@ -25,6 +25,7 @@ export function useDesktopWorkspace() {
   const workspaceLayoutQuery = useQuery({
     enabled: Boolean(activeWorkspace?.id),
     queryKey: ["workspace-layout", activeWorkspace?.id],
+    staleTime: Infinity,
     queryFn: () => getWorkspaceLayout(activeWorkspace?.id ?? ""),
   });
   const { activateMut, activeEnvironment, environments: workspaceEnvironments, environmentSwitching } =

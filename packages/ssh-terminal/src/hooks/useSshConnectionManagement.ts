@@ -25,12 +25,14 @@ export function useSshConnectionManagement({
   connections,
   connectionsLoaded,
   connectMutation,
+  reconnectSession,
   workspaceId,
 }: {
   connections: SshConnection[];
   connectionsLoaded: boolean;
+  reconnectSession: (id: string) => void;
   connectMutation: {
-    context?: { connectionId: string; host: string; port: number; sourceSessionId?: string };
+    context?: { connectionId: string; host: string; port: number; sourceSessionId?: string; reconnect?: boolean };
     error: unknown;
     reset: () => void;
     mutate: (request: string | { connectionId: string; sourceSessionId: string }) => void;
@@ -50,6 +52,7 @@ export function useSshConnectionManagement({
     open: boolean;
     connectionId: string | null;
     sourceSessionId?: string;
+    reconnect?: boolean;
     host: string;
     port: number;
     fingerprint: SshHostFingerprintInfo | null | undefined;
@@ -156,6 +159,10 @@ export function useSshConnectionManagement({
       onSuccess: (result) => {
         if (result.warnings?.includes("ACTIVITY_RECORD_FAILED")) feedback.info(t("feedback.activityRecordFailed"));
         setTrustDialogState((prev) => ({ ...prev, open: false, mismatchError: null }));
+        if (sourceSessionId && trustDialogState.reconnect) {
+          reconnectSession(sourceSessionId);
+          return;
+        }
         connectMutation.reset();
         connectMutation.mutate(sourceSessionId ? { connectionId, sourceSessionId } : connectionId);
       },

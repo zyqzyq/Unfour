@@ -6,7 +6,7 @@ import type { SshSessionSummary, SshTaskRun } from "@unfour/command-client";
 type Activity = {
   sessions: Map<string, Set<string>>;
   tasks: Map<string, Set<string>>;
-  pendingStarts: Set<{ workspaceId: string; finished: Set<string> }>;
+  pendingStarts: Set<{ id: string; workspaceId: string; finished: Set<string> }>;
   pendingConnections: Set<{ workspaceId: string; statuses: Map<string, SshSessionSummary["status"]> }>;
 };
 const windows = new WeakMap<QueryClient, Activity>();
@@ -44,7 +44,7 @@ export function recordTaskState(client: QueryClient, workspaceId: string, id: st
 // Keep completion IDs only for the duration of an outstanding start.
 export async function trackSavedTaskStart(client: QueryClient, workspaceId: string, launch: () => Promise<SshTaskRun>) {
   const { pendingStarts } = liveSshWork(client);
-  const start = { workspaceId, finished: new Set<string>() };
+  const start = { id: crypto.randomUUID(), workspaceId, finished: new Set<string>() };
   pendingStarts.add(start);
   try {
     const run = await launch();

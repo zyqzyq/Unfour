@@ -56,6 +56,24 @@ it("redacts logical terminal lines even when credentials span several IPC chunks
   expect(screen.queryByText(/first-secret|second-secret/)).not.toBeInTheDocument();
 });
 
+it.each([0, 1998, 1999])("keeps interleaved disconnects outside fragmented output with %i later events", async (count) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const output = (data: string) => ({ sessionId: "session", kind: "output" as const, data, createdAt: "today" });
+  const store = useTerminalStore.getState();
+  store.setTerminalEvents([output("Auth"), { ...output("80x24"), kind: "resize" }, output("orization: Bearer "),
+    { ...output("disconnected"), kind: "close" }]);
+  store.appendTerminalEvents([output("private-tail\nafter\n"), ...Array(count).fill(output("ok\n"))], "ws");
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Copy terminal logs" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  // In the last case even the close event immediately before the tail was evicted.
+  if (count < 1999) expect(writeText.mock.calls[0][0]).toContain("disconnected");
+  expect(writeText.mock.calls[0][0]).toContain("after");
+  expect(writeText.mock.calls[0][0]).not.toContain("private-tail");
+  expect(screen.queryByText(/private-tail/)).not.toBeInTheDocument();
+});
+
 it("does not expose field values after a prompt, color code or redacted history fragment", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });

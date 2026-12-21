@@ -41,14 +41,20 @@ vi.mock("./components/TerminalWorkspace", () => ({
   TerminalWorkspace: ({
     onCloseSession,
     onNewSession,
+    onDuplicate,
+    onReconnect,
     sessions,
   }: {
     onCloseSession: (sessionId: string) => void;
     onNewSession: () => void;
+    onDuplicate: (connectionId: string, sessionId: string) => void;
+    onReconnect: (sessionId: string) => void;
     sessions: Array<{ session: SshSessionSummary }>;
   }) => (
     <div>
       <button onClick={() => onNewSession()} type="button">Open session</button>
+      <button onClick={() => onReconnect("session-kept")}>Reconnect source</button>
+      <button onClick={() => onDuplicate(connection.id, "session-kept")}>Duplicate source</button>
       {sessions.map((tab) => (
         <button
           key={tab.session.sessionId}
@@ -244,6 +250,29 @@ it.each([
   await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
   expect(mocks.reset).toHaveBeenCalledExactlyOnceWith({ workspaceId: "ws", host: connection.host, port: 22 });
   expect(mocks.connect).toHaveBeenLastCalledWith(expect.objectContaining({ connectionId: connection.id }));
+});
+
+it.each(["Reconnect", "Duplicate"])("preserves %s intent through host key reset", async (intent) => {
+  const original = session();
+  const replacement = session({ sessionId: "replacement" });
+  mocks.listSessions.mockResolvedValue([original]);
+  mocks.connect.mockRejectedValueOnce(new Error("host key verification failed")).mockImplementationOnce(async () => {
+    mocks.listSessions.mockResolvedValue([original, replacement]);
+    return replacement;
+  });
+  mocks.reset.mockResolvedValue({ deleted: true });
+  mocks.close.mockImplementationOnce(async () => {
+    mocks.listSessions.mockResolvedValue([replacement]);
+    return session({ status: "disconnected" });
+  });
+  renderPage();
+  await screen.findByText("Close session-kept");
+  fireEvent.click(screen.getByText(intent + " source"));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset & Reconnect" }));
+  await waitFor(() => expect(useTerminalStore.getState().activeSessionId).toBe("replacement"));
+  expect(mocks.connect).toHaveBeenLastCalledWith(expect.objectContaining({ connectionId: connection.id }), original.sessionId);
+  if (intent === "Reconnect") expect(mocks.close).toHaveBeenCalledExactlyOnceWith({ workspaceId: "ws", sessionId: original.sessionId });
+  else expect(mocks.close).not.toHaveBeenCalled();
 });
 
 it("does not retry a connection whose host changed during a fingerprint reset", async () => {

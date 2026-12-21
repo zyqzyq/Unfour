@@ -303,6 +303,26 @@ it("keeps an explicitly opened request when the older layout selection arrives",
   expect(screen.queryByRole("tab", { name: /Alpha request/ })).toBeNull();
 });
 
+it("restores the latest queued SSH choice after a fast round trip during a slow layout write", async () => {
+  const gate = deferred<void>();
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation(async (command, args) => {
+    if (command === "workspace_layout_update" && args?.workspaceId === alpha) await gate.promise;
+    return original(command, args);
+  });
+  boot();
+  await screen.findByDisplayValue(alphaRequest.url);
+  act(() => useWorkspaceStore.getState().setSelectedSshConnection("first"));
+  act(() => useWorkspaceStore.getState().setSelectedSshConnection("last"));
+  await switchWorkspace("Alpha", "Beta");
+  await screen.findByDisplayValue(betaRequest.url);
+  await switchWorkspace("Beta", "Alpha");
+  await waitFor(() => expect(useWorkspaceStore.getState().layoutWorkspaceId).toBe(alpha));
+  expect(useWorkspaceStore.getState().selectedSshConnectionId).toBe("last");
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(layouts.get(alpha)?.selectedSshConnectionId).toBe("last"));
+});
+
 it("applies late layout and request reads only when their workspace is active again", async () => {
   const layout = deferred<WorkspaceLayout>();
   const requests = deferred<ApiSavedRequest[]>();

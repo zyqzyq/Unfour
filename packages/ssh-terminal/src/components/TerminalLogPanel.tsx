@@ -55,17 +55,26 @@ export function TerminalLogPanel({
     // IPC chunks can split both a sensitive field name and its value. Insert
     // metadata only between complete lines, then redact the assembled stream.
     const fragments: string[] = [];
+    const deferred: string[] = [];
     let continued = false;
     for (const event of events) {
-      if (!continued || event.kind !== "output") {
-        if (continued) fragments.push("\n");
-        fragments.push(`[${event.createdAt}] ${event.kind} `);
+      const prefix = `[${event.createdAt}] ${event.kind} `;
+      if (event.kind !== "output") {
+        // Close and resize notifications are independent of the PTY stream.
+        // They can arrive even between two halves of the same field name.
+        (continued ? deferred : fragments).push(prefix, event.data.trimEnd(), "\n");
+        continue;
       }
+      if (!continued) fragments.push(prefix);
       if (event.startsMidLine) fragments.push("<redacted>");
-      fragments.push(event.data);
-      continued = event.kind === "output" && !event.data.endsWith("\n");
-      if (!continued && !event.data.endsWith("\n")) fragments.push("\n");
+      const end = event.data.indexOf("\n");
+      if (deferred.length && end >= 0) {
+        fragments.push(event.data.slice(0, end + 1), ...deferred, event.data.slice(end + 1));
+        deferred.length = 0;
+      } else fragments.push(event.data);
+      continued = !event.data.endsWith("\n");
     }
+    if (deferred.length) fragments.push("\n", ...deferred);
     return redactTerminalLog(fragments.join("").trimEnd());
   }, [collapsed, events, exportedLog]);
 

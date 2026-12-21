@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { updateWorkspaceLayout } from "@unfour/command-client";
 import { useFeedbackErrorHandler } from "@unfour/ui";
 import { useWorkspaceStore } from "@unfour/workspace-core";
@@ -19,6 +19,7 @@ export function useLayoutPersistence(activeWorkspaceId: string | null) {
     tabs,
   } = useWorkspaceStore();
   const handleError = useFeedbackErrorHandler();
+  const client = useQueryClient();
 
   const layoutMutation = useMutation({
     mutationKey: ["workspace-layout", activeWorkspaceId],
@@ -38,7 +39,15 @@ export function useLayoutPersistence(activeWorkspaceId: string | null) {
 
     // Snapshot before queuing a write. Switching workspaces must not drop
     // the last API/SSH choice or replace it with another workspace's layout.
-    const save = () => persistLayout(snapshotLayout(activeWorkspaceId));
+    const save = () => {
+      const snapshot = snapshotLayout(activeWorkspaceId);
+      const queryKey = ["workspace-layout", activeWorkspaceId];
+      // Re-entry must see the newest queued layout, even if the first write
+      // is still in flight. Older acknowledgements never update this cache.
+      void client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData(queryKey, snapshot);
+      persistLayout(snapshot);
+    };
     const selectionChanged = previous.current?.workspaceId === activeWorkspaceId
       && (previous.current.requestId !== selectedApiRequestId || previous.current.sshId !== selectedSshConnectionId);
     previous.current = { workspaceId: activeWorkspaceId, requestId: selectedApiRequestId, sshId: selectedSshConnectionId };
@@ -51,6 +60,7 @@ export function useLayoutPersistence(activeWorkspaceId: string | null) {
     return () => window.clearTimeout(timeout);
   }, [
     activeTabId,
+    client,
     activeWorkspaceId,
     layoutWorkspaceId,
     persistLayout,

@@ -302,9 +302,15 @@ export function SshTasksPage({
         review: () => { onReviewTask?.(); selectTab(tab.id); },
       });
     }
-    if (reason === "window") {
-      for (const [owner, ids] of liveSshWork(queryClient).tasks) {
+    if (reason !== "workspace") {
+      const { tasks, pendingStarts } = liveSshWork(queryClient);
+      for (const [owner, ids] of tasks) {
+        if (reason === "delete" && owner !== workspaceId) continue;
         items.push({ workspaceId: owner, id: JSON.stringify([...ids].sort()), label: `SSH · ${t("ssh.tasks.list.title")} (${ids.size})`, running: true });
+      }
+      for (const start of pendingStarts) {
+        if (reason === "delete" && start.workspaceId !== workspaceId) continue;
+        items.push({ workspaceId: start.workspaceId, id: start.id, label: `SSH · ${t("ssh.tasks.list.title")}`, running: true });
       }
     }
     return items;

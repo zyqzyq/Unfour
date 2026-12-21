@@ -25,7 +25,7 @@ export function useWorkspaceInit(
   }, [activeWorkspaceId, setActiveWorkspace, activeWorkspaceIdFromQuery]);
 
   useEffect(() => {
-    if (layoutData) {
+    if (layoutData && useWorkspaceStore.getState().layoutWorkspaceId !== layoutData.workspaceId) {
       hydrateLayout(layoutData);
     }
   }, [hydrateLayout, layoutData]);

@@ -145,7 +145,7 @@ describe("useTerminalSessionActions batch close", () => {
     expect(hook.result.current.batchCloseRequest).toBeNull();
     expect(hook.result.current.closeConfirmSessionId).toBeNull();
     expect(closeMutation.mutate).not.toHaveBeenCalled();
-    expect(connectMutation.mutate).toHaveBeenCalledWith({ connectionId: "c2", sourceSessionId: "s2" }, expect.any(Object));
+    expect(connectMutation.mutate).toHaveBeenCalledWith({ connectionId: "c2", sourceSessionId: "s2", reconnect: true }, expect.any(Object));
     act(() => connectMutation.mutate.mock.lastCall![1].onSuccess(session({ sessionId: "new", connectionId: "c2" })));
     expect(closeMutation.mutate).toHaveBeenCalledWith("s2");
   });
@@ -226,7 +226,7 @@ describe("useTerminalSessionActions failure ownership", () => {
     act(() => hook.result.current.reconnectSession("s2"));
     expect(connectMutation.mutate).toHaveBeenCalledTimes(2);
     expect(connectMutation.mutate).toHaveBeenLastCalledWith(
-      { connectionId: "c2", sourceSessionId: "s2" }, expect.any(Object),
+      { connectionId: "c2", sourceSessionId: "s2", reconnect: true }, expect.any(Object),
     );
     expect(dismissSession).not.toHaveBeenCalled();
     expect(removeSftpSession).not.toHaveBeenCalled();
