@@ -13,7 +13,7 @@ use super::super::{is_bundle_variable_template as is_template, DEFAULT_AUTH_JSON
 mod outbound_tests;
 mod runtime;
 pub(in crate::api_client) use runtime::history_request_secret_values;
-pub use runtime::runtime_request_secret_values;
+pub use runtime::{response_json_secret_values, runtime_request_secret_values};
 
 /// Percent-encoded form of [`REDACTED_VALUE`] used inside URL-encoded
 /// components (query strings and raw form bodies).

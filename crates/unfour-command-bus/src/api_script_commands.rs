@@ -176,7 +176,8 @@ impl CommandBus {
         let pre_credentials = if pre_script.trim().is_empty() {
             Vec::new()
         } else {
-            pre_input.redactions.clone()
+            let resolver = snapshot.resolver_with_overrides(true, &input.temporary_variables);
+            [resolver.secret_values(), &pre_input.redactions].concat()
         };
         let pre = tokio::select! {
             _ = cancellation.cancelled() => {
@@ -259,11 +260,9 @@ impl CommandBus {
             .iter()
             .map(key_value_from_script_variable)
             .collect();
-        let (resolved_request, mut secrets) = self.resolve_api_request_with_resolver(
-            request.clone(),
-            &snapshot.resolver_with_overrides(true, &request.temporary_variables),
-        )?;
-        secrets.extend(pre_credentials);
+        let resolver = snapshot.resolver_with_overrides(true, &request.temporary_variables);
+        let (resolved_request, mut secrets) =
+            self.resolve_api_request_with_resolver(request.clone(), &resolver)?;
         // Post scripts can read resolved workspace secrets from the request.
         // Keep their classification separate from ordinary script edits that
         // only need hiding in diagnostics, not promotion to Secret variables.
@@ -271,8 +270,18 @@ impl CommandBus {
         let mut post_credentials = if post_script.trim().is_empty() {
             Vec::new()
         } else {
-            secrets.clone()
+            [resolver.secret_values(), &pre_credentials].concat()
         };
+        secrets.extend(pre_credentials);
+        // History also protects temporary values removed by the pre-script.
+        // They are not evidence of a credential just because e.g. page=1.
+        secrets.extend(
+            input
+                .temporary_variables
+                .iter()
+                .filter(|v| v.enabled)
+                .map(|v| v.value.clone()),
+        );
         secrets.extend(derived_secrets);
         secrets.extend(unfour_http_engine::script_mutation_secret_values(
             &input,
@@ -335,6 +344,11 @@ impl CommandBus {
             // Carry pre-request mutation provenance across the phase boundary,
             // including innocently named environment values and resolved Auth.
             if !post_script.trim().is_empty() {
+                if let Some(body) = post_input.response.as_ref().and_then(|r| r.body.as_deref()) {
+                    post_input.redactions.extend(
+                        unfour_http_engine::api_client::response_json_secret_values(body),
+                    );
+                }
                 post_credentials.extend(post_input.redactions.iter().cloned());
             }
             post_input.redactions.extend(secrets);
@@ -526,10 +540,7 @@ fn script_input(
             }
         }
     }
-    // Temporary values never belong in durable history, regardless of key.
-    for variable in variables.iter().filter(|variable| variable.enabled) {
-        insert_redaction(&mut redactions, &variable.value);
-    }
+    // DiagnosticRedactions independently protects all temporary values.
     for header in &input.headers {
         if is_sensitive_key(&header.key) || header.key.eq_ignore_ascii_case("set-cookie") {
             insert_redaction(&mut redactions, &header.value);

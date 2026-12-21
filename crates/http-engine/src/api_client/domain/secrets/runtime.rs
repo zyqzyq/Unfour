@@ -5,7 +5,10 @@ use super::{
 use crate::api_client::helpers::{history_rows, is_sensitive_http_field};
 use serde_json::Value;
 use unfour_core::{
-    models::{ApiRequestInput, KeyValue},
+    models::{
+        parse_multipart_definition, ApiMultipartPart, ApiRequestInput, KeyValue,
+        MULTIPART_BODY_KIND,
+    },
     AppResult,
 };
 
@@ -86,7 +89,21 @@ fn request_secret_values(
         collect_pairs(query, custom_key.filter(|_| query_auth), &mut secrets);
     }
     if let Some(body) = &request.body {
-        if is_form_urlencoded(&request.body_kind) {
+        if request.body_kind == MULTIPART_BODY_KIND {
+            for part in parse_multipart_definition(Some(body))? {
+                if let ApiMultipartPart::Text {
+                    enabled,
+                    key,
+                    value,
+                    ..
+                } = part
+                {
+                    if (enabled || include_disabled) && is_sensitive_http_field(&key) {
+                        secrets.push(value);
+                    }
+                }
+            }
+        } else if is_form_urlencoded(&request.body_kind) {
             let rows = if include_disabled {
                 history_rows(body)
             } else {
@@ -125,6 +142,14 @@ fn collect_pairs(pairs: &str, custom_key: Option<&str>, secrets: &mut Vec<String
             }
         }
     }
+}
+
+pub fn response_json_secret_values(body: &str) -> Vec<String> {
+    let mut secrets = Vec::new();
+    if let Ok(value) = serde_json::from_str(body) {
+        collect_json(&value, false, false, &mut secrets);
+    }
+    secrets
 }
 
 fn collect_json(value: &Value, secret: bool, auth: bool, secrets: &mut Vec<String>) {

@@ -2,6 +2,36 @@ use super::*;
 use unfour_core::models::ApiMultipartRuntimePart;
 
 #[tokio::test]
+async fn multipart_echo_is_visible_only_in_the_live_response() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let (url, _receiver) = spawn_api_test_server_with_body(|_| {
+        r#"{"message":"multipart-canary","ordinary":"keep-me"}"#.into()
+    });
+    let mut input = api_script_test_input(workspace.clone(), url);
+    input.method = "POST".into();
+    input.body_kind = "multipart-form-data".into();
+    input.body = Some(
+        r#"[{"id":"t","enabled":true,"key":"password","type":"text","value":"multipart-canary"}]"#
+            .into(),
+    );
+    let result = bus.send_api_request_with_scripts(input).await.unwrap();
+    let response = result.response.unwrap();
+    assert!(response.body.contains("multipart-canary"));
+    let history = bus
+        .api_history_detail(workspace, response.history_id.clone())
+        .await
+        .unwrap();
+    for safe in [
+        serde_json::to_string(&history).unwrap(),
+        serde_json::to_string(&response.into_diagnostic_projection()).unwrap(),
+    ] {
+        assert!(!safe.contains("multipart-canary"));
+        assert!(safe.contains("keep-me"));
+    }
+}
+
+#[tokio::test]
 async fn multipart_resolves_structured_text_and_keys_but_not_file_paths_or_names() {
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;

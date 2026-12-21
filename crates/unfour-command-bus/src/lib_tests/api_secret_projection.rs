@@ -215,6 +215,40 @@ async fn check_secret_method(script: &str, source: Source) {
 }
 
 #[tokio::test]
+async fn normalized_secret_path_survives_execution_only() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    bus.workspace_variable_create(
+        workspace.clone(),
+        variable("segment", "opaque+path value=@here", true, true),
+    )
+    .await
+    .unwrap();
+    let (url, receiver) = spawn_api_test_server_with_body(|_| {
+        r#"{"copy":"opaque+path%20value=@here","plain":"visible-field"}"#.into()
+    });
+    let input = api_script_test_input(workspace.clone(), url + "/{{segment}}/after");
+    let response = bus.send_api_request(input).await.unwrap();
+    let wire = receiver
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert!(wire.contains("/echo/opaque+path%20value=@here/after"));
+    assert!(response.body.contains("opaque+path%20value=@here"));
+    let history = bus
+        .api_history_detail(workspace, response.history_id.clone())
+        .await
+        .unwrap();
+    let projected = serde_json::to_string(&(
+        history,
+        response.clone().into_diagnostic_projection(),
+        response.request_snapshot,
+    ))
+    .unwrap();
+    assert!(!projected.contains("opaque+path"));
+    assert!(projected.contains("visible-field"));
+}
+
+#[tokio::test]
 async fn secret_projection_preserves_classification_when_scripts_copy_credentials() {
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
@@ -235,8 +269,15 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
             .await
             .unwrap();
     }
-    let (url, _receiver) = spawn_api_test_server();
+    let (url, _receiver) = spawn_api_test_server_with_body(|_| {
+        r#"{"data":[{"access_token":"response-script-copy-canary","token_count":3}]}"#.into()
+    });
     let mut input = api_script_test_input(workspace.clone(), url);
+    input.temporary_variables.push(KeyValue {
+        key: "page".into(),
+        value: "1".into(),
+        enabled: true,
+    });
     input.headers.push(KeyValue {
         key: "X-Note".into(),
         value: "{{shared}}".into(),
@@ -247,6 +288,7 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         pm.environment.set('before', pm.environment.get('source'));
         pm.environment.unset('source');
         pm.environment.set('visible', 'public-value');
+        pm.environment.set('base', 'https://example.test/v1');
     "#
         .into(),
     );
@@ -255,6 +297,9 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         pm.environment.set('after', pm.environment.get('before'));
         pm.environment.set('fromHeader', pm.request.headers.get('X-Note'));
         pm.environment.set('visibleAfter', pm.environment.get('visible'));
+        pm.environment.set('baseAfter', pm.environment.get('base'));
+        pm.environment.set('session', 'Bearer ' + pm.response.json().data[0].access_token);
+        pm.environment.set('count', String(pm.response.json().data[0].token_count));
     "#
         .into(),
     );
@@ -262,7 +307,11 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         .send_api_request_with_scripts_in_environment(input, Some(environment.id.clone()))
         .await
         .unwrap();
-    assert_eq!(result.response.unwrap().status, 200);
+    assert!(result
+        .response
+        .unwrap()
+        .body
+        .contains("response-script-copy-canary"));
     let active = bus
         .workspace_environments_list(workspace.clone())
         .await
@@ -274,15 +323,39 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
         ("before", marker),
         ("after", marker),
         ("fromHeader", header),
+        ("session", "Bearer response-script-copy-canary"),
     ] {
         let stored = active.variables.iter().find(|row| row.key == name).unwrap();
         assert_eq!(stored.value, value);
+        assert!(stored.is_secret, "{name}");
+        use unfour_core::domain::{
+            DomainEntityKey, DomainEntityType, DomainSnapshot, SnapshotVariableValue,
+        };
+        let key = DomainEntityKey::new(
+            DomainEntityType::WorkspaceEnvironmentVariable,
+            &workspace,
+            &stored.id,
+        );
+        let DomainSnapshot::WorkspaceEnvironmentVariable(outbound) =
+            bus.read_domain_snapshot(&key).await.unwrap()
+        else {
+            panic!("missing Cloud Sync snapshot");
+        };
+        assert_eq!(outbound.value, SnapshotVariableValue::SecretRedacted);
     }
+    assert!(active
+        .variables
+        .iter()
+        .any(|v| v.key == "count" && !v.is_secret));
     let exported = bus
         .workspace_environment_export(workspace, environment.id, "unfour".into())
         .await
         .unwrap();
     assert_eq!(exported.content.matches("public-value").count(), 2);
+    assert_eq!(
+        exported.content.matches("https://example.test/v1").count(),
+        2
+    );
     assert!(
         !exported.content.contains("script-copy-canary"),
         "script copy leaked in environment export"

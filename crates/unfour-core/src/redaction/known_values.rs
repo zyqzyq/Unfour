@@ -16,7 +16,12 @@ pub fn scrub_secret_values(value: &str, secrets: &[String]) -> String {
             .expect("query parameter")
             .trim_start_matches("v=")
             .to_owned();
+        // HTTP path serialization preserves literal '+' and many delimiters
+        // that form encoding escapes. Match the same URL parser as execution.
+        let mut path = reqwest::Url::parse("http://localhost/").expect("static URL");
+        path.set_path(&format!("/{secret}"));
         variants.extend([
+            path.path()[1..].to_owned(),
             secret.clone(),
             escaped[1..escaped.len() - 1].to_owned(),
             encoded.clone(),
@@ -57,6 +62,14 @@ mod tests {
                 "before <redacted> after"
             );
         }
+    }
+
+    #[test]
+    fn scrubs_normalized_http_paths_with_literal_plus() {
+        assert_eq!(
+            scrub_secret_values("/v1/a+b%20c=@d/ok", &["a+b c=@d".into()]),
+            "/v1/<redacted>/ok"
+        );
     }
 
     #[test]

@@ -17,8 +17,8 @@ mod auth;
 mod collections;
 mod domain;
 pub use domain::{
-    runtime_request_secret_values, saved_request_preview, saved_request_summary,
-    SavedRequestPreview,
+    response_json_secret_values, runtime_request_secret_values, saved_request_preview,
+    saved_request_summary, SavedRequestPreview,
 };
 mod execution;
 mod terminal_curl;
