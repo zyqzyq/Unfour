@@ -497,6 +497,9 @@ its real value and source before scripts run. This includes Secret variables.
 Avoid opening these previews while sharing your screen. Saved API values and
 workspace and environment variables can be read from the local SQLite file.
 Protect that file and any copies. An encrypted export protects the exported file.
+Before exporting or enabling Cloud Sync, check variables written by scripts.
+Mark session IDs and other credentials as Secret even when the variable has
+a generic name such as `cache`. This cannot recall a value shared earlier.
 Review scripts, SQL and free text before sharing a workspace or collection.
 See the [security model](../architecture/security-model.md) for details.
 

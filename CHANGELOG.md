@@ -6,6 +6,31 @@ This file is the user-facing change history for Unfour, following
 
 ## [Unreleased]
 
+### v0.19.0 · Standard candidate
+
+- **Returning to work.** Unfour remembers which saved API request and SSH
+  connection you selected. Open recent SQL, Flows and SSH Tasks without
+  running them. Review unsaved edits and active work before closing the window.
+- **API Client.** Search the full workspace's redacted request history.
+  Check the environment and network route before reusing a snapshot.
+  OpenAPI import previews the selected server and flags missing path values.
+- **Script credentials.** A session ID extracted from a Secret, used in a
+  cookie and saved by the post-response script now stays out of ordinary
+  workspace exports and Cloud Sync. Ordinary temporary values such as page
+  numbers remain shareable. Check older script-created variables before sharing.
+- **Database and editors.** Edit recent SQL offline. Undo stays with each
+  query and each API script phase. A running SQL batch keeps its Stop control
+  and blocks deletion of its workspace, including through Cloud Sync.
+- **Flow.** See which condition matched and where the run went, separately
+  from whether execution succeeded. The editor guides you through missing
+  setup and protects unfinished JSON edits.
+- **SSH.** Fixed missing opening prompts and stale session updates after
+  switching workspaces. Session logs better protect credentials split across
+  output fragments.
+
+[Candidate release notes](docs/release/v0.19.0-release-notes.md) ·
+[Preparation and RC checks](docs/testing/releases/v0.19.0.md)
+
 ## [0.18.0] - 2026-12-18
 
 [Release Notes](docs/release/v0.18.0-release-notes.md) ·

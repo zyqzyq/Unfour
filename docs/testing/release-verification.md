@@ -1,5 +1,11 @@
 # Release verification
 
+## v0.19.0 Standard candidate
+
+Source preparation only. See the [checks and focused native acceptance
+plan](releases/v0.19.0.md) and [candidate notes](../release/v0.19.0-release-notes.md).
+Signed builds and installation results are pending.
+
 ## Latest published Standard release
 
 **[v0.18.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.18.0) was published on 2026-12-18.**

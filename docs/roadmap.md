@@ -10,6 +10,15 @@ The latest Standard stable release is
 [v0.18.0](https://github.com/zyqzyq/Unfour/releases/tag/v0.18.0), published
 on **2026-12-18**.
 
+## v0.19.0 (Candidate preparation)
+
+This version focuses on returning to saved work, reviewing unsaved changes,
+keeping script credentials local and preserving the correct execution target
+across API, SQL, SSH and Flow. Feature work is frozen for this candidate.
+
+[Candidate notes](release/v0.19.0-release-notes.md) ·
+[Verification and remaining acceptance](testing/releases/v0.19.0.md)
+
 ## v0.18.0 (Published)
 
 - Preview API variable values and their sources before sending a request.
