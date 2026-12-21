@@ -8,7 +8,7 @@ import * as commands from "@unfour/command-client";
 import { createTranslator, I18nProvider } from "@unfour/ui";
 import { useWorkspaceStore } from "@unfour/workspace-core";
 import { DesktopApp } from "./DesktopApp";
-import { loadSshTerminalModule } from "./components/featureModuleLoaders";
+import { loadFlowModule, loadSshTerminalModule } from "./components/featureModuleLoaders";
 
 const native = vi.hoisted(() => ({
   onCloseRequested: vi.fn<(listen: (event: { preventDefault: () => void }) => void) => Promise<() => void>>(),
@@ -44,7 +44,8 @@ const task: commands.SshTask = {
 const t = createTranslator("en");
 let client: QueryClient;
 
-beforeAll(async () => { await loadSshTerminalModule(); });
+// Load both real modules outside the DOM query timeout. Neither is mounted here.
+beforeAll(async () => { await Promise.all([loadFlowModule(), loadSshTerminalModule()]); });
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
