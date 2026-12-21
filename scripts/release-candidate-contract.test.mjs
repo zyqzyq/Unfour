@@ -112,6 +112,21 @@ test("Standard Linux release build baseline must remain pinned to ubuntu-22.04",
   assert.match(buildJob, /^    runs-on:\s*\$\{\{\s*matrix\.platform\s*\}\}\s*$/m, message);
 });
 
+test("Standard builds and RC smoke isolate Ubuntu packages, including Playwright dependencies", () => {
+  const workflow = readWorkflow("reusable-standard-build.yml");
+  const verify = readJob(workflow, "verify");
+  const build = readJob(workflow, "build");
+  const smoke = readJob(readWorkflow("release-candidate.yml"), "linux-smoke");
+  for (const job of [verify, build, smoke]) {
+    assert.doesNotMatch(job, /\bapt-get\b|playwright install(?:-deps|.*--with-deps)/);
+    assert.match(job, /bash scripts\/ci-install-ubuntu-packages\.sh (?:\\\s+)?(?:libwebkit2gtk|fuse3)/);
+  }
+  assert.match(verify, /ci-install-ubuntu-packages\.sh --playwright/);
+  assert.match(verify, /pnpm exec playwright install chromium/);
+  assert.match(smoke, /actions\/checkout@.*\n\s+with:\s+ref: \$\{\{ needs\.identity\.outputs\.commit \}\}/);
+  assert.ok(smoke.indexOf("actions/checkout@") < smoke.indexOf("bash scripts/ci-install-ubuntu-packages.sh"));
+});
+
 test("Linux dependency installation and AppImage staging follow the target, not the runner label", () => {
   const buildJob = readJob(readWorkflow("reusable-standard-build.yml"), "build");
   const steps = buildJob.split(/\n      - /);

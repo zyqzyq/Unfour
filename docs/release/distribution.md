@@ -214,6 +214,14 @@ no native artifacts for packaging, uses a separate Rust cache key, and the
 actual build recompiles the release MCP sidecar via Tauri's `beforeBuildCommand`.
 Identity and publication jobs do not compile release binaries either.
 
+Shared verification, Linux packaging and both RC launch jobs use the
+[Ubuntu installer](../../scripts/ci-install-ubuntu-packages.sh) from the
+checked-out commit. It limits APT to the Ubuntu source list and retries
+index downloads. An unavailable Ubuntu index still fails the job.
+Playwright invokes APT through sudo, so the installer applies the same
+settings for the duration of its Chromium dependency step and removes
+the temporary configuration on exit.
+
 The Linux build uses Tauri CLI 2.12.6 with the
 [upstream launcher permission fix](https://github.com/tauri-apps/tauri/issues/16155).
 Before staging the signed image, `squashfs-tools` extracts `AppRun`,

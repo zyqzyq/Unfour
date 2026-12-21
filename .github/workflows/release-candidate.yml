@@ -58,13 +58,19 @@ jobs:
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.identity.outputs.commit }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci-install-ubuntu-packages.sh
+          sparse-checkout-cone-mode: false
+      - name: Install desktop runtime and headless display
+        run: |
+          bash scripts/ci-install-ubuntu-packages.sh fuse3 ${{ matrix.fuse }} \
+            libwebkit2gtk-4.1-0 libayatana-appindicator3-1 dbus-x11 xvfb xauth xdotool
       - uses: actions/download-artifact@v7
         with:
           name: release-candidate-x86_64-unknown-linux-gnu
-      - name: Install desktop runtime and headless display
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fuse3 ${{ matrix.fuse }} libwebkit2gtk-4.1-0 libayatana-appindicator3-1 dbus-x11 xvfb xauth xdotool
       - name: Require a visible window as a non-root user without network
         shell: bash
         env:
