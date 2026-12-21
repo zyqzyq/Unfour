@@ -859,7 +859,10 @@ async fn remote_apply_preserves_compatible_paths_and_core_clears_incompatible_pa
 
 #[tokio::test]
 async fn remote_workspace_delete_cascades_connections_without_local_echo() {
-    let db = database().await;
+    use std::{future::Future, task::Poll};
+    let path = std::env::temp_dir().join(format!("unfour-pull-{}.sqlite", uuid::Uuid::new_v4()));
+    let db = LocalDb::connect_path(&path).await.unwrap();
+    unfour_cloud_sync_storage::migrate(db.pool()).await.unwrap();
     let seed = CommandBus::from_db(db.clone()).await.unwrap();
     let workspace = seed.create_workspace("Delete Target".into()).await.unwrap();
     let ssh = seed
@@ -894,7 +897,7 @@ async fn remote_workspace_delete_cascades_connections_without_local_echo() {
         .unwrap()
         .last_pulled_cursor;
     let deleted_at = "2026-08-21T03:00:00Z";
-    transport.changes.lock().unwrap().push_back(ChangesPage {
+    let page = ChangesPage {
         protocol_version: PROTOCOL_VERSION,
         cloud_workspace_id: "cloud-created".into(),
         current_cursor: base + 1,
@@ -911,8 +914,50 @@ async fn remote_workspace_delete_cascades_connections_without_local_echo() {
             payload: None,
             deleted_at: Some(deleted_at.into()),
         }],
-    });
+    };
     transport.cursor.store((base + 1) as u64, Ordering::SeqCst);
+    transport.changes.lock().unwrap().push_back(page.clone());
+
+    // Pause a registered desktop batch before it loads its connection. The
+    // worker can then use another checkout to apply the remote deletion.
+    let input = serde_json::from_value(serde_json::json!({
+        "workspaceId": workspace.id, "connectionId": database.id,
+        "sql": "SELECT 1; SELECT 2;", "runId": "cloud-delete"
+    }))
+    .unwrap();
+    let mut held = Vec::new();
+    for _ in 0..db.pool().options().get_max_connections() {
+        held.push(db.pool().acquire().await.unwrap());
+    }
+    let batch = seed.execute_database_script(input);
+    tokio::pin!(batch);
+    assert!(
+        std::future::poll_fn(|cx| Poll::Ready(batch.as_mut().poll(cx)))
+            .await
+            .is_pending()
+    );
+    drop(held);
+    assert_eq!(
+        service.sync_workspace(&workspace.id).await,
+        Err(SyncError::Core)
+    );
+    assert!(seed
+        .stop_database_script(workspace.id.clone(), "cloud-delete".into())
+        .unwrap());
+    let result = batch.await.unwrap();
+    assert!(result.stopped && result.statements.iter().all(|s| s.status == "skipped"));
+    assert_eq!(
+        service
+            .status(&workspace.id)
+            .await
+            .unwrap()
+            .binding
+            .unwrap()
+            .last_pulled_cursor,
+        base
+    );
+
+    transport.changes.lock().unwrap().push_back(page);
     service.sync_workspace(&workspace.id).await.unwrap();
 
     for id in [ssh.id, database.id] {
@@ -931,4 +976,7 @@ async fn remote_workspace_delete_cascades_connections_without_local_echo() {
             .unwrap();
     assert_eq!(echo, 0);
     assert!(pushed_operations(&transport).is_empty());
+    db.pool().close().await;
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("sqlite.credentials.lock"));
 }

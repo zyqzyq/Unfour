@@ -11,7 +11,7 @@ use unfour_core::domain::{
     ExternalWorkspaceEnvironmentVariableApply, ExternalWorkspaceVariableApply, MutationOrigin,
     DATABASE_CONNECTION_TYPE, SSH_CONNECTION_TYPE,
 };
-use unfour_database_engine::DatabaseConnectionCleanup;
+use unfour_database_engine::{DatabaseConnectionCleanup, WorkspaceDeletionGuard};
 use unfour_ssh_engine::SshConnectionCleanup;
 
 use super::SyncService;
@@ -21,6 +21,8 @@ use crate::SyncError;
 pub(super) struct ExternalApplyCleanup {
     redis_connections_changed: bool,
     deleted_workspaces: Vec<String>,
+    // The caller commits the shared transaction before consuming cleanup.
+    deletion_guards: Vec<WorkspaceDeletionGuard>,
     ssh_connections: Vec<SshConnectionCleanup>,
     database_connections: Vec<DatabaseConnectionCleanup>,
     materialized: HashSet<(DomainEntityType, String)>,
@@ -77,6 +79,11 @@ impl SyncService {
             .collect();
         let mut cleanup = ExternalApplyCleanup::default();
         for (workspace_id, deleted_at) in &workspace_deletes {
+            cleanup.deletion_guards.push(
+                self.database
+                    .guard_workspace_deletion(workspace_id)
+                    .map_err(|_| SyncError::Core)?,
+            );
             cleanup.deleted_workspaces.push(workspace_id.clone());
             let (_, materialized) = self
                 .api_client

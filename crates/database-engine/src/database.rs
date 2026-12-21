@@ -54,6 +54,7 @@ use runtime_profile::{require_capability, RuntimePool};
 pub use runtime_profile::{
     DatabaseCapabilities, DatabaseDialect, DetectedServerType, RuntimeDatabaseProfile,
 };
+pub use scripts::WorkspaceDeletionGuard;
 use sql::*;
 use sql_safety::*;
 pub use sql_safety::{

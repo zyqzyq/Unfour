@@ -12,6 +12,12 @@ type RunKey = (String, Option<String>);
 type Runs = Mutex<HashMap<RunKey, Arc<AtomicBool>>>;
 static RUNS: OnceLock<Runs> = OnceLock::new();
 
+/// Held until the local or synchronized workspace deletion commits.
+#[must_use]
+pub struct WorkspaceDeletionGuard {
+    _reservation: RunGuard,
+}
+
 struct RunGuard(RunKey);
 impl Drop for RunGuard {
     fn drop(&mut self) {
@@ -45,7 +51,10 @@ fn select_statements(
 impl DatabaseService {
     /// Exclude new batches until the workspace deletion transaction commits
     /// or rolls back.
-    pub fn guard_workspace_deletion(&self, workspace_id: &str) -> AppResult<impl Drop + use<>> {
+    pub fn guard_workspace_deletion(
+        &self,
+        workspace_id: &str,
+    ) -> AppResult<WorkspaceDeletionGuard> {
         let mut runs = RUNS
             .get_or_init(Default::default)
             .lock()
@@ -57,7 +66,9 @@ impl DatabaseService {
         }
         let key = (workspace_id.to_owned(), None);
         runs.insert(key.clone(), Arc::new(AtomicBool::new(false)));
-        Ok(RunGuard(key))
+        Ok(WorkspaceDeletionGuard {
+            _reservation: RunGuard(key),
+        })
     }
 
     /// Stop schedules no more statements. The current statement is allowed to
