@@ -38,7 +38,7 @@ pub struct ScriptVariable {
     pub key: String,
     pub value: String,
     pub enabled: bool,
-    /// Explicit environment writes in this phase, including same-value renewals.
+    /// Explicit environment or temporary writes in this phase, including same-value renewals.
     /// Never pass the marker back into the next script or persist it.
     #[serde(default, skip_serializing)]
     pub written: bool,
@@ -480,9 +480,7 @@ const BOOTSTRAP: &str = r#"
     const key = variableName(name);
     const text = String(value);
     trackValue(text);
-    const item = { key, value: text, enabled: true };
-    if (map === environment) item.written = true;
-    map.set(key, item);
+    map.set(key, { key, value: text, enabled: true, written: true });
   }
   function redactString(value) {
     // Keep complete values until the host can replace overlapping old/new

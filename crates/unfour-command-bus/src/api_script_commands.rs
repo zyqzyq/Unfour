@@ -10,6 +10,7 @@ use unfour_http_engine::{
     run_script, validate_script_config, ScriptPhase, ScriptRequestContext, ScriptResponseContext,
     ScriptRunInput, ScriptVariable,
 };
+use unfour_workspace_engine::workspace::WorkspaceVariableResolver;
 
 use super::*;
 use crate::transaction::CommandActivity;
@@ -173,7 +174,7 @@ impl CommandBus {
         // The script can copy a credential into the request and then overwrite
         // or remove its source. The final resolver only knows the new values.
         let pre_script = input.pre_request_script.clone().unwrap_or_default();
-        let pre_credentials = if pre_script.trim().is_empty() {
+        let mut pre_credentials = if pre_script.trim().is_empty() {
             Vec::new()
         } else {
             let resolver = snapshot.resolver_with_overrides(true, &input.temporary_variables);
@@ -216,6 +217,25 @@ impl CommandBus {
                 "Multipart body mutation from pre-request scripts is not supported yet.".into(),
             ));
         }
+        let mut request = input.clone();
+        request.method = pre.request.method;
+        request.url = pre.request.url;
+        request.headers = pre.request.headers;
+        request.body = pre.request.body_raw;
+        request.temporary_variables = pre
+            .variables
+            .iter()
+            .map(key_value_from_script_variable)
+            .collect();
+        let post_script = input.post_response_script.clone().unwrap_or_default();
+        if pre.environment_changed || !post_script.trim().is_empty() {
+            pre_credentials.extend(script_credential_bindings(
+                &request,
+                &pre.variables,
+                &pre.environment,
+                snapshot.environment.as_ref(),
+            )?);
+        }
         let mut derived_secrets = Vec::new();
         if pre.environment_changed {
             let committed = self
@@ -250,23 +270,12 @@ impl CommandBus {
             ));
         }
 
-        let mut request = input.clone();
-        request.method = pre.request.method;
-        request.url = pre.request.url;
-        request.headers = pre.request.headers;
-        request.body = pre.request.body_raw;
-        request.temporary_variables = pre
-            .variables
-            .iter()
-            .map(key_value_from_script_variable)
-            .collect();
         let resolver = snapshot.resolver_with_overrides(true, &request.temporary_variables);
         let (resolved_request, mut secrets) =
             self.resolve_api_request_with_resolver(request.clone(), &resolver)?;
         // Post scripts can read resolved workspace secrets from the request.
         // Keep their classification separate from ordinary script edits that
         // only need hiding in diagnostics, not promotion to Secret variables.
-        let post_script = input.post_response_script.clone().unwrap_or_default();
         let mut post_credentials = if post_script.trim().is_empty() {
             Vec::new()
         } else {
@@ -487,6 +496,74 @@ impl CommandBus {
             Some(environment.clone()),
         )
         .await
+    }
+}
+
+fn script_credential_bindings(
+    request: &ApiRequestInput,
+    temporary: &[ScriptVariable],
+    environment: &[ScriptVariable],
+    original: Option<&WorkspaceEnvironment>,
+) -> AppResult<HashSet<String>> {
+    // Keep the individual bindings of compound credentials before resolution
+    // turns e.g. a session ID into the whole Cookie header.
+    let fields = unfour_http_engine::runtime_request_secret_values(request)?;
+    let mut keys: HashSet<_> = fields
+        .iter()
+        .flat_map(|field| WorkspaceVariableResolver::template_keys(field))
+        .collect();
+    let mut credentials = HashSet::new();
+    // Temporary overrides take precedence. A disabled override falls through.
+    for item in temporary.iter().rev().chain(environment.iter().rev()) {
+        if item.enabled && keys.remove(item.key.as_str()) {
+            insert_redaction(&mut credentials, &item.value);
+        }
+    }
+
+    // A script can also assemble the header itself and remove the source.
+    // Match whole strings from the original Secret JSON only against explicit
+    // temporary writes. An untouched input may coincide with login metadata.
+    let values: HashSet<_> = temporary
+        .iter()
+        .filter(|v| v.written && v.enabled && !v.value.is_empty())
+        .map(|v| v.value.as_str())
+        .collect();
+    if !values.is_empty() {
+        for source in original.iter().flat_map(|env| &env.variables) {
+            if source.is_enabled
+                && source.is_secret
+                && source.value.trim_start().starts_with(['{', '['])
+            {
+                if let Ok(json) = serde_json::from_str(&source.value) {
+                    collect_secret_copies(json, &values, &mut credentials);
+                }
+            }
+        }
+    }
+    Ok(credentials)
+}
+
+fn collect_secret_copies(
+    json: serde_json::Value,
+    temporary: &HashSet<&str>,
+    credentials: &mut HashSet<String>,
+) {
+    use serde_json::Value;
+    match json {
+        Value::String(text) if temporary.contains(text.as_str()) => {
+            credentials.insert(text);
+        }
+        Value::Object(fields) => {
+            for (_, value) in fields {
+                collect_secret_copies(value, temporary, credentials);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_secret_copies(item, temporary, credentials);
+            }
+        }
+        _ => {}
     }
 }
 

@@ -369,6 +369,112 @@ async fn secret_projection_preserves_classification_when_scripts_copy_credential
 }
 
 #[tokio::test]
+async fn script_credential_bindings_survive_composite_headers_and_source_removal() {
+    let bus = test_bus().await;
+    let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;
+    let env = bus
+        .workspace_environment_create(workspace.clone(), "Login".into())
+        .await
+        .unwrap();
+    let sid = "login-1-canary";
+    bus.workspace_environment_variables_replace(
+        workspace.clone(),
+        env.id.clone(),
+        vec![
+            variable(
+                "login",
+                r#"{"sid":"login-1-canary","sessions":[{"id":"direct-1-canary"}],"page":1}"#,
+                true,
+                true,
+            ),
+            // An older version saved this same session ID without the flag.
+            variable("cache", sid, false, true),
+        ],
+    )
+    .await
+    .unwrap();
+    let (url, receiver) = spawn_api_test_server();
+    let mut input = api_script_test_input(workspace.clone(), url);
+    input.headers = vec![
+        KeyValue {
+            key: "Cookie".into(),
+            value: "v=1; sid={{ part }}".into(),
+            enabled: true,
+        },
+        KeyValue {
+            key: "X-Page".into(),
+            value: "{{page}}".into(),
+            enabled: true,
+        },
+        KeyValue {
+            key: "Authorization".into(),
+            value: "Bearer {{page}}".into(),
+            enabled: false,
+        },
+    ];
+    input.pre_request_script = Some(
+        r#"
+        const login = JSON.parse(pm.environment.get('login'));
+        pm.variables.set('part', login.sid);
+        pm.variables.set('second', login.sessions[0].id);
+        pm.variables.set('page', login.page);
+        pm.environment.unset('login');
+        pm.environment.set('before', pm.variables.get('part'));
+        pm.variables.set('extra', 'another-1-canary');
+        pm.request.headers.upsert({key: 'X-API-Key', value: 'prefix-{{extra}}'});
+        pm.request.headers.upsert({key: 'X-Auth', value: 'session=' + pm.variables.get('second')});
+    "#
+        .into(),
+    );
+    input.post_response_script = Some(
+        r#"
+        pm.environment.set('cache', pm.variables.get('part'));
+        pm.environment.set('alias', 'wrapped-' + pm.variables.get('extra'));
+        pm.environment.set('other', pm.variables.get('second'));
+        pm.environment.set('page', pm.variables.get('page'));
+        pm.environment.set('base', 'https://example.test/v1');
+    "#
+        .into(),
+    );
+    let result = bus
+        .send_api_request_with_scripts_in_environment(input, Some(env.id.clone()))
+        .await
+        .unwrap();
+    assert_eq!(result.post_response.status, ScriptExecutionStatus::Success);
+    let wire = receiver
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+    assert!(wire.contains("v=1; sid=login-1-canary"));
+    assert!(wire.contains("prefix-another-1-canary"));
+    assert!(wire.contains("session=direct-1-canary"));
+    let active = bus
+        .workspace_environments_list(workspace.clone())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.id == env.id)
+        .unwrap();
+    for (key, value, secret) in [
+        ("cache", sid, true),
+        ("before", sid, true),
+        ("alias", "wrapped-another-1-canary", true),
+        ("other", "direct-1-canary", true),
+        ("page", "1", false),
+        ("base", "https://example.test/v1", false),
+    ] {
+        let row = active.variables.iter().find(|row| row.key == key).unwrap();
+        assert_eq!(row.value, value);
+        assert_eq!(row.is_secret, secret, "{key}");
+    }
+    let exported = bus
+        .workspace_environment_export(workspace, env.id, "unfour".into())
+        .await
+        .unwrap();
+    assert!(!exported.content.contains("canary"));
+    assert!(exported.content.contains("https://example.test/v1"));
+}
+
+#[tokio::test]
 async fn secret_projection_multipart_errors_hide_resolved_field_names() {
     let bus = test_bus().await;
     let workspace = bus.list_workspaces().await.unwrap().active_workspace_id;

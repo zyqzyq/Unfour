@@ -34,7 +34,10 @@ fn script_context_excludes_host_only_credentials() {
 #[tokio::test]
 async fn environment_variables_are_transactional_output() {
     let outcome = run_script(
-        r#"pm.environment.set("next", pm.environment.get("token")); pm.environment.unset("token");"#.to_string(),
+        r#"pm.variables.set("part", pm.environment.get("token"));
+           pm.environment.set("next", pm.variables.get("part"));
+           pm.environment.unset("token");"#
+            .to_string(),
         input(ScriptPhase::PreRequest),
     )
     .await
@@ -45,12 +48,15 @@ async fn environment_variables_are_transactional_output() {
     assert_eq!(outcome.environment[0].key, "next");
     assert_eq!(outcome.environment[0].value, "secret-value");
     assert!(outcome.environment[0].written);
+    assert!(outcome.variables[0].written);
     let mut next = input(ScriptPhase::PostResponse);
     next.environment = outcome.environment;
+    next.variables = outcome.variables;
     let after = run_script("pm.environment.set('other', 'public');".into(), next)
         .await
         .unwrap();
     assert!(!after.environment[0].written);
+    assert!(!after.variables[0].written);
     assert!(after.environment[1].written);
 }
 

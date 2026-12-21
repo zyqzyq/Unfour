@@ -83,6 +83,18 @@ projections. Completion Activity obtains the method from the sanitized executed
 snapshot. Cancellation cleanup, timeout defaults, warning codes, and the order
 of these paths are compatibility constraints, not consolidation opportunities.
 
+Before substituting variables, the script path reads the credential fields of
+the request **after** the pre-request script. It keeps the effective temporary
+and environment bindings in these templates for both commits. For example,
+`Cookie: sid={{part}}` protects the value of `part` even when neither the
+original login JSON nor the full cookie appears in the variable being saved.
+For headers assembled inside JavaScript, the host also checks explicit
+temporary writes for whole strings from the original enabled Secret JSON.
+The write markers expire after each phase. An explicit same-value write
+can correct a legacy public flag. Diagnostic masking alone does not make an
+ordinary temporary value Secret. Arbitrary transformations can lose provenance.
+Mark destinations that hold credentials as Secret before sharing.
+
 ## Request history and exchange
 
 The HTTP engine derives the optional executed-request snapshot from the built

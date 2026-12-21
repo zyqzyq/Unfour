@@ -138,18 +138,22 @@ impl WorkspaceVariableResolver {
         }
     }
 
+    /// Inspect bindings before substitution without expanding their values or
+    /// requiring every key to exist (scripts can still be preparing a request).
+    pub fn template_keys(mut input: &str) -> impl Iterator<Item = &str> {
+        std::iter::from_fn(move || {
+            let (_, key, rest) = split_placeholder(input)?;
+            input = rest;
+            Some(key)
+        })
+        .filter(|key| !key.is_empty())
+    }
+
     pub fn resolve(&self, input: &str) -> AppResult<String> {
         let mut output = String::with_capacity(input.len());
         let mut rest = input;
-        while let Some(start) = rest.find("{{") {
-            output.push_str(&rest[..start]);
-            let after_start = &rest[start + 2..];
-            let Some(end) = after_start.find("}}") else {
-                output.push_str(&rest[start..]);
-                rest = "";
-                break;
-            };
-            let key = after_start[..end].trim();
+        while let Some((prefix, key, remaining)) = split_placeholder(rest) {
+            output.push_str(prefix);
             if key.is_empty() {
                 output.push_str("{{}}");
             } else if let Some(Binding {
@@ -161,7 +165,7 @@ impl WorkspaceVariableResolver {
             } else {
                 return Err(AppError::Validation(format!("unresolved variable: {key}")));
             }
-            rest = &after_start[end + 2..];
+            rest = remaining;
         }
         output.push_str(rest);
         Ok(output)
@@ -208,4 +212,10 @@ impl WorkspaceVariableResolver {
         resolve(&mut json, self)?;
         Ok(serde_json::to_string(&json)?)
     }
+}
+
+fn split_placeholder(input: &str) -> Option<(&str, &str, &str)> {
+    let (prefix, token) = input.split_once("{{")?;
+    let (key, remaining) = token.split_once("}}")?;
+    Some((prefix, key.trim(), remaining))
 }

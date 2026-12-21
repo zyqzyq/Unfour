@@ -1,7 +1,7 @@
 use super::support::*;
 
 #[tokio::test]
-async fn response_credential_is_local_across_script_outbox_and_second_device_download() {
+async fn script_credentials_stay_local_across_outbox_and_second_device_download() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let db = database().await;
     let sender = Arc::new(MockTransport::new());
@@ -17,6 +17,18 @@ async fn response_credential_is_local_across_script_outbox_and_second_device_dow
         .await
         .unwrap();
     sync.enable(&ws).await.unwrap();
+    bus.workspace_environment_variable_create(
+        ws.clone(),
+        env.id.clone(),
+        variable(
+            None,
+            "login",
+            r#"{"sid":"rc-cookie-canary","version":"1"}"#,
+            true,
+        ),
+    )
+    .await
+    .unwrap();
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/login", listener.local_addr().unwrap());
@@ -24,17 +36,29 @@ async fn response_credential_is_local_across_script_outbox_and_second_device_dow
         let (socket, _) = listener.accept().await.unwrap();
         let mut reader = BufReader::new(socket);
         let mut line = String::new();
+        let mut sent_cookie = false;
         while reader.read_line(&mut line).await.unwrap() != 0 && line != "\r\n" {
+            sent_cookie |= line
+                .trim()
+                .eq_ignore_ascii_case("cookie: sid=rc-cookie-canary");
             line.clear();
         }
         let body = r#"{"data":{"access_token":"rc-response-canary"}}"#;
         let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
         reader.get_mut().write_all(reply.as_bytes()).await.unwrap();
+        assert!(sent_cookie);
     });
     let input = serde_json::from_value(serde_json::json!({
-        "workspaceId": ws, "method":"GET", "url":url, "headers":[], "query":[], "bodyKind":"none", "timeoutMs":5000,
+        "workspaceId": ws, "method":"GET", "url":url, "query":[], "bodyKind":"none", "timeoutMs":5000,
+        "headers":[{"key":"Cookie","value":"sid={{part}}","enabled":true}],
         "temporaryVariables":[{"key":"page","value":"1","enabled":true}],
-        "postResponseScript":"pm.environment.set('session', pm.response.json().data.access_token); pm.environment.set('base', 'https://example.test/v1');"
+        "preRequestScript":"pm.variables.set('part', JSON.parse(pm.environment.get('login')).sid);",
+        "postResponseScript": r#"
+            pm.environment.set('session', pm.response.json().data.access_token);
+            pm.environment.set('cache', pm.variables.get('part'));
+            pm.environment.set('page', pm.variables.get('page'));
+            pm.environment.set('base', 'https://example.test/v1');
+        "#
     })).unwrap();
     let result = bus
         .send_api_request_with_scripts_in_environment(input, Some(env.id.clone()))
@@ -46,14 +70,18 @@ async fn response_credential_is_local_across_script_outbox_and_second_device_dow
     let local = &local.iter().find(|e| e.id == env.id).unwrap().variables;
     let session = local.iter().find(|var| var.key == "session").unwrap();
     assert!(session.is_secret && session.value == "rc-response-canary");
-    let payload: String = sqlx::query_scalar(
-        "SELECT canonical_payload_json FROM cloud_sync_outbox WHERE entity_id=?",
-    )
-    .bind(&session.id)
-    .fetch_one(db.pool())
-    .await
-    .unwrap();
-    assert!(!payload.contains("rc-response-canary"));
+    let cache = local.iter().find(|var| var.key == "cache").unwrap();
+    assert!(cache.is_secret && cache.value == "rc-cookie-canary");
+    for secret in [session, cache] {
+        let payload: String = sqlx::query_scalar(
+            "SELECT canonical_payload_json FROM cloud_sync_outbox WHERE entity_id=?",
+        )
+        .bind(&secret.id)
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert!(!payload.contains("canary"));
+    }
     sync.sync_workspace(&ws).await.unwrap();
     let operations: Vec<_> = sender
         .pushes
@@ -64,7 +92,7 @@ async fn response_credential_is_local_across_script_outbox_and_second_device_dow
         .collect();
     assert!(!serde_json::to_string(&operations)
         .unwrap()
-        .contains("rc-response-canary"));
+        .contains("canary"));
     let receiver = Arc::new(MockTransport::new());
     super::second_device::queue_download_snapshot(
         &receiver,
@@ -83,9 +111,14 @@ async fn response_credential_is_local_across_script_outbox_and_second_device_dow
         .unwrap();
     let copies = peer_bus.workspace_environments_list(ws).await.unwrap();
     let copy = &copies.iter().find(|e| e.id == env.id).unwrap().variables;
+    for secret in [session, cache] {
+        assert!(copy
+            .iter()
+            .any(|v| v.id == secret.id && v.is_secret && v.value.is_empty()));
+    }
     assert!(copy
         .iter()
-        .any(|v| v.id == session.id && v.is_secret && v.value.is_empty()));
+        .any(|v| v.key == "page" && !v.is_secret && v.value == "1"));
     assert!(copy
         .iter()
         .any(|v| v.key == "base" && !v.is_secret && v.value == "https://example.test/v1"));
