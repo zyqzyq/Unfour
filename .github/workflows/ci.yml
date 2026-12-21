@@ -78,8 +78,7 @@ jobs:
 
       - name: Install Tauri system dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          bash scripts/ci-install-ubuntu-packages.sh \
             libwebkit2gtk-4.1-dev \
             libappindicator3-dev \
             librsvg2-dev \
@@ -123,9 +122,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Install MCP system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y pkg-config libdbus-1-dev
+        run: bash scripts/ci-install-ubuntu-packages.sh pkg-config libdbus-1-dev
 
       - uses: dtolnay/rust-toolchain@stable
 
