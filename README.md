@@ -13,7 +13,7 @@ Unfour brings API testing, SSH, database tools, local Flow runbooks, and MCP-ass
 [![Release](https://img.shields.io/github/v/release/zyqzyq/Unfour)](https://github.com/zyqzyq/Unfour/releases/latest)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB.svg)](https://tauri.app)
 
-![Unfour overview](docs/screenshots/app-overview.png)
+![A Flow fetches a paid order, checks the payment in PostgreSQL, and verifies the service over SSH](docs/screenshots/app-overview.png)
 
 </div>
 
@@ -155,35 +155,34 @@ UPDATE/DELETE confirmation checks the parsed outer WHERE.
 
 ## Screenshots
 
-Captured on Windows with Demo Lab data. The SSH Task and Flow screenshots show
-v0.17.0. The overview, API Client, SSH Terminal, and Database screenshots show v0.14.0.
+These screenshots show Unfour v0.19.0 on Windows with Demo Lab data.
+The Flow at the top follows a paid order. Below, you can see how to check
+the same orders across tools and trace a pending payment through a different
+branch.
 
-**App overview — API collection and the three baseline orders**
+**API Client** · Compare the live response with the checks in a post-response script.
 
-![Unfour overview](docs/screenshots/app-overview.png)
+![Four API tests beside a 200 OK response with paid, pending, and cancelled orders](docs/screenshots/api-client.png)
 
-**API Client — order 1001 returned by the live Demo API**
+**SSH and SFTP** · Check the service on the host and browse its scripts alongside the terminal.
 
-![API Client](docs/screenshots/api-client.png)
+![SSH session showing a ready service and three orders beside the remote files panel](docs/screenshots/ssh-terminal.png)
 
-**SSH Terminal — connected Lab session and SFTP sample files**
+**Database** · Run two SQL statements and compare amounts and payment states in PostgreSQL.
 
-![SSH Terminal](docs/screenshots/ssh-terminal.png)
+![Read-only query results for orders 1001–1003 with a next step for each payment state](docs/screenshots/database.png)
 
-This session uses the saved Lab root connection. It does not demonstrate
-ordinary-account SFTP permissions or transfer acceptance.
+**SSH Task** · Repeat the service checks and inspect the output and exit code of each step.
 
-**Database — read-only role querying the same three baseline orders**
+![All four SSH task steps succeeded, ending with the response for order 1001](docs/screenshots/ssh-task.png)
 
-![Database](docs/screenshots/database.png)
+**Workspace environments** · Switch to a pending order without rewriting the request or its tests.
 
-**SSH Task — Docker Image Export pulling two image layers in parallel, seven seconds into the step**
+![The request uses an order ID variable and all four checks pass for order 1002](docs/screenshots/workspace-environments.png)
 
-![SSH Task](docs/screenshots/ssh-task.png)
+**Flow** · Inspect the recorded decision that sent the pending order to the balance check.
 
-**Flow — the paid and unpaid order branches converge at the same reconciliation step**
-
-![Successful reconciliation run with the payment condition and its direct connections highlighted](docs/screenshots/flow-success.png)
+![The payment condition evaluated to false, the receipt check was skipped, and the Flow succeeded](docs/screenshots/flow-success.png)
 
 ## Local Development
 

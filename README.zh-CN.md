@@ -13,7 +13,7 @@ Unfour 在一个桌面应用中提供 API 测试、SSH、数据库工具、本�
 [![Release](https://img.shields.io/github/v/release/zyqzyq/Unfour)](https://github.com/zyqzyq/Unfour/releases/latest)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB.svg)](https://tauri.app)
 
-![Unfour 总览](docs/screenshots/app-overview.png)
+![Flow 读取已付款订单，在 PostgreSQL 中核对收款记录，再通过 SSH 验证服务](docs/screenshots/app-overview.png)
 
 </div>
 
@@ -124,33 +124,32 @@ guarded 模式的 UPDATE/DELETE 确认使用解析后的最外层 WHERE 判断�
 
 ## 截图
 
-截图采自 Windows 上的 Demo Lab。SSH Task 和 Flow 使用 v0.17.0。应用总览、API Client、SSH 终端和数据库使用 v0.14.0。
+截图采自 Windows 版 Unfour v0.19.0，使用 Demo Lab 工作区。首图展示了已付款订单的对账流程。
+下面先在不同工具中核对这批订单，再看待付款订单为什么走了另一条分支。
 
-**应用总览 — API 集合与三条固定基线订单**
+**API 客户端** · 对照响应后脚本和实际返回的三笔订单，核对付款状态与金额。
 
-![Unfour 总览](docs/screenshots/app-overview.png)
+![四项 API 断言与返回已付款、待付款和已取消订单的 200 OK 响应](docs/screenshots/api-client.png)
 
-**API Client — 真实 Demo API 返回订单 1001**
+**SSH 与 SFTP** · 在终端检查服务状态，同时浏览服务器上的脚本。
 
-![API Client](docs/screenshots/api-client.png)
+![SSH 终端显示服务已就绪和三笔订单，右侧为远程文件列表](docs/screenshots/ssh-terminal.png)
 
-**SSH 终端 — 已连接的 Lab 会话与 SFTP 样本文件**
+**数据库** · 用只读连接执行两条 SQL，核对 PostgreSQL 中的订单金额与付款状态。
 
-![SSH 终端](docs/screenshots/ssh-terminal.png)
+![订单 1001 至 1003 的查询结果和每种付款状态对应的后续操作](docs/screenshots/database.png)
 
-此会话使用已保存的 Lab root 连接，不代表普通账户的 SFTP 权限或传输验收通过。
+**SSH 任务** · 重复执行服务检查，逐步查看命令输出和退出码。
 
-**数据库 — 只读角色查询相同的三条固定订单**
+![SSH 任务四个步骤全部成功，最后一步返回订单 1001](docs/screenshots/ssh-task.png)
 
-![数据库](docs/screenshots/database.png)
+**工作区环境** · 切换到待付款场景，复用请求模板和测试脚本。
 
-**SSH Task — Docker Image Export 拉取镜像第 7 秒，两个镜像层正在并行下载**
+![请求通过变量引用订单号，订单 1002 的四项检查全部通过](docs/screenshots/workspace-environments.png)
 
-![SSH Task](docs/screenshots/ssh-task.png)
+**Flow** · 查看运行记录，了解待付款订单为什么进入余额核对分支。
 
-**Flow — 已付款与未付款两条订单分支汇合到同一个「等待对账窗口」步骤**
-
-![成功的对账流程，已选中付款条件并高亮其直接连接](docs/screenshots/flow-success.png)
+![付款条件未满足，流程跳过收款核对，完成余额查询并成功结束](docs/screenshots/flow-success.png)
 
 ## 本地开发
 
